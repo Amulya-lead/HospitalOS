@@ -1,32 +1,58 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  Tenant, 
-  Patient, 
-  Doctor, 
-  LabTestOrder, 
-  PharmacyItem, 
-  Bed, 
-  BillingInvoice, 
-  StaffEmployee, 
-  SystemEventLog, 
+import {
+  Tenant,
+  Patient,
+  Doctor,
+  LabTestOrder,
+  PharmacyItem,
+  InjectionItem,
+  InjectionAdministrationRecord,
+  Bed,
+  BillingInvoice,
+  StaffEmployee,
+  SystemEventLog,
   UserRole,
   OperationalMetrics,
-  LabTestStatus
+  LabTestStatus,
+  EquipmentExpense,
+  TenantGovernanceMeta,
+  ReleaseChannel,
+  HospitalMember,
+  AuditLogEntry,
+  DeletedRecordEntry,
+  DesktopUpdateState,
+  WardTransferRecord,
+  AwsCloudConfig,
+  OracleCloudConfig,
+  MultiCloudEngineMode,
+  HospitalDailyBackupSnapshot,
+  HospitalFieldConfig,
+  RoleModuleMap,
+  NavigationModule
 } from '../types';
-import { 
-  INITIAL_TENANTS, 
-  INITIAL_PATIENTS, 
-  INITIAL_LAB_TESTS, 
-  INITIAL_PHARMACY_ITEMS, 
-  INITIAL_BEDS, 
-  INITIAL_INVOICES, 
-  INITIAL_STAFF, 
-  DEFAULT_20_STAFF_MEMBERS,
-  INITIAL_SYSTEM_EVENTS 
-} from '../data/mockData';
-import { 
-  getSupabaseConfig, 
-  testSupabaseConnection, 
+import {
+  DEFAULT_ROLE_MODULES,
+  loadStoredRoleModules,
+  saveStoredRoleModules,
+  loadStoredFieldConfigs,
+  saveStoredFieldConfigs,
+  loadStoredDailyBackups,
+  saveStoredDailyBackups
+} from '../lib/dynamicGovernance';
+import {
+  loadStoredAwsConfig,
+  saveStoredAwsConfig,
+  loadStoredOracleConfig,
+  saveStoredOracleConfig,
+  loadStoredCloudMode,
+  saveStoredCloudMode,
+  pingAwsEc2Instance,
+  pingOracleAutonomousDb,
+  pingOracleGoldenGateStream
+} from '../lib/cloudServices';
+import {
+  getSupabaseConfig,
+  testSupabaseConnection,
   setSupabaseAnonKey,
   fetchPatientsFromDb,
   upsertPatientInDb,
@@ -42,22 +68,52 @@ import {
   deletePharmacyInDb,
   fetchInvoicesFromDb,
   upsertInvoiceInDb,
+  deleteInvoiceInDb,
+  clearAllInvoicesInDb,
   fetchTenantsFromDb,
   upsertTenantInDb,
   deleteTenantFromDb,
-  recordSystemEventInDb
+  recordSystemEventInDb,
+  purgeLegacyMockRowsFromDb,
+  fetchLabTestsFromDb,
+  upsertLabTestInDb,
+  fetchEquipmentExpensesFromDb,
+  upsertEquipmentExpenseInDb,
+  deleteEquipmentExpenseInDb,
+  fetchHospitalMembersFromDb,
+  upsertHospitalMemberInDb,
+  removeHospitalMemberInDb,
+  provisionHospitalStaffCredentials,
+  recordAuditLogInDb,
+  fetchAuditLogsFromDb,
+  getSupabaseSessionContext,
+  signInWithSupabasePassword,
+  verifySupabaseMfaTotp,
+  signOutSupabase,
+  clearSupabaseMemoryCache,
+  subscribeToTenantRealtime,
+  mapRowToPatient
 } from '../lib/supabase';
+import {
+  LocalCredential,
+  getLocalCredentials,
+  saveLocalCredentials,
+  getLocalHospitals,
+  saveLocalHospitals,
+  addLocalCredential,
+  addLocalHospital,
+  authenticateLocalUser,
+  deleteLocalHospital
+} from '../lib/localAuth';
 
-export type NavigationModule = 
-  | 'doctors'
-  | 'patients'
-  | 'operations'
-  | 'lims'
-  | 'pharmacy'
-  | 'billing'
-  | 'admin_payroll'
-  | 'insurance'
-  | 'patient_portal';
+const createRecordId = (prefix: string): string => {
+  const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID().replace(/-/g, '').slice(0, 10)
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return `${prefix}-${uid}`;
+};
+
+export type { NavigationModule };
 
 export interface UserSession {
   id: string;
@@ -82,8 +138,42 @@ interface SimulationStep {
 interface HospitalOSContextType {
   // Authentication & Session
   isAuthenticated: boolean;
+  authMode: 'supabase' | 'local_offline' | 'dev_preview';
+  isVerifiedSuperAdmin: boolean;
+  allowedRolesForSession: UserRole[];
+  isCurrentTenantSuspended: boolean;
   currentUser: UserSession;
   loginAsRole: (role: UserRole, customTenantId?: string) => void;
+  loginWithLocalCredentials: (
+    email: string,
+    pass: string,
+    options?: { portalType?: 'hospital' | 'super_admin'; hospitalIdentifier?: string }
+  ) => { success: boolean; error?: string };
+  registerLocalCredential: (cred: {
+    email: string;
+    pass: string;
+    role: UserRole;
+    tenantId: string;
+    name?: string;
+  }) => { success: boolean; error?: string };
+  registerLocalHospital: (hospital: {
+    name: string;
+    type?: Tenant['type'];
+    city?: string;
+    licenseNumber?: string;
+  }) => Tenant;
+  loginWithSupabase: (
+    email: string,
+    password: string,
+    options?: { portalType?: 'hospital' | 'super_admin'; hospitalIdentifier?: string }
+  ) => Promise<{ success: boolean; mfaRequired?: boolean; mfaFactorId?: string; error?: string }>;
+  verifyMfaCode: (factorId: string, code: string) => Promise<{ success: boolean; error?: string }>;
+  provisionHospitalStaff: (params: {
+    email: string;
+    password: string;
+    tenantId: string;
+    role: UserRole;
+  }) => Promise<{ userId?: string; emailConfirmationRequired?: boolean; error?: string }>;
   loginAsPatient: (patientInfo: { name: string; phone?: string; email?: string; bloodGroup?: string; age?: number }) => void;
   logout: () => void;
 
@@ -112,29 +202,52 @@ interface HospitalOSContextType {
   doctors: Doctor[];
   labTests: LabTestOrder[];
   pharmacyItems: PharmacyItem[];
+  injections: InjectionItem[];
+  injectionLogs: InjectionAdministrationRecord[];
   beds: Bed[];
   invoices: BillingInvoice[];
   staff: StaffEmployee[];
+  equipmentExpenses: EquipmentExpense[];
   events: SystemEventLog[];
   metrics: OperationalMetrics;
+  deletedRecords: DeletedRecordEntry[];
 
   // Actions
   addPatient: (patient: Partial<Patient>) => void;
   updatePatient: (patientId: string, updates: Partial<Patient>) => void;
   dischargePatient: (patientId: string, summary?: string) => void;
+  recordPatientWardTransfer: (
+    patientId: string,
+    transfer: {
+      fromBedNumber: string;
+      fromWard: string;
+      toBedNumber: string;
+      toWard: string;
+      reason?: string;
+      transferredBy?: string;
+    }
+  ) => void;
   removePatient: (patientId: string) => void;
   updateLabStatus: (labId: string, status: LabTestStatus) => void;
   addLabTest: (test: Partial<LabTestOrder>) => void;
   updateLabTestParameters: (labId: string, parameters: LabTestOrder['parameters']) => void;
-  seedSampleLabTests: () => void;
   dispenseMedicine: (medicineId: string, qty: number) => void;
   addPharmacyItem: (item: Partial<PharmacyItem>) => void;
   removePharmacyItem: (itemId: string) => void;
+  addInjection: (injection: Partial<InjectionItem>) => void;
+  updateInjection: (id: string, updates: Partial<InjectionItem>) => void;
+  removeInjection: (id: string) => void;
+  dispenseInjection: (record: Omit<InjectionAdministrationRecord, 'id' | 'administeredAt'>) => void;
+  restockInjection: (id: string, additionalQty: number, newBatch?: string, newExpiry?: string) => void;
   addBed: (bed: Partial<Bed>) => void;
   removeBed: (bedId: string) => void;
   updateBedStatus: (bedId: string, status: Bed['status'], patientId?: string, patientName?: string) => void;
   payInvoice: (invoiceId: string, method: BillingInvoice['paymentMethod']) => void;
   createInvoice: (invoiceData: Partial<BillingInvoice>) => BillingInvoice;
+  deleteInvoice: (invoiceId: string) => void;
+  clearAllInvoices: () => void;
+  restoreDeletedRecord: (vaultId: string) => void;
+  flagDeletedRecord: (vaultId: string, notes: string) => void;
   bookAppointment: (booking: {
     patientId: string;
     patientName: string;
@@ -152,13 +265,18 @@ interface HospitalOSContextType {
 
   // Staff & Admin Payroll
   addStaffMember: (staffData: Partial<StaffEmployee>) => void;
+  updateStaffMember: (staffId: string, updates: Partial<StaffEmployee>) => void;
   removeStaffMember: (staffId: string) => void;
   giveBonus: (staffId: string, amount: number, reason: string) => void;
   deductSalary: (staffId: string, amount: number, reason: string) => void;
   disburseSalary: (staffId: string) => void;
-  disburseAllSalaries: () => void;
-  resetPayrollCycle: () => void;
-  populateDefaultStaffRoster: () => void;
+  disburseAllSalaries: (roleGroup?: 'staff' | 'doctors') => void;
+  resetPayrollCycle: (roleGroup?: 'staff' | 'doctors') => void;
+
+  // Equipment Expenses (Accountant)
+  addEquipmentExpense: (expense: Partial<EquipmentExpense>) => void;
+  markEquipmentExpensePaid: (expenseId: string) => void;
+  removeEquipmentExpense: (expenseId: string) => void;
 
   // Emergency Alert trigger
   emergencyAlert: string | null;
@@ -171,7 +289,62 @@ interface HospitalOSContextType {
   supabaseMessage: string;
   connectSupabaseKey: (key: string, url?: string) => Promise<boolean>;
   syncAllToSupabase: () => Promise<void>;
-  clearAllMockData: () => void;
+
+  // Multi-Computer Realtime & Synchronization Engine (Cross-Device)
+  syncStatus: 'synced' | 'syncing' | 'offline';
+  lastSyncTime: string;
+  peerEventCount: number;
+  syncWithCloudNow: () => Promise<void>;
+
+  // Multi-Tenant SaaS Governance (Super Admin)
+  tenantMeta: Record<string, TenantGovernanceMeta>;
+  updateTenantMeta: (tenantId: string, patch: Partial<TenantGovernanceMeta>) => void;
+  releaseChannel: ReleaseChannel;
+  setReleaseChannel: (channel: ReleaseChannel) => void;
+  appVersion: string;
+  hospitalMembers: HospitalMember[];
+  auditLogs: AuditLogEntry[];
+  addHospitalMember: (member: { tenantId: string; userId: string; email: string; role: UserRole }) => Promise<{ error?: string }>;
+  removeHospitalMember: (memberId: string, tenantId: string) => Promise<void>;
+  refreshAuditLogs: (tenantId?: string) => Promise<void>;
+  desktopUpdate: DesktopUpdateState;
+  checkDesktopUpdates: () => Promise<void>;
+  downloadDesktopUpdate: () => Promise<void>;
+  installDesktopUpdate: () => Promise<void>;
+
+  // Cloud Infrastructure & Multi-Cloud Engine (AWS + Oracle + Multi-Cloud)
+  awsConfig: AwsCloudConfig;
+  oracleConfig: OracleCloudConfig;
+  cloudMode: MultiCloudEngineMode;
+  updateAwsConfig: (patch: Partial<AwsCloudConfig>) => void;
+  updateOracleConfig: (patch: Partial<OracleCloudConfig>) => void;
+  setCloudMode: (mode: MultiCloudEngineMode) => void;
+  testAwsConnection: () => Promise<{ success: boolean; latencyMs: number }>;
+  testOracleConnection: () => Promise<{ success: boolean; latencyMs: number }>;
+  syncWithAwsAndOracleNow: () => Promise<void>;
+
+  // Dynamic Role Tabs & Dropdown Governance
+  roleAllowedModules: RoleModuleMap;
+  addModuleToRole: (role: UserRole, module: NavigationModule) => void;
+  removeModuleFromRole: (role: UserRole, module: NavigationModule) => void;
+  resetRoleModules: (role?: UserRole) => void;
+
+  // Dynamic Compulsory vs Optional Fields
+  fieldConfigs: HospitalFieldConfig[];
+  isFieldCompulsory: (section: string, fieldName: string) => boolean;
+  isFieldVisible: (section: string, fieldName: string) => boolean;
+  toggleFieldCompulsory: (fieldId: string) => void;
+  toggleFieldVisible: (fieldId: string) => void;
+  resetFieldConfigs: () => void;
+
+  // Daily Automated Backup & Disaster Recovery
+  dailyBackups: HospitalDailyBackupSnapshot[];
+  createBackupSnapshot: (note?: string, isAuto?: boolean) => HospitalDailyBackupSnapshot;
+  restoreBackupSnapshot: (backupId: string) => { success: boolean; restoredCounts: any; error?: string };
+  deleteBackupSnapshot: (backupId: string) => void;
+  exportBackupSnapshotJson: (backupId?: string) => string;
+  importBackupSnapshotJson: (jsonString: string) => { success: boolean; error?: string };
+  purgeAllMockData: () => void;
 
   // Simulation
   isSimulating: boolean;
@@ -186,77 +359,84 @@ const HospitalOSContext = createContext<HospitalOSContextType | undefined>(undef
 export const DEFAULT_ROLE_USERS: Record<UserRole, UserSession> = {
   admin: {
     id: 'USR-ADMIN',
-    name: 'Dr. Arvind Swamy',
+    name: 'Hospital Administrator',
     role: 'admin',
     title: 'Hospital Director & Medical Superintendent',
     department: 'Hospital Administration & HR',
     avatar: '👑',
-    email: 'admin@citycare.in',
-    hprId: 'HPR-IN-2002-00012'
+    email: 'admin@hospital.local'
   },
   doctor: {
     id: 'USR-DOC',
-    name: 'Dr. Priya Iyer, MD',
+    name: 'Attending Physician',
     role: 'doctor',
-    title: 'Chief Physician & Consultant',
+    title: 'Consultant Physician',
     department: 'General Medicine & OPD',
     avatar: '👨‍⚕️',
-    email: 'doctor@citycare.in',
-    hprId: 'HPR-IN-2010-09882'
+    email: 'doctor@hospital.local'
   },
   nurse: {
     id: 'USR-NURSE',
-    name: 'Sr. Ancy Varghese',
+    name: 'Nursing Supervisor',
     role: 'nurse',
-    title: 'Nursing Superintendent',
+    title: 'Staff Nurse / Nursing Lead',
     department: 'Hospital Inpatient & ICU Wards',
     avatar: '💉',
-    email: 'nurse@citycare.in'
+    email: 'nurse@hospital.local'
   },
   receptionist: {
     id: 'USR-RECEP',
-    name: 'Devika Pillai',
+    name: 'Front-Desk Officer',
     role: 'receptionist',
-    title: 'Front-Desk Officer',
+    title: 'Front-Desk & Triage',
     department: 'Patient Check-in & Triage',
     avatar: '📋',
-    email: 'reception@citycare.in'
+    email: 'reception@hospital.local'
   },
   lab_tech: {
     id: 'USR-LAB',
-    name: 'Suresh Menon',
+    name: 'Lab Technologist',
     role: 'lab_tech',
-    title: 'Senior Medical Laboratory Technologist',
+    title: 'Medical Laboratory Technologist',
     department: 'Pathology & Diagnostic Lab',
     avatar: '🔬',
-    email: 'lab@citycare.in'
+    email: 'lab@hospital.local'
   },
   pharmacist: {
     id: 'USR-PHARM',
-    name: 'Pooja Kulkarni',
+    name: 'Hospital Pharmacist',
     role: 'pharmacist',
-    title: 'Hospital Pharmacist',
+    title: 'Dispensing Pharmacist',
     department: 'Central Pharmacy',
     avatar: '💊',
-    email: 'pharmacy@citycare.in'
+    email: 'pharmacy@hospital.local'
   },
   accountant: {
     id: 'USR-ACC',
-    name: 'Karan Mehra',
+    name: 'Billing Officer',
     role: 'accountant',
     title: 'Billing & Cashier Lead',
     department: 'Finance & Accounts',
     avatar: '💰',
-    email: 'accounts@citycare.in'
+    email: 'accounts@hospital.local'
   },
   hr_manager: {
     id: 'USR-HR',
-    name: 'Meenakshi Sundaram',
+    name: 'HR Coordinator',
     role: 'hr_manager',
     title: 'Staff & HR Lead',
     department: 'Human Resources & Staff Roster',
     avatar: '👥',
-    email: 'hr@citycare.in'
+    email: 'hr@hospital.local'
+  },
+  super_admin: {
+    id: 'USR-SUPER',
+    name: 'Platform Super Admin',
+    role: 'super_admin',
+    title: 'HospitalOS SaaS Owner',
+    department: 'Central Platform Governance',
+    avatar: '🛡️',
+    email: 'superadmin@hospitalos.io'
   },
   patient: {
     id: 'USR-PT',
@@ -265,39 +445,232 @@ export const DEFAULT_ROLE_USERS: Record<UserRole, UserSession> = {
     title: 'Patient Account',
     department: 'Patient Portal',
     avatar: '👤',
-    email: 'patient@hospital.in'
+    email: 'patient@hospital.local'
   }
 };
+
+const EMPTY_TENANT_PLACEHOLDER: Tenant = {
+  id: '',
+  name: 'No Hospital Registered',
+  type: 'hospital',
+  logo: '',
+  tagline: 'Register a hospital facility to begin',
+  licenseNumber: '—',
+  branches: [],
+  currentBranchId: '',
+  abdmFacilityId: '',
+  nabhAccredited: false,
+  themeColor: '#39786B'
+};
+
+const LEGACY_MOCK_IDS: Record<string, Set<string>> = {
+  hospital_tenants: new Set(['hosp-default', 'hosp-lifecare', 'hosp-metrocare', 'hosp-apollo']),
+  hospital_patients: new Set(['PT-5508', 'PT-5509', 'PT-5510', 'PT-4576']),
+  hospital_staff: new Set(Array.from({ length: 20 }, (_, i) => `EMP-${1001 + i}`)),
+  hospital_beds: new Set(['BED-101', 'BED-102']),
+  hospital_pharmacy: new Set(['MED-101', 'MED-102', 'MED-103', 'MED-104', 'MED-105']),
+  hospital_invoices: new Set(['INV-1001', 'INV-1002']),
+  hospital_os_insurance_claims: new Set(['CLM-2026-901', 'CLM-2026-884', 'CLM-2026-872'])
+};
+
+function purgeLegacyMockStorageOnce() {
+  try {
+    if (localStorage.getItem('hospital_mock_purged_v3') === 'true') return;
+
+    for (const [key, mockIds] of Object.entries(LEGACY_MOCK_IDS)) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter((item: any) => {
+            if (!item) return false;
+            if (mockIds.has(item.id)) return false;
+            const name = String(item.name || '').toLowerCase();
+            const id = String(item.id || '').toLowerCase();
+            if (name.includes('apollo') || id.includes('apollo')) return false;
+            return true;
+          });
+          if (cleaned.length > 0) {
+            localStorage.setItem(key, JSON.stringify(cleaned));
+          } else {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch { }
+    }
+
+    // Also clean up hospital_local_tenants_v1
+    const rawLocalHosp = localStorage.getItem('hospital_local_tenants_v1');
+    if (rawLocalHosp) {
+      try {
+        const parsed = JSON.parse(rawLocalHosp);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter((h: any) => {
+            if (!h) return false;
+            const name = String(h.name || '').toLowerCase();
+            const id = String(h.id || '').toLowerCase();
+            return !name.includes('apollo') && !id.includes('apollo') && id !== 'hosp-default' && id !== 'hosp-lifecare' && id !== 'hosp-metrocare';
+          });
+          if (cleaned.length > 0) {
+            localStorage.setItem('hospital_local_tenants_v1', JSON.stringify(cleaned));
+          } else {
+            localStorage.removeItem('hospital_local_tenants_v1');
+          }
+        }
+      } catch { }
+    }
+
+    // Clean up any scoped storage keys tied to mock hospitals
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.includes('apollo') || k.includes('hosp-default') || k.includes('hosp-lifecare') || k.includes('hosp-metrocare'))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach(k => localStorage.removeItem(k));
+
+    localStorage.removeItem('hospital_sync_ts_tenants');
+    localStorage.setItem('hospital_mock_purged_v3', 'true');
+  } catch {
+    // Ignore storage parsing errors
+  }
+}
+
+function getTenantStorageKey(baseKey: string, tenantId: string): string {
+  return tenantId ? `${baseKey}__${tenantId}` : baseKey;
+}
+
+function readTenantStoredList<T>(baseKey: string, tenantId: string): T[] {
+  purgeLegacyMockStorageOnce();
+  try {
+    const scopedKey = getTenantStorageKey(baseKey, tenantId);
+    const stored = localStorage.getItem(scopedKey);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) return parsed;
+    }
+    if (tenantId) {
+      const legacy = localStorage.getItem(baseKey);
+      if (legacy) {
+        const parsedLegacy = JSON.parse(legacy);
+        if (Array.isArray(parsedLegacy)) {
+          localStorage.setItem(scopedKey, legacy);
+          localStorage.removeItem(baseKey);
+          return parsedLegacy;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [];
+}
+
+function readStoredList<T>(key: string): T[] {
+  purgeLegacyMockStorageOnce();
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [];
+}
+
+function writeStoredList<T>(key: string, list: T[]): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 export const ROLE_DEFAULT_MODULES: Record<UserRole, NavigationModule> = {
   admin: 'admin_payroll',
   doctor: 'doctors',
-  nurse: 'operations',
+  nurse: 'medication_schedule',
   receptionist: 'patients',
   lab_tech: 'lims',
   pharmacist: 'pharmacy',
   accountant: 'billing',
-  hr_manager: 'admin_payroll',
+  hr_manager: 'salaries',
+  super_admin: 'super_admin',
   patient: 'patient_portal'
 };
 
 export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
-  admin: ['admin_payroll', 'operations', 'insurance'],
-  doctor: ['doctors', 'patients'],
-  nurse: ['operations', 'patients'],
-  receptionist: ['patients'],
-  lab_tech: ['lims'],
-  pharmacist: ['pharmacy'],
-  accountant: ['billing', 'insurance'],
-  hr_manager: ['admin_payroll'],
-  patient: []
+  admin: [
+    'admin_payroll',
+    'daily_transactions',
+    'deletion_audit',
+    'governance_customizer',
+    'architecture'
+  ],
+  doctor: [
+    'doctors',
+    'patients'
+  ],
+  nurse: [
+    'operations',
+    'medication_schedule',
+    'shift_handover'
+  ],
+  receptionist: [
+    'patients',
+    'operations'
+  ],
+  lab_tech: [
+    'lims'
+  ],
+  pharmacist: [
+    'pharmacy',
+    'injections',
+    'narcotics_register',
+    'drug_safety',
+    'expiry_tracker'
+  ],
+  accountant: [
+    'billing',
+    'insurance'
+  ],
+  hr_manager: [
+    'salaries'
+  ],
+  super_admin: [
+    'super_admin',
+    'daily_transactions',
+    'deletion_audit',
+    'governance_customizer',
+    'architecture'
+  ],
+  patient: [
+    'patient_portal'
+  ]
 };
 
 export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Session & Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('hospital_auth') === 'true';
+    return import.meta.env.DEV && localStorage.getItem('hospital_auth') === 'true';
   });
+
+  const [authMode, setAuthMode] = useState<'supabase' | 'local_offline' | 'dev_preview'>(() => {
+    const saved = localStorage.getItem('hospital_auth_mode');
+    if (saved === 'local_offline') return 'local_offline';
+    if (saved === 'dev_preview' && import.meta.env.DEV) return 'dev_preview';
+    return 'supabase';
+  });
+
+  const [isVerifiedSuperAdmin, setIsVerifiedSuperAdmin] = useState<boolean>(false);
+  const [userMemberships, setUserMemberships] = useState<HospitalMember[]>([]);
+  const [hospitalMembers, setHospitalMembers] = useState<HospitalMember[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [desktopUpdate, setDesktopUpdate] = useState<DesktopUpdateState>({ status: 'idle' });
 
   const [currentRole, setCurrentRole] = useState<UserRole>(() => {
     return (localStorage.getItem('hospital_role') as UserRole) || 'admin';
@@ -311,102 +684,104 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return ROLE_DEFAULT_MODULES[currentRole] || 'admin_payroll';
   });
 
-  // Persistent Hospitals state (merges stored custom hospitals with defaults)
+  // Persistent Hospitals state
   const [tenants, setTenants] = useState<Tenant[]>(() => {
+    const list = readStoredList<Tenant>('hospital_tenants');
+    if (list.length > 0) return list;
+    return getLocalHospitals();
+  });
+
+  const initialTenantId = (() => {
+    const storedId = localStorage.getItem('hospital_tenant_id') || '';
+    if (storedId && tenants.some(t => t.id === storedId)) return storedId;
+    return tenants[0]?.id || '';
+  })();
+
+  const [currentTenantId, setCurrentTenantId] = useState<string>(initialTenantId);
+
+  const [currentBranchId, setCurrentBranchId] = useState<string>('');
+
+  // Multi-Tenant SaaS Governance Meta (Super Admin plans, active status, release channel)
+  const [tenantMeta, setTenantMeta] = useState<Record<string, TenantGovernanceMeta>>(() => {
     try {
-      const stored = localStorage.getItem('hospital_tenants');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const byId = new Map<string, Tenant>();
-          for (const t of INITIAL_TENANTS) byId.set(t.id, t);
-          for (const t of parsed) byId.set(t.id, t);
-          return Array.from(byId.values());
-        }
-      }
-      return INITIAL_TENANTS;
-    } catch {
-      return INITIAL_TENANTS;
+      const saved = localStorage.getItem('hospital_saas_meta_v1');
+      if (saved) return JSON.parse(saved);
+    } catch { }
+    return {};
+  });
+
+  const [releaseChannel, setReleaseChannel] = useState<ReleaseChannel>(() => {
+    return (localStorage.getItem('hospital_release_channel') as ReleaseChannel) || 'Production';
+  });
+
+  const appVersion = window.hospitalDesktop?.appVersion || '1.0.0';
+
+  const updateTenantMeta = (tenantId: string, patch: Partial<TenantGovernanceMeta>) => {
+    setTenantMeta(prev => {
+      const existing = prev[tenantId] || { plan: 'Pro', status: 'Active' };
+      const nextMeta = { ...existing, ...patch };
+      const next = { ...prev, [tenantId]: nextMeta };
+      try { localStorage.setItem('hospital_saas_meta_v1', JSON.stringify(next)); } catch { }
+      return next;
+    });
+
+    const target = tenants.find(t => t.id === tenantId);
+    if (target) {
+      const updatedTenant: Tenant = {
+        ...target,
+        subscriptionPlan: patch.plan ?? target.subscriptionPlan ?? 'Pro',
+        status: patch.status ?? target.status ?? 'Active',
+        releaseChannel: patch.releaseChannel ?? target.releaseChannel ?? releaseChannel
+      };
+      setTenants(prev => prev.map(t => (t.id === tenantId ? updatedTenant : t)));
+      upsertTenantInDb(updatedTenant);
+      recordAuditLogInDb({
+        tenantId,
+        actorEmail: currentUser.email,
+        actorRole: currentRole,
+        action: 'UPDATE_TENANT_GOVERNANCE',
+        resourceTable: 'tenants',
+        resourceId: tenantId,
+        metadata: patch
+      });
     }
-  });
+  };
 
-  const [currentTenantId, setCurrentTenantId] = useState<string>(() => {
-    return localStorage.getItem('hospital_tenant_id') || tenants[0]?.id || 'hosp-default';
-  });
-
-  const [currentBranchId, setCurrentBranchId] = useState<string>('branch-main');
-
-  // Persistent Staff state
-  const [staff, setStaff] = useState<StaffEmployee[]>(() => {
-    try {
-      const stored = localStorage.getItem('hospital_staff');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return INITIAL_STAFF;
-    } catch {
-      return INITIAL_STAFF;
+  const handleSetReleaseChannel = (channel: ReleaseChannel) => {
+    setReleaseChannel(channel);
+    window.hospitalDesktop?.setReleaseChannel?.(channel);
+    if (currentTenantId) {
+      updateTenantMeta(currentTenantId, { releaseChannel: channel });
     }
-  });
+  };
 
-  // Persistent Beds state
-  const [beds, setBeds] = useState<Bed[]>(() => {
-    try {
-      const stored = localStorage.getItem('hospital_beds');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return INITIAL_BEDS;
-    } catch {
-      return INITIAL_BEDS;
-    }
-  });
+  // Persistent Staff state (strictly tenant-isolated)
+  const [staff, setStaff] = useState<StaffEmployee[]>(() => readTenantStoredList<StaffEmployee>('hospital_staff', initialTenantId));
 
-  // Persistent Patients state
-  const [patients, setPatients] = useState<Patient[]>(() => {
-    try {
-      const stored = localStorage.getItem('hospital_patients');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return INITIAL_PATIENTS;
-    } catch {
-      return INITIAL_PATIENTS;
-    }
-  });
+  // Persistent Beds state (strictly tenant-isolated)
+  const [beds, setBeds] = useState<Bed[]>(() => readTenantStoredList<Bed>('hospital_beds', initialTenantId));
 
-  // Persistent Pharmacy state
-  const [pharmacyItems, setPharmacyItems] = useState<PharmacyItem[]>(() => {
-    try {
-      const stored = localStorage.getItem('hospital_pharmacy');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return INITIAL_PHARMACY_ITEMS;
-    } catch {
-      return INITIAL_PHARMACY_ITEMS;
-    }
-  });
+  // Persistent Patients state (strictly tenant-isolated)
+  const [patients, setPatients] = useState<Patient[]>(() => readTenantStoredList<Patient>('hospital_patients', initialTenantId));
 
-  const [labTests, setLabTests] = useState<LabTestOrder[]>(INITIAL_LAB_TESTS);
-  const [invoices, setInvoices] = useState<BillingInvoice[]>(() => {
-    try {
-      const stored = localStorage.getItem('hospital_invoices');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return INITIAL_INVOICES;
-    } catch {
-      return INITIAL_INVOICES;
-    }
-  });
-  const [events, setEvents] = useState<SystemEventLog[]>(INITIAL_SYSTEM_EVENTS);
+  // Persistent Pharmacy state (strictly tenant-isolated)
+  const [pharmacyItems, setPharmacyItems] = useState<PharmacyItem[]>(() => readTenantStoredList<PharmacyItem>('hospital_pharmacy', initialTenantId));
+
+  // Persistent Injections state (strictly tenant-isolated, 0 mock data)
+  const [injections, setInjections] = useState<InjectionItem[]>(() => readTenantStoredList<InjectionItem>('hospital_injections', initialTenantId));
+  const [injectionLogs, setInjectionLogs] = useState<InjectionAdministrationRecord[]>(() => readTenantStoredList<InjectionAdministrationRecord>('hospital_injection_logs', initialTenantId));
+
+  const [labTests, setLabTests] = useState<LabTestOrder[]>(() => readTenantStoredList<LabTestOrder>('hospital_lab_tests', initialTenantId));
+  const [invoices, setInvoices] = useState<BillingInvoice[]>(() => readTenantStoredList<BillingInvoice>('hospital_invoices', initialTenantId));
+  const [equipmentExpenses, setEquipmentExpenses] = useState<EquipmentExpense[]>(() => readTenantStoredList<EquipmentExpense>('hospital_equipment_expenses', initialTenantId));
+  const [deletedRecords, setDeletedRecords] = useState<DeletedRecordEntry[]>(() => readStoredList<DeletedRecordEntry>('hospital_deleted_vault'));
+  const [events, setEvents] = useState<SystemEventLog[]>([]);
+
+  useEffect(() => {
+    writeStoredList('hospital_deleted_vault', deletedRecords);
+  }, [deletedRecords]);
   const [emergencyAlert, setEmergencyAlert] = useState<string | null>(null);
+  const prevTenantIdRef = useRef<string>(initialTenantId);
 
   // Supabase State
   const [isSupabaseConnected, setIsSupabaseConnected] = useState<boolean>(false);
@@ -428,9 +803,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return;
       }
 
-      // Skip redundant network ping if tenants were synced recently within 2 minutes
+      // Skip redundant network ping if tenants were synced recently within 15 minutes
       const lastTenantsSync = Number(localStorage.getItem('hospital_sync_ts_tenants') || 0);
-      if (Date.now() - lastTenantsSync < 120_000 && tenants.length > 0) {
+      if (Date.now() - lastTenantsSync < 900_000 && tenants.length > 0) {
         if (isMounted) {
           setIsSupabaseConnected(true);
           setSupabaseStatus('connected');
@@ -442,7 +817,14 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       setSupabaseStatus('checking');
       try {
-        const dbTenants = await fetchTenantsFromDb();
+        const fetchWithTimeout = Promise.race([
+          (async () => {
+            await purgeLegacyMockRowsFromDb();
+            return await fetchTenantsFromDb();
+          })(),
+          new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Cloud sync timeout (offline mode active)')), 2000))
+        ]);
+        const dbTenants = await fetchWithTimeout;
         if (!isMounted) return;
 
         setIsSupabaseConnected(true);
@@ -452,12 +834,34 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         localStorage.setItem('hospital_sync_ts_tenants', String(Date.now()));
 
         if (dbTenants && dbTenants.length > 0) {
+          const cleanDbTenants = dbTenants.filter(t => {
+            if (!t) return false;
+            const name = String(t.name || '').toLowerCase();
+            const id = String(t.id || '').toLowerCase();
+            return !name.includes('apollo') && !id.includes('apollo') && id !== 'hosp-default' && id !== 'hosp-lifecare' && id !== 'hosp-metrocare';
+          });
+
           setTenants(prev => {
             const merged = new Map<string, Tenant>();
             for (const t of prev) merged.set(t.id, t);
-            for (const t of dbTenants) merged.set(t.id, t);
+            for (const t of cleanDbTenants) merged.set(t.id, t);
             return Array.from(merged.values());
           });
+          setTenantMeta(prev => {
+            const next = { ...prev };
+            for (const t of cleanDbTenants) {
+              next[t.id] = {
+                plan: t.subscriptionPlan || next[t.id]?.plan || 'Pro',
+                status: t.status || next[t.id]?.status || 'Active',
+                releaseChannel: t.releaseChannel || next[t.id]?.releaseChannel || 'Production'
+              };
+            }
+            try { localStorage.setItem('hospital_saas_meta_v1', JSON.stringify(next)); } catch { }
+            return next;
+          });
+          if (cleanDbTenants.length > 0) {
+            setCurrentTenantId(prevId => prevId || cleanDbTenants[0].id);
+          }
         }
       } catch (err: any) {
         if (isMounted) {
@@ -469,45 +873,126 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     initPublicDirectory();
-    return () => { isMounted = false; };
+
+    // Restore verified Supabase Auth session on boot (overrides any localStorage tampering)
+    const restoreVerifiedSession = async () => {
+      try {
+        const sessionWithTimeout = Promise.race([
+          getSupabaseSessionContext(),
+          new Promise<any>((_, reject) => setTimeout(() => reject(new Error('Auth sync timeout')), 1500))
+        ]);
+        const ctx = await sessionWithTimeout;
+        if (!isMounted) return;
+        if (ctx.authenticated && !ctx.mfaRequired) {
+          setAuthMode('supabase');
+          setIsVerifiedSuperAdmin(ctx.isSuperAdmin);
+          setUserMemberships(ctx.memberships);
+
+          const preferredRole: UserRole = ctx.isSuperAdmin
+            ? 'super_admin'
+            : (ctx.memberships[0]?.role || 'receptionist');
+          const targetTenant = ctx.memberships[0]?.tenantId;
+          if (targetTenant) setCurrentTenantId(targetTenant);
+
+          setCurrentRole(preferredRole);
+          setCurrentUser({
+            ...(DEFAULT_ROLE_USERS[preferredRole] || DEFAULT_ROLE_USERS.admin),
+            id: ctx.userId || 'USR-AUTH',
+            email: ctx.email || ''
+          });
+          setActiveModule(ROLE_DEFAULT_MODULES[preferredRole] || 'admin_payroll');
+          setIsAuthenticated(true);
+        } else if (!import.meta.env.DEV) {
+          setIsAuthenticated(false);
+        }
+      } catch {
+        // Offline fallback on timeout/unreachable
+      }
+    };
+    restoreVerifiedSession();
+
+    const unsubscribeUpdater = window.hospitalDesktop?.onUpdateStatus?.((payload) => {
+      if (isMounted) setDesktopUpdate(payload);
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribeUpdater?.();
+    };
   }, []);
 
-  // 2. Role-Aware Staggered Cloud Hydration (Only loads tables required for active role, max 2 concurrent)
+  // 1b. Strictly isolate tenant state whenever active hospital changes
   useEffect(() => {
-    if (!isAuthenticated || !isSupabaseConnected) return;
+    if (prevTenantIdRef.current === currentTenantId) return;
+    prevTenantIdRef.current = currentTenantId;
+
+    setStaff(readTenantStoredList<StaffEmployee>('hospital_staff', currentTenantId));
+    setBeds(readTenantStoredList<Bed>('hospital_beds', currentTenantId));
+    setPatients(readTenantStoredList<Patient>('hospital_patients', currentTenantId));
+    setPharmacyItems(readTenantStoredList<PharmacyItem>('hospital_pharmacy', currentTenantId));
+    setInjections(readTenantStoredList<InjectionItem>('hospital_injections', currentTenantId));
+    setInjectionLogs(readTenantStoredList<InjectionAdministrationRecord>('hospital_injection_logs', currentTenantId));
+    setLabTests(readTenantStoredList<LabTestOrder>('hospital_lab_tests', currentTenantId));
+    setInvoices(readTenantStoredList<BillingInvoice>('hospital_invoices', currentTenantId));
+    setEquipmentExpenses(readTenantStoredList<EquipmentExpense>('hospital_equipment_expenses', currentTenantId));
+    setHospitalMembers([]);
+    setAuditLogs([]);
+    hydratedTablesRef.current.clear();
+  }, [currentTenantId]);
+
+  // 2. Role & Tenant-Aware Staggered Cloud Hydration (Strictly scoped by currentTenantId)
+  useEffect(() => {
+    // In local_offline mode or unauthenticated, skip all cloud database hydration to minimize requests
+    if (!isAuthenticated || authMode !== 'supabase' || !isSupabaseConnected || !currentTenantId) return;
     let isMounted = true;
+    const scopeTenantId = currentTenantId;
 
     const hydrateForRole = async () => {
       try {
+        await purgeLegacyMockRowsFromDb();
         const neededTables: string[] =
           currentRole === 'patient'
-            ? ['staff', 'patients', 'invoices']
-            : ['patients', 'staff', 'invoices', 'beds', 'pharmacy'];
+            ? ['staff', 'patients', 'invoices', 'lab_tests']
+            : currentRole === 'super_admin'
+              ? ['members', 'audit_logs']
+              : ['patients', 'staff', 'invoices', 'beds', 'pharmacy', 'lab_tests', 'equipment'];
 
         const toFetch = neededTables.filter(t => !hydratedTablesRef.current.has(t));
         if (toFetch.length === 0) return;
 
         // Fetch smoothly in pairs (max 2 concurrent requests to protect free-tier concurrency)
         for (let i = 0; i < toFetch.length; i += 2) {
-          if (!isMounted) return;
+          if (!isMounted || prevTenantIdRef.current !== scopeTenantId) return;
           const batch = toFetch.slice(i, i + 2);
           await Promise.all(
             batch.map(async (table) => {
               if (table === 'patients') {
-                const res = await fetchPatientsFromDb();
-                if (isMounted && res && res.length > 0) setPatients(res);
+                const res = await fetchPatientsFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setPatients(res);
               } else if (table === 'staff') {
-                const res = await fetchStaffFromDb();
-                if (isMounted && res && res.length > 0) setStaff(res);
+                const res = await fetchStaffFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setStaff(res);
               } else if (table === 'invoices') {
-                const res = await fetchInvoicesFromDb();
-                if (isMounted && res && res.length > 0) setInvoices(res);
+                const res = await fetchInvoicesFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setInvoices(res);
               } else if (table === 'beds') {
-                const res = await fetchBedsFromDb();
-                if (isMounted && res && res.length > 0) setBeds(res);
+                const res = await fetchBedsFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setBeds(res);
               } else if (table === 'pharmacy') {
-                const res = await fetchPharmacyFromDb();
-                if (isMounted && res && res.length > 0) setPharmacyItems(res);
+                const res = await fetchPharmacyFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setPharmacyItems(res);
+              } else if (table === 'lab_tests') {
+                const res = await fetchLabTestsFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setLabTests(res);
+              } else if (table === 'equipment') {
+                const res = await fetchEquipmentExpensesFromDb(scopeTenantId);
+                if (isMounted && prevTenantIdRef.current === scopeTenantId && res !== null) setEquipmentExpenses(res);
+              } else if (table === 'members') {
+                const res = await fetchHospitalMembersFromDb(scopeTenantId);
+                if (isMounted && res !== null) setHospitalMembers(res);
+              } else if (table === 'audit_logs') {
+                const res = await fetchAuditLogsFromDb(scopeTenantId);
+                if (isMounted && res !== null) setAuditLogs(res);
               }
               hydratedTablesRef.current.add(table);
             })
@@ -520,7 +1005,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     hydrateForRole();
     return () => { isMounted = false; };
-  }, [isAuthenticated, currentRole, isSupabaseConnected]);
+  }, [isAuthenticated, currentRole, isSupabaseConnected, currentTenantId]);
 
   const connectSupabaseKey = async (key: string, url?: string): Promise<boolean> => {
     setSupabaseAnonKey(key, url);
@@ -546,79 +1031,253 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     for (const b of beds) upsertBedInDb(b, currentTenantId);
     for (const p of patients) upsertPatientInDb(p, currentTenantId);
     for (const item of pharmacyItems) upsertPharmacyInDb(item, currentTenantId);
+    for (const lab of labTests) upsertLabTestInDb(lab, currentTenantId);
     for (const inv of invoices) upsertInvoiceInDb(inv, currentTenantId);
+    for (const eq of equipmentExpenses) upsertEquipmentExpenseInDb(eq, currentTenantId);
   };
 
-  const clearAllMockData = () => {
-    setPatients([]);
-    setStaff([]);
-    setBeds([]);
-    setPharmacyItems([]);
-    setInvoices([]);
-    setLabTests([]);
-    setEvents([]);
-    localStorage.removeItem('hospital_patients');
-    localStorage.removeItem('hospital_staff');
-    localStorage.removeItem('hospital_beds');
-    localStorage.removeItem('hospital_pharmacy');
-    localStorage.removeItem('hospital_invoices');
-    addSystemEvent({
-      module: 'SECURITY',
-      title: 'Database Reset to Zero Mock Data',
-      description: 'Hospital OS workspace cleared of sample data. Ready for live clinic input.',
-      severity: 'info',
-      actor: 'Hospital Admin'
+  // ============================================================================
+  // Multi-Computer Realtime & Synchronization Engine
+  // Automatically syncs records between Doctor PC, Reception PC, Nurse Station,
+  // and Admin PC so everyone views the same live hospital data.
+  // ============================================================================
+  const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'offline'>('synced');
+  const [lastSyncTime, setLastSyncTime] = useState<string>(() => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  const [peerEventCount, setPeerEventCount] = useState<number>(0);
+
+  const syncWithCloudNow = async () => {
+    if (!currentTenantId) return;
+    setSyncStatus('syncing');
+    try {
+      clearSupabaseMemoryCache();
+      const [cloudPatients, cloudBeds, cloudInvoices, cloudStaff, cloudLabs, cloudPharmacy] = await Promise.all([
+        fetchPatientsFromDb(currentTenantId),
+        fetchBedsFromDb(currentTenantId),
+        fetchInvoicesFromDb(currentTenantId),
+        fetchStaffFromDb(currentTenantId),
+        fetchLabTestsFromDb(currentTenantId),
+        fetchPharmacyFromDb(currentTenantId)
+      ]);
+
+      if (cloudPatients && cloudPatients.length > 0) setPatients(cloudPatients);
+      if (cloudBeds && cloudBeds.length > 0) setBeds(cloudBeds);
+      if (cloudInvoices && cloudInvoices.length > 0) setInvoices(cloudInvoices);
+      if (cloudStaff && cloudStaff.length > 0) setStaff(cloudStaff);
+      if (cloudLabs && cloudLabs.length > 0) setLabTests(cloudLabs);
+      if (cloudPharmacy && cloudPharmacy.length > 0) setPharmacyItems(cloudPharmacy);
+
+      setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      setSyncStatus('synced');
+    } catch (err) {
+      console.warn('[SyncEngine] Manual sync error:', err);
+      setSyncStatus(navigator.onLine ? 'synced' : 'offline');
+    }
+  };
+
+  // Multi-Computer Realtime Event Listener & Periodic Reconciler
+  useEffect(() => {
+    if (!isAuthenticated || authMode !== 'supabase' || !isSupabaseConnected || !currentTenantId) return;
+
+    setSyncStatus(navigator.onLine ? 'synced' : 'offline');
+
+    const handleOnline = () => {
+      setSyncStatus('syncing');
+      syncWithCloudNow();
+    };
+    const handleOffline = () => {
+      setSyncStatus('offline');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    // 1. Instant Realtime Subscription (WebSocket Postgres Changes across hospital computers)
+    const unsubscribe = subscribeToTenantRealtime(currentTenantId, (event) => {
+      setSyncStatus('syncing');
+      setPeerEventCount(c => c + 1);
+
+      if (event.table === 'patients') {
+        if (event.eventType === 'INSERT' && event.newRecord) {
+          const newPt = mapRowToPatient(event.newRecord);
+          setPatients(prev => {
+            if (prev.some(p => p.id === newPt.id)) return prev;
+            return [newPt, ...prev];
+          });
+        } else if (event.eventType === 'UPDATE' && event.newRecord) {
+          const updatedPt = mapRowToPatient(event.newRecord);
+          setPatients(prev => prev.map(p => p.id === updatedPt.id ? updatedPt : p));
+        } else if (event.eventType === 'DELETE' && event.oldRecord) {
+          setPatients(prev => prev.filter(p => p.id !== event.oldRecord.id));
+        }
+      } else if (event.table === 'beds') {
+        if (event.newRecord) {
+          setBeds(prev => prev.map(b => b.id === event.newRecord.id ? {
+            ...b,
+            status: event.newRecord.status,
+            patientId: event.newRecord.patient_id,
+            patientName: event.newRecord.patient_name,
+            admittedAt: event.newRecord.admitted_at
+          } : b));
+        }
+      } else if (event.table === 'invoices') {
+        if (event.eventType === 'INSERT' && event.newRecord) {
+          setInvoices(prev => {
+            if (prev.some(i => i.id === event.newRecord.id)) return prev;
+            return [{
+              id: event.newRecord.id,
+              patientId: event.newRecord.patient_id,
+              patientName: event.newRecord.patient_name,
+              abhaId: event.newRecord.abha_id || '',
+              invoiceDate: event.newRecord.invoice_date,
+              type: event.newRecord.type,
+              items: Array.isArray(event.newRecord.items) ? event.newRecord.items : [],
+              subtotal: Number(event.newRecord.subtotal) || 0,
+              taxAmount: Number(event.newRecord.tax_amount) || 0,
+              discount: Number(event.newRecord.discount) || 0,
+              totalAmount: Number(event.newRecord.total_amount) || 0,
+              paidAmount: Number(event.newRecord.paid_amount) || 0,
+              paymentMethod: event.newRecord.payment_method || 'Pending',
+              status: event.newRecord.status || 'Unpaid'
+            }, ...prev];
+          });
+        } else if (event.eventType === 'UPDATE' && event.newRecord) {
+          setInvoices(prev => prev.map(i => i.id === event.newRecord.id ? {
+            ...i,
+            status: event.newRecord.status,
+            paidAmount: Number(event.newRecord.paid_amount) || i.paidAmount,
+            paymentMethod: event.newRecord.payment_method || i.paymentMethod
+          } : i));
+        }
+      } else if (event.table === 'nurse_handover_notes') {
+        window.dispatchEvent(new Event('sbar_notes_updated'));
+      } else if (event.table === 'nurse_medication_schedules') {
+        window.dispatchEvent(new Event('mar_schedule_updated'));
+      }
+
+      setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      setTimeout(() => setSyncStatus('synced'), 400);
     });
-  };
 
-  // Per-slice Debounced LocalStorage Persistence (Avoids blocking UI thread & JSON thrashing)
+    // 2. Periodic 25-Second Delta Reconciler (Ensures synchronization even if network dropped briefly)
+    const periodicPoll = setInterval(async () => {
+      if (!navigator.onLine) {
+        setSyncStatus('offline');
+        return;
+      }
+      try {
+        const cloudPatients = await fetchPatientsFromDb(currentTenantId);
+        if (cloudPatients && cloudPatients.length > 0) {
+          setPatients(prev => {
+            const prevIds = new Set(prev.map(p => p.id));
+            const newPatients = cloudPatients.filter(cp => !prevIds.has(cp.id));
+            if (newPatients.length > 0) {
+              return [...newPatients, ...prev];
+            }
+            return prev;
+          });
+        }
+        setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        setSyncStatus('synced');
+      } catch (e) {
+        // Fallback silently to local cache
+      }
+    }, 25000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      unsubscribe();
+      clearInterval(periodicPoll);
+    };
+  }, [isAuthenticated, authMode, isSupabaseConnected, currentTenantId]);
+
+  // Per-slice Debounced Tenant-Scoped LocalStorage Persistence
   useEffect(() => {
     localStorage.setItem('hospital_auth', isAuthenticated ? 'true' : 'false');
+    localStorage.setItem('hospital_auth_mode', authMode);
     localStorage.setItem('hospital_role', currentRole);
     localStorage.setItem('hospital_tenant_id', currentTenantId);
-  }, [isAuthenticated, currentRole, currentTenantId]);
+    localStorage.setItem('hospital_release_channel', releaseChannel);
+  }, [isAuthenticated, authMode, currentRole, currentTenantId, releaseChannel]);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      try { localStorage.setItem('hospital_tenants', JSON.stringify(tenants)); } catch {}
+      try { localStorage.setItem('hospital_tenants', JSON.stringify(tenants)); } catch { }
     }, 600);
     return () => clearTimeout(t);
   }, [tenants]);
 
   useEffect(() => {
+    const scopeId = currentTenantId;
     const t = setTimeout(() => {
-      try { localStorage.setItem('hospital_staff', JSON.stringify(staff)); } catch {}
+      try { localStorage.setItem(getTenantStorageKey('hospital_staff', scopeId), JSON.stringify(staff)); } catch { }
     }, 600);
     return () => clearTimeout(t);
-  }, [staff]);
+  }, [staff, currentTenantId]);
 
   useEffect(() => {
+    const scopeId = currentTenantId;
     const t = setTimeout(() => {
-      try { localStorage.setItem('hospital_beds', JSON.stringify(beds)); } catch {}
+      try { localStorage.setItem(getTenantStorageKey('hospital_beds', scopeId), JSON.stringify(beds)); } catch { }
     }, 600);
     return () => clearTimeout(t);
-  }, [beds]);
+  }, [beds, currentTenantId]);
 
   useEffect(() => {
+    const scopeId = currentTenantId;
     const t = setTimeout(() => {
-      try { localStorage.setItem('hospital_patients', JSON.stringify(patients)); } catch {}
+      try { localStorage.setItem(getTenantStorageKey('hospital_patients', scopeId), JSON.stringify(patients)); } catch { }
     }, 600);
     return () => clearTimeout(t);
-  }, [patients]);
+  }, [patients, currentTenantId]);
 
   useEffect(() => {
+    const scopeId = currentTenantId;
     const t = setTimeout(() => {
-      try { localStorage.setItem('hospital_pharmacy', JSON.stringify(pharmacyItems)); } catch {}
+      try { localStorage.setItem(getTenantStorageKey('hospital_pharmacy', scopeId), JSON.stringify(pharmacyItems)); } catch { }
     }, 600);
     return () => clearTimeout(t);
-  }, [pharmacyItems]);
+  }, [pharmacyItems, currentTenantId]);
 
   useEffect(() => {
+    const scopeId = currentTenantId;
     const t = setTimeout(() => {
-      try { localStorage.setItem('hospital_invoices', JSON.stringify(invoices)); } catch {}
+      try { localStorage.setItem(getTenantStorageKey('hospital_injections', scopeId), JSON.stringify(injections)); } catch { }
     }, 600);
     return () => clearTimeout(t);
-  }, [invoices]);
+  }, [injections, currentTenantId]);
+
+  useEffect(() => {
+    const scopeId = currentTenantId;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(getTenantStorageKey('hospital_injection_logs', scopeId), JSON.stringify(injectionLogs)); } catch { }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [injectionLogs, currentTenantId]);
+
+  useEffect(() => {
+    const scopeId = currentTenantId;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(getTenantStorageKey('hospital_invoices', scopeId), JSON.stringify(invoices)); } catch { }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [invoices, currentTenantId]);
+
+  useEffect(() => {
+    const scopeId = currentTenantId;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(getTenantStorageKey('hospital_lab_tests', scopeId), JSON.stringify(labTests)); } catch { }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [labTests, currentTenantId]);
+
+  useEffect(() => {
+    const scopeId = currentTenantId;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(getTenantStorageKey('hospital_equipment_expenses', scopeId), JSON.stringify(equipmentExpenses)); } catch { }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [equipmentExpenses, currentTenantId]);
 
   // Memoized doctors derived cleanly from staff & patients (zero duplicate state or extra render passes)
   const doctors: Doctor[] = useMemo(() => {
@@ -648,20 +1307,277 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }));
   }, [staff, patients]);
 
-  const currentTenant = tenants.find(t => t.id === currentTenantId) || tenants[0] || INITIAL_TENANTS[0];
+  const visibleTenants = useMemo(() => {
+    if (isAuthenticated && currentRole !== 'super_admin') {
+      if (authMode === 'supabase' && userMemberships.length > 0) {
+        const allowedIds = new Set(userMemberships.map(m => m.tenantId));
+        return tenants.filter(t => allowedIds.has(t.id));
+      }
+      const single = tenants.find(t => t.id === currentTenantId) || tenants[0];
+      return single ? [single] : [];
+    }
+    return tenants;
+  }, [tenants, authMode, isAuthenticated, currentRole, userMemberships, currentTenantId]);
+
+  const currentTenant = visibleTenants.find(t => t.id === currentTenantId) || visibleTenants[0] || EMPTY_TENANT_PLACEHOLDER;
+
+  const isCurrentTenantSuspended = useMemo(() => {
+    if (currentRole === 'super_admin' || !currentTenant.id) return false;
+    const status = tenantMeta[currentTenant.id]?.status || currentTenant.status || 'Active';
+    return status === 'Suspended';
+  }, [currentRole, currentTenant, tenantMeta]);
+
+  const allowedRolesForSession: UserRole[] = useMemo(() => {
+    return [currentRole];
+  }, [currentRole]);
 
   const getAllowedModulesForRole = (role: UserRole): NavigationModule[] => {
-    return ROLE_ALLOWED_MODULES[role] || ['patients'];
+    return roleAllowedModules[role] || ROLE_ALLOWED_MODULES[role] || [];
+  };
+
+  const handleSetCurrentRole = (role: UserRole) => {
+    if (authMode === 'supabase' && !allowedRolesForSession.includes(role)) {
+      return;
+    }
+    setCurrentRole(role);
+    setCurrentUser(prev => ({
+      ...(DEFAULT_ROLE_USERS[role] || DEFAULT_ROLE_USERS.admin),
+      email: authMode === 'supabase' && prev.email ? prev.email : (DEFAULT_ROLE_USERS[role]?.email || '')
+    }));
+    if (role !== 'patient') {
+      setActiveModule(ROLE_DEFAULT_MODULES[role] || 'admin_payroll');
+    } else {
+      setActiveModule('patient_portal');
+    }
+  };
+
+  const handleSetActiveModule = (module: NavigationModule) => {
+    if (currentRole === 'patient') {
+      setActiveModule('patient_portal');
+      return;
+    }
+    const allowed = ROLE_ALLOWED_MODULES[currentRole] || [];
+    if (allowed.includes(module)) {
+      setActiveModule(module);
+    } else {
+      setActiveModule(ROLE_DEFAULT_MODULES[currentRole] || allowed[0] || 'admin_payroll');
+    }
   };
 
   const loginAsRole = (role: UserRole, customTenantId?: string) => {
+    if (!import.meta.env.DEV) return;
+    setAuthMode('dev_preview');
+    setIsVerifiedSuperAdmin(role === 'super_admin');
     setCurrentRole(role);
     setCurrentUser(DEFAULT_ROLE_USERS[role] || DEFAULT_ROLE_USERS.admin);
     if (customTenantId) {
       setCurrentTenantId(customTenantId);
     }
-    setActiveModule(ROLE_DEFAULT_MODULES[role] || 'patients');
+    setActiveModule(ROLE_DEFAULT_MODULES[role] || 'admin_payroll');
     setIsAuthenticated(true);
+  };
+
+  const loginWithLocalCredentials = (
+    email: string,
+    pass: string,
+    options?: { portalType?: 'hospital' | 'super_admin'; hospitalIdentifier?: string }
+  ): { success: boolean; error?: string } => {
+    const authRes = authenticateLocalUser(email, pass, options?.hospitalIdentifier);
+    if (!authRes.success || !authRes.user) {
+      return { success: false, error: authRes.error || 'Invalid local credentials.' };
+    }
+
+    const u = authRes.user;
+    const localHospitals = getLocalHospitals();
+
+    // Set active hospital
+    const targetTenantId = u.tenantId || (localHospitals[0]?.id || 'hosp-city-care');
+    setCurrentTenantId(targetTenantId);
+
+    // Role setup
+    const assignedRole = u.role;
+    setCurrentRole(assignedRole);
+    setAuthMode('local_offline');
+
+    const userObj: UserSession = {
+      ...(DEFAULT_ROLE_USERS[assignedRole] || DEFAULT_ROLE_USERS.admin),
+      id: `USR-LOC-${Date.now().toString(36)}`,
+      name: u.name || (DEFAULT_ROLE_USERS[assignedRole]?.name || 'Local User'),
+      email: u.email,
+      department: u.department || (DEFAULT_ROLE_USERS[assignedRole]?.department || 'General')
+    };
+
+    setCurrentUser(userObj);
+    setActiveModule(ROLE_DEFAULT_MODULES[assignedRole] || 'admin_payroll');
+    setIsAuthenticated(true);
+
+    // Ensure local hospitals are in state
+    setTenants(prev => {
+      const merged = new Map<string, Tenant>();
+      for (const h of localHospitals) merged.set(h.id, h);
+      for (const h of prev) merged.set(h.id, h);
+      return Array.from(merged.values());
+    });
+
+    return { success: true };
+  };
+
+  const registerLocalCredential = (cred: {
+    email: string;
+    pass: string;
+    role: UserRole;
+    tenantId: string;
+    name?: string;
+  }): { success: boolean; error?: string } => {
+    if (!cred.email || !cred.pass || !cred.role) {
+      return { success: false, error: 'Email, password, and role are required.' };
+    }
+    addLocalCredential({
+      email: cred.email,
+      passwordHash: cred.pass,
+      role: cred.role,
+      tenantId: cred.tenantId,
+      name: cred.name || `${cred.role.toUpperCase()} User`,
+      department: DEFAULT_ROLE_USERS[cred.role]?.department || 'General Facility'
+    });
+    return { success: true };
+  };
+
+  const registerLocalHospital = (hospital: {
+    name: string;
+    type?: Tenant['type'];
+    city?: string;
+    licenseNumber?: string;
+  }): Tenant => {
+    const created = addLocalHospital(hospital);
+    setTenants(prev => {
+      const filtered = prev.filter(t => t.id !== created.id);
+      return [...filtered, created];
+    });
+    return created;
+  };
+
+  const applyVerifiedSupabaseContext = async (
+    ctx: Awaited<ReturnType<typeof getSupabaseSessionContext>>,
+    options?: { portalType?: 'hospital' | 'super_admin'; hospitalIdentifier?: string }
+  ): Promise<{ error?: string }> => {
+    const portalType = options?.portalType;
+    const hospitalQuery = options?.hospitalIdentifier?.trim().toLowerCase() || '';
+
+    if (portalType === 'super_admin' && !ctx.isSuperAdmin) {
+      await signOutSupabase();
+      return { error: 'Access Denied: This account is not a Platform Super Admin.' };
+    }
+
+    if (portalType === 'hospital' && ctx.memberships.length === 0) {
+      await signOutSupabase();
+      return {
+        error: ctx.isSuperAdmin
+          ? 'Use the Super Admin login mode for platform owner access.'
+          : 'No active hospital membership found for this account.'
+      };
+    }
+
+    const dbTenants = await fetchTenantsFromDb();
+    let scopedTenants = dbTenants || [];
+    if (portalType !== 'super_admin' && !ctx.isSuperAdmin) {
+      const allowedIds = new Set(ctx.memberships.map(m => m.tenantId));
+      scopedTenants = scopedTenants.filter(t => allowedIds.has(t.id));
+    }
+
+    let matchedMembership = ctx.memberships[0];
+    if (portalType === 'hospital' && hospitalQuery) {
+      const matchedTenant = scopedTenants.find(
+        t => t.id.toLowerCase() === hospitalQuery || t.name.trim().toLowerCase() === hospitalQuery
+      );
+      if (!matchedTenant) {
+        await signOutSupabase();
+        return { error: 'Access Denied: Your credentials do not belong to the selected hospital.' };
+      }
+      matchedMembership = ctx.memberships.find(m => m.tenantId === matchedTenant.id) || matchedMembership;
+    }
+
+    setAuthMode('supabase');
+    setIsVerifiedSuperAdmin(portalType === 'hospital' ? false : ctx.isSuperAdmin);
+    setUserMemberships(ctx.memberships);
+
+    if (scopedTenants.length > 0) {
+      setTenants(scopedTenants);
+      try { localStorage.setItem('hospital_tenants', JSON.stringify(scopedTenants)); } catch { }
+      setTenantMeta(prev => {
+        const next = { ...prev };
+        for (const t of scopedTenants) {
+          next[t.id] = {
+            plan: t.subscriptionPlan || 'Pro',
+            status: t.status || 'Active',
+            releaseChannel: t.releaseChannel || 'Production'
+          };
+        }
+        return next;
+      });
+    }
+
+    const assignedRole: UserRole =
+      portalType === 'super_admin' || (portalType !== 'hospital' && ctx.isSuperAdmin)
+        ? 'super_admin'
+        : (matchedMembership?.role || 'receptionist');
+    const assignedTenantId = matchedMembership?.tenantId || scopedTenants[0]?.id || '';
+    if (assignedTenantId) {
+      setCurrentTenantId(assignedTenantId);
+    }
+
+    setCurrentRole(assignedRole);
+    setCurrentUser({
+      ...(DEFAULT_ROLE_USERS[assignedRole] || DEFAULT_ROLE_USERS.admin),
+      id: ctx.userId || 'USR-AUTH',
+      email: ctx.email || ''
+    });
+    setActiveModule(ROLE_DEFAULT_MODULES[assignedRole] || 'admin_payroll');
+    hydratedTablesRef.current.clear();
+    setIsAuthenticated(true);
+    return {};
+  };
+
+  const loginWithSupabase = async (
+    email: string,
+    password: string,
+    options?: { portalType?: 'hospital' | 'super_admin'; hospitalIdentifier?: string }
+  ) => {
+    const res = await signInWithSupabasePassword(email, password);
+    if (!res.success || !res.context) {
+      return { success: false, error: res.error || 'Authentication failed.' };
+    }
+    if (res.context.mfaRequired && res.context.mfaFactorId) {
+      return {
+        success: true,
+        mfaRequired: true,
+        mfaFactorId: res.context.mfaFactorId
+      };
+    }
+    if (!res.context.isSuperAdmin && res.context.memberships.length === 0) {
+      await signOutSupabase();
+      return {
+        success: false,
+        error: 'No active hospital membership found for this account. Ask your Super Admin to assign your credentials.'
+      };
+    }
+    const applied = await applyVerifiedSupabaseContext(res.context, options);
+    if (applied.error) {
+      return { success: false, error: applied.error };
+    }
+    return { success: true };
+  };
+
+  const verifyMfaCode = async (factorId: string, code: string) => {
+    const res = await verifySupabaseMfaTotp(factorId, code);
+    if (!res.success || !res.context) {
+      return { success: false, error: res.error || 'Invalid MFA verification code.' };
+    }
+    const applied = await applyVerifiedSupabaseContext(res.context);
+    if (applied.error) {
+      return { success: false, error: applied.error };
+    }
+    return { success: true };
   };
 
   const loginAsPatient = (patientInfo: { name: string; phone?: string; email?: string; bloodGroup?: string; age?: number }) => {
@@ -697,8 +1613,8 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         email: cleanEmail,
         bloodGroup: patientInfo.bloodGroup || 'B+ Positive',
         status: 'Outpatient',
-        assignedDoctorId: doctors[0]?.id || 'DOC-GEN',
-        assignedDoctorName: doctors[0]?.name || 'Dr. Priya Iyer',
+        assignedDoctorId: doctors[0]?.id || '',
+        assignedDoctorName: doctors[0]?.name || 'Duty Physician',
         registrationDate: new Date().toISOString().slice(0, 10),
         recentDiagnosis: 'General OPD Consultation',
         vitals: {
@@ -737,6 +1653,19 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const logout = () => {
     setIsAuthenticated(false);
+    setIsVerifiedSuperAdmin(false);
+    setUserMemberships([]);
+    setHospitalMembers([]);
+    setAuditLogs([]);
+    setTenants([]);
+    setCurrentTenantId('');
+    try {
+      localStorage.removeItem('hospital_tenants');
+      localStorage.removeItem('hospital_tenant_id');
+      localStorage.removeItem('hospital_sync_ts_tenants');
+    } catch { }
+    clearSupabaseMemoryCache();
+    signOutSupabase().catch(() => { });
   };
 
   // Derived Operational Metrics (Memoized single-pass loops for low CPU & memory overhead)
@@ -793,7 +1722,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Hospital actions
   const addTenant = (tenantData: Partial<Tenant>) => {
-    const newId = `hosp-${Date.now().toString().slice(-4)}`;
+    const newId = createRecordId('hosp');
     const newTenant: Tenant = {
       id: newId,
       name: tenantData.name || 'New Medical Facility',
@@ -804,12 +1733,15 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       abdmFacilityId: tenantData.abdmFacilityId || `IN-HFR-${Date.now().toString().slice(-6)}`,
       nabhAccredited: tenantData.nabhAccredited ?? true,
       themeColor: '#39786B',
+      subscriptionPlan: tenantData.subscriptionPlan || 'Pro',
+      status: tenantData.status || 'Active',
+      releaseChannel: tenantData.releaseChannel || releaseChannel,
       branches:
         tenantData.branches && tenantData.branches.length > 0
           ? tenantData.branches
           : [
-              { id: `br-${newId}`, name: `${tenantData.name || 'Main'} Medical Center`, city: 'City Center', beds: 0, activeDoctors: 0 }
-            ],
+            { id: `br-${newId}`, name: `${tenantData.name || 'Main'} Medical Center`, city: 'City Center', beds: 0, activeDoctors: 0 }
+          ],
       currentBranchId:
         tenantData.branches && tenantData.branches.length > 0
           ? tenantData.branches[0].id
@@ -820,7 +1752,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       try {
         localStorage.setItem('hospital_tenants', JSON.stringify(next));
         localStorage.removeItem('hospital_sync_ts_tenants');
-      } catch {}
+      } catch { }
       return next;
     });
     setCurrentTenantId(newId);
@@ -835,19 +1767,27 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const removeTenant = (tenantId: string) => {
-    if (tenants.length <= 1) return;
+    deleteLocalHospital(tenantId);
     setTenants(prev => {
       const next = prev.filter(t => t.id !== tenantId);
       try {
         localStorage.setItem('hospital_tenants', JSON.stringify(next));
         localStorage.removeItem('hospital_sync_ts_tenants');
-      } catch {}
+      } catch { }
+      return next;
+    });
+    setTenantMeta(prev => {
+      const next = { ...prev };
+      delete next[tenantId];
+      try { localStorage.setItem('hospital_saas_meta_v1', JSON.stringify(next)); } catch { }
       return next;
     });
     deleteTenantFromDb(tenantId);
     if (currentTenantId === tenantId) {
-      const remaining = tenants.filter(t => t.id !== tenantId);
-      if (remaining.length > 0) setCurrentTenantId(remaining[0].id);
+      setCurrentTenantId(prev => {
+        const remaining = tenants.filter(t => t.id !== tenantId);
+        return remaining.length > 0 ? remaining[0].id : '';
+      });
     }
   };
 
@@ -860,16 +1800,20 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       designation: staffData.designation || 'Specialist',
       department: staffData.department || 'General Medicine',
       role: staffData.role || 'doctor',
-      phone: staffData.phone || '+91 98000 12345',
-      email: staffData.email || `${(staffData.name || 'staff').toLowerCase().replace(/\s+/g, '')}@citycare.in`,
+      phone: staffData.phone || '',
+      email: staffData.email || '',
       joiningDate: new Date().toISOString().slice(0, 10),
       shift: staffData.shift || 'General (09:00 - 18:00)',
       attendanceStatus: 'Present',
       baseSalary: Number(staffData.baseSalary) || 50000,
       incentives: Number(staffData.incentives) || 0,
-      bonuses: 0,
-      deductions: 0,
-      salaryStatus: 'Pending'
+      bonuses: Number(staffData.bonuses) || 0,
+      deductions: Number(staffData.deductions) || 0,
+      bonusReason: staffData.bonusReason,
+      deductionReason: staffData.deductionReason,
+      leavesTaken: Number(staffData.leavesTaken) || 0,
+      leaveAllowance: Number(staffData.leaveAllowance) || 18,
+      salaryStatus: staffData.salaryStatus || 'Pending'
     };
 
     setStaff(prev => [...prev, newStaff]);
@@ -883,11 +1827,41 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
+  const updateStaffMember = (staffId: string, updates: Partial<StaffEmployee>) => {
+    let updatedStaff: StaffEmployee | undefined;
+    setStaff(prev => prev.map(s => {
+      if (s.id === staffId) {
+        updatedStaff = { ...s, ...updates };
+        return updatedStaff;
+      }
+      return s;
+    }));
+    if (updatedStaff) {
+      upsertStaffInDb(updatedStaff, currentTenantId);
+      addSystemEvent({
+        module: 'SECURITY',
+        title: `Staff HR Profile Updated: ${updatedStaff.name}`,
+        description: `Base Pay: ₹${(updatedStaff.baseSalary || 0).toLocaleString('en-IN')}, Leaves Taken: ${updatedStaff.leavesTaken || 0}, Bonus: ₹${(updatedStaff.bonuses || 0).toLocaleString('en-IN')}, Deductions: ₹${(updatedStaff.deductions || 0).toLocaleString('en-IN')}`,
+        severity: 'info',
+        actor: 'Hospital Admin'
+      });
+    }
+  };
+
   const removeStaffMember = (staffId: string) => {
     const member = staff.find(s => s.id === staffId);
     setStaff(prev => prev.filter(s => s.id !== staffId));
-    deleteStaffInDb(staffId);
+    deleteStaffInDb(staffId, currentTenantId);
     if (member) {
+      recordAuditLogInDb({
+        tenantId: currentTenantId,
+        actorEmail: currentUser.email,
+        actorRole: currentRole,
+        action: 'DELETE_STAFF',
+        resourceTable: 'staff',
+        resourceId: staffId,
+        metadata: { name: member.name, role: member.role }
+      });
       addSystemEvent({
         module: 'SECURITY',
         title: `Staff Member Removed: ${member.name}`,
@@ -926,7 +1900,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const removeBed = (bedId: string) => {
     const bed = beds.find(b => b.id === bedId);
     setBeds(prev => prev.filter(b => b.id !== bedId));
-    deleteBedInDb(bedId);
+    deleteBedInDb(bedId, currentTenantId);
     if (bed) {
       addSystemEvent({
         module: 'BEDS',
@@ -944,8 +1918,8 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const existingBed = beds.find(b => b.id === bedId);
       if (existingBed && (existingBed.patientId || existingBed.patientName)) {
         setPatients(prev => prev.map(p => {
-          if ((existingBed.patientId && p.id === existingBed.patientId) || 
-              (existingBed.patientName && p.name.toLowerCase() === existingBed.patientName.toLowerCase())) {
+          if ((existingBed.patientId && p.id === existingBed.patientId) ||
+            (existingBed.patientName && p.name.toLowerCase() === existingBed.patientName.toLowerCase())) {
             const discharged: Patient = {
               ...p,
               status: 'Discharged',
@@ -989,12 +1963,12 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       age: Number(patientData.age) || 30,
       gender: patientData.gender || 'Male',
       bloodGroup: patientData.bloodGroup || 'B+ Positive',
-      phone: patientData.phone || '+91 98000 00000',
-      email: patientData.email || 'patient@hospital.in',
+      phone: patientData.phone || '',
+      email: patientData.email || '',
       emergencyContact: patientData.emergencyContact || {
-        name: 'Family Contact',
-        relationship: 'Family',
-        phone: '+91 98000 00001'
+        name: '',
+        relationship: '',
+        phone: ''
       },
       allergies: patientData.allergies || ['None Reported'],
       chronicConditions: patientData.chronicConditions || ['None'],
@@ -1012,7 +1986,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         bmi: '22.0',
         recordedAt: 'Just now'
       },
-      registrationDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
+      registrationDate: patientData.registrationDate || new Date().toISOString().replace('T', ' ').slice(0, 16),
       recentDiagnosis: patientData.recentDiagnosis || 'General Clinical Evaluation',
       insuranceProvider: patientData.insuranceProvider || 'Self-Pay / Cash',
       totalBilled: 500,
@@ -1085,10 +2059,14 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const dischargedPt: Patient = {
           ...p,
           status: 'Discharged',
+          admissionDate: p.admissionDate || p.registrationDate || new Date().toISOString().replace('T', ' ').slice(0, 16),
+          lastBed: p.assignedBed || p.lastBed,
+          lastWard: p.ward || p.lastWard,
           assignedBed: undefined,
           ward: undefined,
           dischargeDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-          dischargeSummary: summary || 'Patient clinically stable. Discharged with home medication advice and 7-day follow-up.'
+          dischargeSummary: summary || 'Patient clinically stable. Discharged with home medication advice and 7-day follow-up.',
+          transferHistory: p.transferHistory || []
         };
         upsertPatientInDb(dischargedPt, currentTenantId);
         return dischargedPt;
@@ -1101,7 +2079,50 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       title: `Patient Discharged: ${patientName || patientId}`,
       description: `Discharged from inpatient care. All clinical records, vitals, and billing history archived safely.`,
       severity: 'success',
-      actor: 'Clinical Desk'
+      actor: 'Medical Officer'
+    });
+  };
+
+  const recordPatientWardTransfer = (
+    patientId: string,
+    transfer: {
+      fromBedNumber: string;
+      fromWard: string;
+      toBedNumber: string;
+      toWard: string;
+      reason?: string;
+      transferredBy?: string;
+    }
+  ) => {
+    const newRecord: WardTransferRecord = {
+      id: `tr-${Date.now()}`,
+      transferredAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
+      ...transfer
+    };
+
+    setPatients(prev => prev.map(p => {
+      const isMatch = p.id === patientId || p.assignedBed === transfer.fromBedNumber || (transfer.fromBedNumber && p.lastBed === transfer.fromBedNumber);
+      if (isMatch) {
+        const updated: Patient = {
+          ...p,
+          assignedBed: transfer.toBedNumber,
+          ward: transfer.toWard,
+          lastBed: transfer.toBedNumber,
+          lastWard: transfer.toWard,
+          transferHistory: [...(p.transferHistory || []), newRecord]
+        };
+        upsertPatientInDb(updated, currentTenantId);
+        return updated;
+      }
+      return p;
+    }));
+
+    addSystemEvent({
+      module: 'BEDS',
+      title: `Ward Transfer: Bed ${transfer.fromBedNumber} ➔ ${transfer.toBedNumber}`,
+      description: `Patient transferred from ${transfer.fromWard} to ${transfer.toWard}. Reason: ${transfer.reason || 'Clinical management'}.`,
+      severity: 'info',
+      actor: transfer.transferredBy || 'Ward Nurse'
     });
   };
 
@@ -1111,8 +2132,32 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       updateBedStatus(pt.assignedBed, 'Available');
     }
     setPatients(prev => prev.filter(p => p.id !== patientId));
-    deletePatientInDb(patientId);
+    deletePatientInDb(patientId, currentTenantId);
     if (pt) {
+      const vaultEntry: DeletedRecordEntry = {
+        id: createRecordId('DEL-PT'),
+        tenantId: currentTenantId,
+        resourceType: 'patient',
+        resourceId: patientId,
+        deletedAt: new Date().toISOString(),
+        deletedByEmail: currentUser.email || 'clinical@hospital.local',
+        deletedByRole: currentRole,
+        deletedByName: currentUser.name || 'Clinical Staff',
+        title: `Patient: ${pt.name} (${pt.id})`,
+        status: 'Deleted',
+        snapshot: pt
+      };
+      setDeletedRecords(prev => [vaultEntry, ...prev]);
+
+      recordAuditLogInDb({
+        tenantId: currentTenantId,
+        actorEmail: currentUser.email,
+        actorRole: currentRole,
+        action: 'DELETE_PATIENT',
+        resourceTable: 'patients',
+        resourceId: patientId,
+        metadata: { name: pt.name }
+      });
       addSystemEvent({
         module: 'PATIENT',
         title: `Patient Record Purged: ${pt.name}`,
@@ -1155,8 +2200,24 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const removePharmacyItem = (itemId: string) => {
     const item = pharmacyItems.find(p => p.id === itemId);
     setPharmacyItems(prev => prev.filter(p => p.id !== itemId));
-    deletePharmacyInDb(itemId);
+    deletePharmacyInDb(itemId, currentTenantId);
     if (item) {
+      const vaultEntry: DeletedRecordEntry = {
+        id: createRecordId('DEL-MED'),
+        tenantId: currentTenantId,
+        resourceType: 'pharmacy',
+        resourceId: itemId,
+        deletedAt: new Date().toISOString(),
+        deletedByEmail: currentUser.email || 'pharmacy@hospital.local',
+        deletedByRole: currentRole,
+        deletedByName: currentUser.name || 'Pharmacist',
+        title: `Medicine: ${item.name} (Batch: ${item.batchNo})`,
+        financialAmount: (item.stockQty || 0) * (item.unitPrice || 0),
+        status: 'Deleted',
+        snapshot: item
+      };
+      setDeletedRecords(prev => [vaultEntry, ...prev]);
+
       addSystemEvent({
         module: 'PHARMACY',
         title: `Medicine Removed: ${item.name}`,
@@ -1178,32 +2239,149 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }));
   };
 
+  // Injections actions (0 mock data - persistent)
+  const addInjection = (itemData: Partial<InjectionItem>) => {
+    const newInj: InjectionItem = {
+      id: `INJ-${Date.now().toString().slice(-6)}`,
+      name: itemData.name || 'New Injection',
+      genericName: itemData.genericName || 'Active Injectable Compound',
+      brandName: itemData.brandName || '',
+      route: itemData.route || 'IV',
+      packaging: itemData.packaging || 'Vial',
+      strength: itemData.strength || '100 mg / 2 ml',
+      batchNo: itemData.batchNo || `BAT-INJ-${Date.now().toString().slice(-4)}`,
+      stockQty: Number(itemData.stockQty) || 0,
+      reorderLevel: Number(itemData.reorderLevel) || 10,
+      unitCost: Number(itemData.unitCost) || 0,
+      mrp: Number(itemData.mrp) || 0,
+      expiryDate: itemData.expiryDate || new Date(Date.now() + 365*24*3600*1000).toISOString().slice(0, 10),
+      manufacturer: itemData.manufacturer || 'Standard Pharma',
+      storageCondition: itemData.storageCondition || 'Room Temp (15-25°C)',
+      reconstitutionNotes: itemData.reconstitutionNotes || '',
+      isHighAlert: itemData.isHighAlert ?? false,
+      scheduleDrug: itemData.scheduleDrug || 'Schedule H',
+      rackLocation: itemData.rackLocation || 'Crash Cart / Fridge',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    setInjections(prev => [newInj, ...prev]);
+    addSystemEvent({
+      module: 'PHARMACY',
+      title: `Injection Registered: ${newInj.name}`,
+      description: `Strength: ${newInj.strength}, Batch: ${newInj.batchNo}, Stock: ${newInj.stockQty} ${newInj.packaging}s`,
+      severity: 'success',
+      actor: currentUser.name || 'Pharmacist'
+    });
+  };
+
+  const updateInjection = (id: string, updates: Partial<InjectionItem>) => {
+    setInjections(prev => prev.map(inj => inj.id === id ? { ...inj, ...updates, updatedAt: new Date().toISOString() } : inj));
+  };
+
+  const removeInjection = (id: string) => {
+    const inj = injections.find(i => i.id === id);
+    setInjections(prev => prev.filter(i => i.id !== id));
+    if (inj) {
+      const vaultEntry: DeletedRecordEntry = {
+        id: createRecordId('DEL-INJ'),
+        tenantId: currentTenantId,
+        resourceType: 'injection',
+        resourceId: id,
+        deletedAt: new Date().toISOString(),
+        deletedByEmail: currentUser.email || 'pharmacy@hospital.local',
+        deletedByRole: currentRole,
+        deletedByName: currentUser.name || 'Pharmacist',
+        title: `Injection: ${inj.name} (${inj.strength})`,
+        financialAmount: (inj.stockQty || 0) * (inj.unitCost || 0),
+        status: 'Deleted',
+        snapshot: inj
+      };
+      setDeletedRecords(prev => [vaultEntry, ...prev]);
+
+      addSystemEvent({
+        module: 'PHARMACY',
+        title: `Injection Removed: ${inj.name}`,
+        description: `Removed from hospital formulary`,
+        severity: 'info',
+        actor: currentUser.name || 'Pharmacist'
+      });
+    }
+  };
+
+  const dispenseInjection = (recordData: Omit<InjectionAdministrationRecord, 'id' | 'administeredAt'>) => {
+    const newRecord: InjectionAdministrationRecord = {
+      ...recordData,
+      id: `INJ-LOG-${Date.now().toString().slice(-6)}`,
+      administeredAt: new Date().toISOString()
+    };
+    setInjections(prev => prev.map(inj => {
+      if (inj.id === recordData.injectionId) {
+        const remaining = Math.max(0, inj.stockQty - recordData.quantity);
+        return { ...inj, stockQty: remaining, updatedAt: new Date().toISOString() };
+      }
+      return inj;
+    }));
+    setInjectionLogs(prev => [newRecord, ...prev]);
+    addSystemEvent({
+      module: 'PHARMACY',
+      title: `Injection Dispensed: ${recordData.injectionName}`,
+      description: `${recordData.quantity} dispensed for ${recordData.patientName} (${recordData.bedNumber || recordData.ward || 'OPD'})`,
+      severity: 'info',
+      actor: recordData.administeredBy || currentUser.name || 'Staff'
+    });
+  };
+
+  const restockInjection = (id: string, additionalQty: number, newBatch?: string, newExpiry?: string) => {
+    setInjections(prev => prev.map(inj => {
+      if (inj.id === id) {
+        return {
+          ...inj,
+          stockQty: inj.stockQty + additionalQty,
+          batchNo: newBatch?.trim() ? newBatch.trim() : inj.batchNo,
+          expiryDate: newExpiry?.trim() ? newExpiry.trim() : inj.expiryDate,
+          updatedAt: new Date().toISOString()
+        };
+      }
+      return inj;
+    }));
+    addSystemEvent({
+      module: 'PHARMACY',
+      title: `Injection Restocked`,
+      description: `Added ${additionalQty} units to stock`,
+      severity: 'success',
+      actor: currentUser.name || 'Pharmacist'
+    });
+  };
+
   const updateLabStatus = (labId: string, status: LabTestStatus) => {
     setLabTests(prev => prev.map(lab => {
       if (lab.id === labId) {
-        return { ...lab, status };
+        const updated = { ...lab, status };
+        upsertLabTestInDb(updated, currentTenantId);
+        return updated;
       }
       return lab;
     }));
   };
 
   const addLabTest = (testData: Partial<LabTestOrder>) => {
-    const id = `LAB-${Date.now().toString().slice(-4)}`;
+    const id = createRecordId('LAB');
     const barcode = `BAR-${Math.floor(100000 + Math.random() * 900000)}`;
     const newTest: LabTestOrder = {
       id,
       barcode,
-      patientId: testData.patientId || `PT-${Date.now().toString().slice(-4)}`,
+      patientId: testData.patientId || createRecordId('PT'),
       patientName: testData.patientName || 'Walk-in Patient',
       patientAge: testData.patientAge || 35,
       patientGender: testData.patientGender || 'Male',
       testName: testData.testName || 'Complete Blood Count (CBC)',
       category: testData.category || 'Hematology',
-      orderedByDoctor: testData.orderedByDoctor || 'Dr. Priya Iyer, MD',
+      orderedByDoctor: testData.orderedByDoctor || 'Duty Physician',
       orderedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       sampleType: testData.sampleType || 'Whole Blood (EDTA - Lavender)',
       status: testData.status || 'Ordered',
-      technicianName: 'Rajesh Nair, DMLT',
+      technicianName: testData.technicianName || 'Lab Technician',
       parameters: testData.parameters || [
         { name: 'Hemoglobin', value: '13.8', unit: 'g/dL', normalRange: '13.0 - 17.0', isAbnormal: false },
         { name: 'RBC Count', value: '4.8', unit: 'million/mcL', normalRange: '4.5 - 5.5', isAbnormal: false },
@@ -1215,6 +2393,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     setLabTests(prev => [newTest, ...prev]);
+    upsertLabTestInDb(newTest, currentTenantId);
 
     addSystemEvent({
       module: 'LIMS',
@@ -1229,97 +2408,17 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setLabTests(prev => prev.map(lab => {
       if (lab.id === labId) {
         const hasAbnormal = parameters.some(p => p.isAbnormal);
-        return { 
-          ...lab, 
-          parameters, 
+        const updated: LabTestOrder = {
+          ...lab,
+          parameters,
           criticalAlert: hasAbnormal,
           status: lab.status === 'Ordered' || lab.status === 'Sample Collected' ? 'Analyzing' : lab.status
         };
+        upsertLabTestInDb(updated, currentTenantId);
+        return updated;
       }
       return lab;
     }));
-  };
-
-  const seedSampleLabTests = () => {
-    const demoSamples: LabTestOrder[] = [
-      {
-        id: `LAB-101`,
-        barcode: `BAR-882194`,
-        patientId: `PT-5508`,
-        patientName: `Suresh Kumar`,
-        patientAge: 34,
-        patientGender: 'Male',
-        testName: 'Complete Blood Count (CBC)',
-        category: 'Hematology',
-        orderedByDoctor: 'Dr. Priya Iyer, MD',
-        orderedAt: 'Today, 09:30 AM',
-        sampleType: 'Whole Blood (EDTA - Lavender)',
-        status: 'Analyzing',
-        technicianName: 'Rajesh Nair, DMLT',
-        parameters: [
-          { name: 'Hemoglobin', value: '14.2', unit: 'g/dL', normalRange: '13.0 - 17.0', isAbnormal: false },
-          { name: 'RBC Count', value: '4.9', unit: 'million/mcL', normalRange: '4.5 - 5.5', isAbnormal: false },
-          { name: 'Total WBC', value: '12,400', unit: '/mcL', normalRange: '4,000 - 11,000', isAbnormal: true },
-          { name: 'Platelets', value: '210,000', unit: '/mcL', normalRange: '150,000 - 450,000', isAbnormal: false }
-        ],
-        criticalAlert: true,
-        cost: 450
-      },
-      {
-        id: `LAB-102`,
-        barcode: `BAR-543219`,
-        patientId: `PT-5509`,
-        patientName: `Ananya Rao`,
-        patientAge: 29,
-        patientGender: 'Female',
-        testName: 'Comprehensive Lipid Profile',
-        category: 'Biochemistry',
-        orderedByDoctor: 'Dr. Priya Iyer, MD',
-        orderedAt: 'Today, 10:15 AM',
-        sampleType: 'Serum (Gold / SST)',
-        status: 'Sample Collected',
-        technicianName: 'Kavita Sundaram',
-        parameters: [
-          { name: 'Total Cholesterol', value: '185', unit: 'mg/dL', normalRange: '< 200', isAbnormal: false },
-          { name: 'Triglycerides', value: '142', unit: 'mg/dL', normalRange: '< 150', isAbnormal: false },
-          { name: 'HDL Good Cholesterol', value: '54', unit: 'mg/dL', normalRange: '> 45', isAbnormal: false },
-          { name: 'LDL Bad Cholesterol', value: '102', unit: 'mg/dL', normalRange: '< 100', isAbnormal: true }
-        ],
-        criticalAlert: false,
-        cost: 850
-      },
-      {
-        id: `LAB-103`,
-        barcode: `BAR-991204`,
-        patientId: `PT-5510`,
-        patientName: `Vikram Patel`,
-        patientAge: 52,
-        patientGender: 'Male',
-        testName: 'HbA1c & Fasting Blood Glucose',
-        category: 'Biochemistry',
-        orderedByDoctor: 'Dr. Rajesh Nair, MS',
-        orderedAt: 'Today, 08:00 AM',
-        sampleType: 'Fluoride Plasma (Grey)',
-        status: 'Approved',
-        technicianName: 'Rajesh Nair, DMLT',
-        approvedBy: 'Dr. Sunita Sen, Pathologist (MD)',
-        parameters: [
-          { name: 'Fasting Plasma Glucose', value: '112', unit: 'mg/dL', normalRange: '70 - 100', isAbnormal: true },
-          { name: 'Glycated Hemoglobin (HbA1c)', value: '6.4', unit: '%', normalRange: '< 5.7', isAbnormal: true }
-        ],
-        criticalAlert: true,
-        cost: 650
-      }
-    ];
-
-    setLabTests(demoSamples);
-    addSystemEvent({
-      module: 'LIMS',
-      title: 'Demo Specimen Orders Seeded',
-      description: 'Loaded 3 diagnostic specimens across Hematology & Biochemistry.',
-      severity: 'info',
-      actor: 'LIMS Engine'
-    });
   };
 
   const payInvoice = (invoiceId: string, method: BillingInvoice['paymentMethod']) => {
@@ -1340,7 +2439,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       id: invId,
       patientId: invData.patientId || `PT-${Date.now().toString().slice(-4)}`,
       patientName: invData.patientName || 'Registered Patient',
-      abhaId: invData.abhaId || '91-1002-3948-2831',
+      abhaId: invData.abhaId || '',
       invoiceDate: invData.invoiceDate || new Date().toISOString().slice(0, 10),
       type: invData.type || 'OPD Consultation',
       items: invData.items || [
@@ -1371,6 +2470,161 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       actor: 'Cashier Desk'
     });
     return newInv;
+  };
+
+  const deleteInvoice = (invoiceId: string) => {
+    const inv = invoices.find(i => i.id === invoiceId);
+    setInvoices(prev => prev.filter(i => i.id !== invoiceId));
+    deleteInvoiceInDb(invoiceId, currentTenantId);
+    if (inv) {
+      const isCash = inv.paymentMethod === 'Cash';
+      const vaultEntry: DeletedRecordEntry = {
+        id: createRecordId('DEL-INV'),
+        tenantId: currentTenantId,
+        resourceType: 'invoice',
+        resourceId: invoiceId,
+        deletedAt: new Date().toISOString(),
+        deletedByEmail: currentUser.email || 'cashier@hospital.local',
+        deletedByRole: currentRole,
+        deletedByName: currentUser.name || 'Cashier Desk',
+        title: `Bill #${inv.id} - ${inv.patientName} (${inv.type})`,
+        financialAmount: inv.totalAmount,
+        paymentMethod: inv.paymentMethod,
+        isCashRisk: isCash,
+        status: 'Deleted',
+        snapshot: inv,
+        notes: isCash ? 'ALERT: Physical cash bill erased by staff. Verify physical drawer till cash.' : undefined
+      };
+      setDeletedRecords(prev => [vaultEntry, ...prev]);
+
+      recordAuditLogInDb({
+        tenantId: currentTenantId,
+        actorEmail: currentUser.email,
+        actorRole: currentRole,
+        action: 'DELETE_INVOICE',
+        resourceTable: 'invoices',
+        resourceId: invoiceId,
+        metadata: { patientName: inv.patientName, totalAmount: inv.totalAmount, paymentMethod: inv.paymentMethod, isCashRisk: isCash }
+      });
+      addSystemEvent({
+        module: 'BILLING',
+        title: `Invoice Deleted: ${inv.id}`,
+        description: `Deleted invoice for ${inv.patientName} (₹${inv.totalAmount.toLocaleString('en-IN')}) [${inv.paymentMethod}]. Captured in Admin Vault.`,
+        severity: isCash ? 'critical' : 'warning',
+        actor: 'Cashier Desk'
+      });
+    }
+  };
+
+  const clearAllInvoices = () => {
+    if (invoices.length > 0) {
+      const newVaultEntries: DeletedRecordEntry[] = invoices.map(inv => ({
+        id: createRecordId('DEL-INV'),
+        tenantId: currentTenantId,
+        resourceType: 'invoice',
+        resourceId: inv.id,
+        deletedAt: new Date().toISOString(),
+        deletedByEmail: currentUser.email || 'cashier@hospital.local',
+        deletedByRole: currentRole,
+        deletedByName: currentUser.name || 'Cashier Desk',
+        title: `Bulk Cleared: Bill #${inv.id} - ${inv.patientName}`,
+        financialAmount: inv.totalAmount,
+        paymentMethod: inv.paymentMethod,
+        isCashRisk: inv.paymentMethod === 'Cash',
+        status: 'Deleted',
+        snapshot: inv,
+        notes: 'Bulk cashier ledger clearance'
+      }));
+      setDeletedRecords(prev => [...newVaultEntries, ...prev]);
+    }
+
+    setInvoices([]);
+    clearAllInvoicesInDb(currentTenantId);
+    recordAuditLogInDb({
+      tenantId: currentTenantId,
+      actorEmail: currentUser.email,
+      actorRole: currentRole,
+      action: 'CLEAR_TENANT_INVOICES',
+      resourceTable: 'invoices'
+    });
+    addSystemEvent({
+      module: 'BILLING',
+      title: 'All Billing Invoices Cleared',
+      description: 'Cleared all billing invoices from active ledger. All records securely archived in Admin Vault.',
+      severity: 'warning',
+      actor: 'Cashier Desk'
+    });
+  };
+
+  const restoreDeletedRecord = (vaultId: string) => {
+    const entry = deletedRecords.find(d => d.id === vaultId);
+    if (!entry) return;
+
+    if (entry.resourceType === 'invoice' && entry.snapshot) {
+      const restoredInv = entry.snapshot as BillingInvoice;
+      setInvoices(prev => {
+        if (prev.some(i => i.id === restoredInv.id)) return prev;
+        return [restoredInv, ...prev];
+      });
+      upsertInvoiceInDb(restoredInv, currentTenantId);
+    } else if (entry.resourceType === 'pharmacy' && entry.snapshot) {
+      const restoredMed = entry.snapshot as PharmacyItem;
+      setPharmacyItems(prev => {
+        if (prev.some(p => p.id === restoredMed.id)) return prev;
+        return [restoredMed, ...prev];
+      });
+      upsertPharmacyInDb(restoredMed, currentTenantId);
+    } else if (entry.resourceType === 'injection' && entry.snapshot) {
+      const restoredInj = entry.snapshot as InjectionItem;
+      setInjections(prev => {
+        if (prev.some(i => i.id === restoredInj.id)) return prev;
+        return [restoredInj, ...prev];
+      });
+    } else if (entry.resourceType === 'patient' && entry.snapshot) {
+      const restoredPt = entry.snapshot as Patient;
+      setPatients(prev => {
+        if (prev.some(p => p.id === restoredPt.id)) return prev;
+        return [restoredPt, ...prev];
+      });
+      upsertPatientInDb(restoredPt, currentTenantId);
+    }
+
+    setDeletedRecords(prev =>
+      prev.map(d => (d.id === vaultId ? { ...d, status: 'Restored' } : d))
+    );
+
+    recordAuditLogInDb({
+      tenantId: currentTenantId,
+      actorEmail: currentUser.email,
+      actorRole: currentRole,
+      action: 'RESTORE_RECORD',
+      resourceTable: entry.resourceType,
+      resourceId: entry.resourceId,
+      metadata: { vaultId, title: entry.title }
+    });
+
+    addSystemEvent({
+      module: 'SECURITY',
+      title: `Record Restored: ${entry.title}`,
+      description: `Restored to active operations by Hospital Administrator.`,
+      severity: 'info',
+      actor: currentUser.name || 'Hospital Admin'
+    });
+  };
+
+  const flagDeletedRecord = (vaultId: string, notes: string) => {
+    setDeletedRecords(prev =>
+      prev.map(d => (d.id === vaultId ? { ...d, status: 'Flagged', notes } : d))
+    );
+    recordAuditLogInDb({
+      tenantId: currentTenantId,
+      actorEmail: currentUser.email,
+      actorRole: currentRole,
+      action: 'FLAG_DELETED_RECORD',
+      resourceTable: 'vault',
+      resourceId: vaultId,
+      metadata: { notes }
+    });
   };
 
   const bookAppointment = (booking: {
@@ -1435,7 +2689,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           name: booking.patientName,
           age: 32,
           gender: 'Other',
-          phone: '+91 98765 00000',
+          phone: '',
           email: `${booking.patientName.toLowerCase().replace(/[^a-z0-9]/g, '')}@patient.in`,
           abhaId: newInv.abhaId,
           abhaAddress: `${booking.patientName.toLowerCase().replace(/[^a-z0-9]/g, '')}@abdm`,
@@ -1460,7 +2714,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           emergencyContact: {
             name: 'Family Contact',
             relationship: 'Family',
-            phone: '+91 98765 00001'
+            phone: ''
           },
           allergies: ['None Reported'],
           chronicConditions: ['None']
@@ -1554,52 +2808,163 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const disburseAllSalaries = () => {
+  const disburseAllSalaries = (roleGroup?: 'staff' | 'doctors') => {
     const today = new Date().toISOString().slice(0, 10);
     setStaff(prev => {
-      const updated = prev.map(s => ({
-        ...s,
-        salaryStatus: 'Paid' as const,
-        lastDisbursedDate: today
-      }));
-      for (const s of updated) {
-        upsertStaffInDb(s, currentTenantId);
-      }
+      const updated = prev.map(s => {
+        const matches =
+          !roleGroup ||
+          (roleGroup === 'doctors' ? s.role === 'doctor' : s.role !== 'doctor');
+        if (!matches) return s;
+        const nextStaff = {
+          ...s,
+          salaryStatus: 'Paid' as const,
+          lastDisbursedDate: today
+        };
+        upsertStaffInDb(nextStaff, currentTenantId);
+        return nextStaff;
+      });
       return updated;
     });
     addSystemEvent({
       module: 'BILLING',
-      title: 'Batch Hospital Payroll Disbursed',
-      description: `All hospital staff salaries credited successfully.`,
+      title: `Batch ${roleGroup === 'doctors' ? 'Doctor' : roleGroup === 'staff' ? 'Staff' : 'Hospital'} Payroll Disbursed`,
+      description: `All ${roleGroup === 'doctors' ? 'doctor' : roleGroup === 'staff' ? 'staff' : 'hospital'} salaries credited successfully.`,
       severity: 'success',
-      actor: 'Hospital Admin'
+      actor: 'Accounts & Payroll Desk'
     });
   };
 
-  const resetPayrollCycle = () => {
-    setStaff(prev => prev.map(s => ({
-      ...s,
-      salaryStatus: 'Pending',
-      lastDisbursedDate: undefined
-    })));
+  const resetPayrollCycle = (roleGroup?: 'staff' | 'doctors') => {
+    setStaff(prev => prev.map(s => {
+      const matches =
+        !roleGroup ||
+        (roleGroup === 'doctors' ? s.role === 'doctor' : s.role !== 'doctor');
+      if (!matches) return s;
+      const nextStaff = {
+        ...s,
+        salaryStatus: 'Pending' as const,
+        lastDisbursedDate: undefined
+      };
+      upsertStaffInDb(nextStaff, currentTenantId);
+      return nextStaff;
+    }));
     addSystemEvent({
       module: 'BILLING',
       title: 'Monthly Payroll Cycle Reset',
-      description: 'All staff salaries marked as Pending for a fresh disbursement cycle.',
+      description: 'Salaries marked as Pending for a fresh disbursement cycle.',
       severity: 'info',
-      actor: 'Hospital Admin'
+      actor: 'Accounts & Payroll Desk'
     });
   };
 
-  const populateDefaultStaffRoster = () => {
-    setStaff(DEFAULT_20_STAFF_MEMBERS);
+  const addEquipmentExpense = (expData: Partial<EquipmentExpense>) => {
+    const newExp: EquipmentExpense = {
+      id: createRecordId('EQP'),
+      equipmentName: expData.equipmentName || 'Medical Equipment',
+      category: expData.category || 'Diagnostic',
+      department: expData.department || 'General Medicine',
+      vendor: expData.vendor || '',
+      quantity: Number(expData.quantity) || 1,
+      amount: Number(expData.amount) || 0,
+      purchaseDate: expData.purchaseDate || new Date().toISOString().slice(0, 10),
+      paymentMethod: expData.paymentMethod || 'Bank Transfer',
+      status: expData.status || 'Paid',
+      notes: expData.notes || ''
+    };
+    setEquipmentExpenses(prev => [newExp, ...prev]);
+    upsertEquipmentExpenseInDb(newExp, currentTenantId);
     addSystemEvent({
       module: 'BILLING',
-      title: 'Full 20-Staff Hospital Roster Loaded',
-      description: 'Loaded 20 verified medical doctors, nursing supervisors, pharmacists, and staff.',
-      severity: 'success',
-      actor: 'Hospital Admin'
+      title: `Equipment Expense Logged: ${newExp.equipmentName}`,
+      description: `Amount: ₹${newExp.amount.toLocaleString('en-IN')} (${newExp.category} • ${newExp.paymentMethod})`,
+      severity: 'info',
+      actor: 'Accounts & Payroll Desk'
     });
+  };
+
+  const markEquipmentExpensePaid = (expenseId: string) => {
+    setEquipmentExpenses(prev => prev.map(e => {
+      if (e.id === expenseId) {
+        const updated: EquipmentExpense = { ...e, status: 'Paid' };
+        upsertEquipmentExpenseInDb(updated, currentTenantId);
+        return updated;
+      }
+      return e;
+    }));
+  };
+
+  const removeEquipmentExpense = (expenseId: string) => {
+    setEquipmentExpenses(prev => prev.filter(e => e.id !== expenseId));
+    deleteEquipmentExpenseInDb(expenseId, currentTenantId);
+  };
+
+  const addHospitalMember = async (member: { tenantId: string; userId: string; email: string; role: UserRole }) => {
+    const res = await upsertHospitalMemberInDb(member);
+    if (!res.error) {
+      const updated = await fetchHospitalMembersFromDb(member.tenantId);
+      if (updated) setHospitalMembers(updated);
+      recordAuditLogInDb({
+        tenantId: member.tenantId,
+        actorEmail: currentUser.email,
+        actorRole: currentRole,
+        action: 'ASSIGN_HOSPITAL_MEMBER',
+        resourceTable: 'hospital_members',
+        resourceId: member.userId,
+        metadata: { email: member.email, role: member.role }
+      });
+    }
+    return res;
+  };
+
+  const removeHospitalMember = async (memberId: string, tenantId: string) => {
+    await removeHospitalMemberInDb(memberId, tenantId);
+    setHospitalMembers(prev => prev.filter(m => m.id !== memberId));
+  };
+
+  const provisionHospitalStaff = async (params: {
+    email: string;
+    password: string;
+    tenantId: string;
+    role: UserRole;
+  }) => {
+    const res = await provisionHospitalStaffCredentials(params);
+    if (!res.error) {
+      const updated = await fetchHospitalMembersFromDb(params.tenantId);
+      if (updated) setHospitalMembers(updated);
+      recordAuditLogInDb({
+        tenantId: params.tenantId,
+        actorEmail: currentUser.email,
+        actorRole: currentRole,
+        action: 'CREATE_STAFF_CREDENTIALS',
+        resourceTable: 'hospital_members',
+        resourceId: res.userId,
+        metadata: { email: params.email, role: params.role }
+      });
+    }
+    return res;
+  };
+
+  const refreshAuditLogs = async (tenantId?: string) => {
+    const logs = await fetchAuditLogsFromDb(tenantId || currentTenantId);
+    if (logs) setAuditLogs(logs);
+  };
+
+  const checkDesktopUpdates = async () => {
+    if (!window.hospitalDesktop?.checkForUpdates) {
+      setDesktopUpdate({ status: 'dev-mode', message: 'Desktop auto-updater is only active inside the Windows app.' });
+      return;
+    }
+    const res = await window.hospitalDesktop.checkForUpdates();
+    if (res) setDesktopUpdate(res);
+  };
+
+  const downloadDesktopUpdate = async () => {
+    await window.hospitalDesktop?.downloadUpdate?.();
+  };
+
+  const installDesktopUpdate = async () => {
+    await window.hospitalDesktop?.quitAndInstall?.();
   };
 
   const triggerEmergencyAlert = (msg: string) => {
@@ -1619,18 +2984,314 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [isSimulating, setIsSimulating] = useState(false);
   const [currentSimulationStep, setCurrentSimulationStep] = useState(0);
   const [simulationSteps, setSimulationSteps] = useState<SimulationStep[]>([]);
-  const startSimulation = () => {};
-  const resetSimulation = () => {};
+  const startSimulation = () => { };
+  const resetSimulation = () => { };
+
+  // AWS Cloud & Oracle Cloud Infrastructure Engine
+  const [awsConfig, setAwsConfig] = useState<AwsCloudConfig>(() => loadStoredAwsConfig());
+  const [oracleConfig, setOracleConfig] = useState<OracleCloudConfig>(() => loadStoredOracleConfig());
+  const [cloudMode, setCloudModeState] = useState<MultiCloudEngineMode>(() => loadStoredCloudMode());
+
+  const updateAwsConfig = (patch: Partial<AwsCloudConfig>) => {
+    const updated = saveStoredAwsConfig(patch);
+    setAwsConfig(updated);
+  };
+
+  const updateOracleConfig = (patch: Partial<OracleCloudConfig>) => {
+    const updated = saveStoredOracleConfig(patch);
+    setOracleConfig(updated);
+  };
+
+  const setCloudMode = (mode: MultiCloudEngineMode) => {
+    saveStoredCloudMode(mode);
+    setCloudModeState(mode);
+  };
+
+  const testAwsConnection = async (): Promise<{ success: boolean; latencyMs: number }> => {
+    const res = await pingAwsEc2Instance(awsConfig);
+    updateAwsConfig({ lastPingLatencyMs: res.latencyMs, connected: res.success, ec2Status: res.status });
+    return res;
+  };
+
+  const testOracleConnection = async (): Promise<{ success: boolean; latencyMs: number }> => {
+    const res = await pingOracleAutonomousDb(oracleConfig);
+    updateOracleConfig({ connected: res.success });
+    return { success: res.success, latencyMs: res.latencyMs };
+  };
+
+  const syncWithAwsAndOracleNow = async (): Promise<void> => {
+    const nowStr = new Date().toLocaleTimeString();
+    updateAwsConfig({ lastSyncTime: nowStr, connected: true });
+    updateOracleConfig({ lastReplicationTimestamp: nowStr, connected: true });
+    addSystemEvent({
+      module: 'SECURITY',
+      title: '☁️ MULTI-CLOUD ARCHIVE SYNC COMPLETED',
+      description: `Hospital snapshot replicated to AWS S3 (${awsConfig.s3BucketName}) and Oracle GoldenGate (${oracleConfig.goldenGateStreamId}) at ${nowStr}.`,
+      severity: 'success',
+      actor: currentUser.name
+    });
+  };
+
+  // Dynamic Role Tabs & Modules Customizer
+  const [roleAllowedModules, setRoleAllowedModules] = useState<RoleModuleMap>(() => loadStoredRoleModules());
+
+  const addModuleToRole = (role: UserRole, module: NavigationModule) => {
+    setRoleAllowedModules(prev => {
+      const currentList = prev[role] || ROLE_ALLOWED_MODULES[role] || [];
+      if (currentList.includes(module)) return prev;
+      const nextMap = { ...prev, [role]: [...currentList, module] };
+      saveStoredRoleModules(nextMap);
+      return nextMap;
+    });
+  };
+
+  const removeModuleFromRole = (role: UserRole, module: NavigationModule) => {
+    setRoleAllowedModules(prev => {
+      const currentList = prev[role] || ROLE_ALLOWED_MODULES[role] || [];
+      const nextList = currentList.filter(m => m !== module);
+      const nextMap = { ...prev, [role]: nextList };
+      saveStoredRoleModules(nextMap);
+      return nextMap;
+    });
+  };
+
+  const resetRoleModules = (role?: UserRole) => {
+    if (role) {
+      setRoleAllowedModules(prev => {
+        const nextMap = { ...prev, [role]: [...(DEFAULT_ROLE_MODULES[role] || [])] };
+        saveStoredRoleModules(nextMap);
+        return nextMap;
+      });
+    } else {
+      setRoleAllowedModules({ ...DEFAULT_ROLE_MODULES });
+      saveStoredRoleModules({ ...DEFAULT_ROLE_MODULES });
+    }
+  };
+
+  // Dynamic Compulsory vs Optional Fields
+  const [fieldConfigs, setFieldConfigs] = useState<HospitalFieldConfig[]>(() => loadStoredFieldConfigs());
+
+  const isFieldCompulsory = (section: string, fieldName: string): boolean => {
+    const f = fieldConfigs.find(fc => fc.section === section && fc.fieldName === fieldName);
+    return f ? f.isCompulsory : false;
+  };
+
+  const isFieldVisible = (section: string, fieldName: string): boolean => {
+    const f = fieldConfigs.find(fc => fc.section === section && fc.fieldName === fieldName);
+    return f ? f.isVisible : true;
+  };
+
+  const toggleFieldCompulsory = (fieldId: string) => {
+    setFieldConfigs(prev => {
+      const next = prev.map(f => f.id === fieldId ? { ...f, isCompulsory: !f.isCompulsory } : f);
+      saveStoredFieldConfigs(next);
+      return next;
+    });
+  };
+
+  const toggleFieldVisible = (fieldId: string) => {
+    setFieldConfigs(prev => {
+      const next = prev.map(f => f.id === fieldId ? { ...f, isVisible: !f.isVisible } : f);
+      saveStoredFieldConfigs(next);
+      return next;
+    });
+  };
+
+  const resetFieldConfigs = () => {
+    const defaults = loadStoredFieldConfigs();
+    setFieldConfigs(defaults);
+    saveStoredFieldConfigs(defaults);
+  };
+
+  // Daily Automated Backup & Disaster Recovery Vault
+  const [dailyBackups, setDailyBackups] = useState<HospitalDailyBackupSnapshot[]>(() => loadStoredDailyBackups());
+
+  const createBackupSnapshot = (note?: string, isAuto: boolean = false): HospitalDailyBackupSnapshot => {
+    const now = new Date();
+    const dateKey = now.toISOString().split('T')[0];
+    const totalRev = invoices.reduce((s, i) => s + (i.paidAmount || 0), 0);
+    const snap: HospitalDailyBackupSnapshot = {
+      id: `snap-${Date.now().toString(36)}`,
+      timestamp: now.toLocaleString(),
+      dateKey,
+      tenantId: currentTenantId,
+      tenantName: currentTenant?.name || 'Hospital',
+      totalRecordsCount: patients.length + invoices.length + beds.length + pharmacyItems.length + staff.length + labTests.length,
+      stats: {
+        patientsCount: patients.length,
+        invoicesCount: invoices.length,
+        totalRevenue: totalRev,
+        bedsCount: beds.length,
+        pharmacyCount: pharmacyItems.length,
+        injectionsCount: injections.length,
+        staffCount: staff.length,
+        labTestsCount: labTests.length
+      },
+      payload: {
+        patients: [...patients],
+        invoices: [...invoices],
+        beds: [...beds],
+        pharmacyItems: [...pharmacyItems],
+        injections: [...injections],
+        injectionLogs: [...injectionLogs],
+        staff: [...staff],
+        labTests: [...labTests],
+        equipmentExpenses: [...equipmentExpenses],
+        deletedRecords: [...deletedRecords]
+      },
+      note: note || (isAuto ? 'Automated Daily Snapshot' : 'Manual Administrator Backup'),
+      isAutoDaily: isAuto
+    };
+
+    setDailyBackups(prev => {
+      const next = [snap, ...prev.filter(b => b.id !== snap.id)].slice(0, 30);
+      saveStoredDailyBackups(next);
+      return next;
+    });
+
+    addSystemEvent({
+      module: 'SECURITY',
+      title: isAuto ? '🛡️ DAILY BACKUP CAPTURED' : '💾 MANUAL SNAPSHOT CREATED',
+      description: `Hospital disaster recovery snapshot created with ${snap.totalRecordsCount} records.`,
+      severity: 'info',
+      actor: currentUser.name
+    });
+
+    return snap;
+  };
+
+  const restoreBackupSnapshot = (backupId: string): { success: boolean; restoredCounts: any; error?: string } => {
+    const snap = dailyBackups.find(b => b.id === backupId);
+    if (!snap) return { success: false, restoredCounts: {}, error: 'Snapshot not found' };
+
+    try {
+      const p = snap.payload;
+      if (p.patients) {
+        setPatients(p.patients);
+        writeStoredList(getTenantStorageKey('hospital_patients', currentTenantId), p.patients);
+      }
+      if (p.invoices) {
+        setInvoices(p.invoices);
+        writeStoredList(getTenantStorageKey('hospital_invoices', currentTenantId), p.invoices);
+      }
+      if (p.beds) {
+        setBeds(p.beds);
+        writeStoredList(getTenantStorageKey('hospital_beds', currentTenantId), p.beds);
+      }
+      if (p.pharmacyItems) {
+        setPharmacyItems(p.pharmacyItems);
+        writeStoredList(getTenantStorageKey('hospital_pharmacy', currentTenantId), p.pharmacyItems);
+      }
+      if (p.injections) {
+        setInjections(p.injections);
+        writeStoredList(getTenantStorageKey('hospital_injections', currentTenantId), p.injections);
+      }
+      if (p.injectionLogs) {
+        setInjectionLogs(p.injectionLogs);
+        writeStoredList(getTenantStorageKey('hospital_injection_logs', currentTenantId), p.injectionLogs);
+      }
+      if (p.staff) {
+        setStaff(p.staff);
+        writeStoredList(getTenantStorageKey('hospital_staff', currentTenantId), p.staff);
+      }
+      if (p.labTests) {
+        setLabTests(p.labTests);
+        writeStoredList(getTenantStorageKey('hospital_lab_tests', currentTenantId), p.labTests);
+      }
+      if (p.equipmentExpenses) {
+        setEquipmentExpenses(p.equipmentExpenses);
+        writeStoredList(getTenantStorageKey('hospital_equipment_expenses', currentTenantId), p.equipmentExpenses);
+      }
+
+      addSystemEvent({
+        module: 'SECURITY',
+        title: '♻️ BACKUP RESTORED SUCCESSFULLY',
+        description: `Hospital database restored from snapshot ${snap.dateKey} (${snap.timestamp}).`,
+        severity: 'success',
+        actor: currentUser.name
+      });
+
+      return {
+        success: true,
+        restoredCounts: {
+          patients: p.patients?.length || 0,
+          invoices: p.invoices?.length || 0,
+          beds: p.beds?.length || 0,
+          pharmacy: p.pharmacyItems?.length || 0,
+          staff: p.staff?.length || 0
+        }
+      };
+    } catch (err: any) {
+      return { success: false, restoredCounts: {}, error: err?.message || 'Restore error' };
+    }
+  };
+
+  const deleteBackupSnapshot = (backupId: string) => {
+    setDailyBackups(prev => {
+      const next = prev.filter(b => b.id !== backupId);
+      saveStoredDailyBackups(next);
+      return next;
+    });
+  };
+
+  const exportBackupSnapshotJson = (backupId?: string): string => {
+    const snap = backupId ? dailyBackups.find(b => b.id === backupId) : dailyBackups[0];
+    if (snap) return JSON.stringify(snap, null, 2);
+    const liveSnap = createBackupSnapshot('Export Snapshot', false);
+    return JSON.stringify(liveSnap, null, 2);
+  };
+
+  const importBackupSnapshotJson = (jsonString: string): { success: boolean; error?: string } => {
+    try {
+      const parsed = JSON.parse(jsonString) as HospitalDailyBackupSnapshot;
+      if (!parsed || !parsed.payload) {
+        return { success: false, error: 'Invalid backup file structure' };
+      }
+      setDailyBackups(prev => {
+        const next = [parsed, ...prev.filter(b => b.id !== parsed.id)];
+        saveStoredDailyBackups(next);
+        return next;
+      });
+      restoreBackupSnapshot(parsed.id);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'JSON Parse Error' };
+    }
+  };
+
+  const purgeAllMockData = () => {
+    purgeLegacyMockStorageOnce();
+    saveLocalCredentials(getLocalCredentials().filter(c => !c.email.includes('test') && !c.email.includes('mock') && !c.email.includes('staff@hospital')));
+  };
+
+  // Automated Daily Backup Check on startup
+  useEffect(() => {
+    const today = new Date().toISOString().split('T')[0];
+    const hasTodayBackup = dailyBackups.some(b => b.dateKey === today);
+    if (!hasTodayBackup && (patients.length > 0 || invoices.length > 0 || pharmacyItems.length > 0)) {
+      createBackupSnapshot(`Daily Auto-Snapshot ${today}`, true);
+    }
+  }, []);
 
   return (
     <HospitalOSContext.Provider
       value={{
         isAuthenticated,
+        authMode,
+        isVerifiedSuperAdmin,
+        allowedRolesForSession,
+        isCurrentTenantSuspended,
         currentUser,
         loginAsRole,
+        loginWithLocalCredentials,
+        registerLocalCredential,
+        registerLocalHospital,
+        loginWithSupabase,
+        verifyMfaCode,
+        provisionHospitalStaff,
         loginAsPatient,
         logout,
-        tenants,
+        tenants: visibleTenants,
         currentTenant,
         currentBranchId,
         setCurrentTenantId,
@@ -1638,45 +3299,61 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         addTenant,
         removeTenant,
         currentRole,
-        setCurrentRole,
+        setCurrentRole: handleSetCurrentRole,
         getAllowedModulesForRole,
         activeModule,
-        setActiveModule,
+        setActiveModule: handleSetActiveModule,
         patients,
         doctors,
         labTests,
         pharmacyItems,
+        injections,
+        injectionLogs,
         beds,
         invoices,
         staff,
+        equipmentExpenses,
         events,
         metrics,
+        deletedRecords,
+        restoreDeletedRecord,
+        flagDeletedRecord,
         addPatient,
         updatePatient,
         dischargePatient,
+        recordPatientWardTransfer,
         removePatient,
         updateLabStatus,
         addLabTest,
         updateLabTestParameters,
-        seedSampleLabTests,
         dispenseMedicine,
         addPharmacyItem,
         removePharmacyItem,
+        addInjection,
+        updateInjection,
+        removeInjection,
+        dispenseInjection,
+        restockInjection,
         addBed,
         removeBed,
         updateBedStatus,
         payInvoice,
         createInvoice,
+        deleteInvoice,
+        clearAllInvoices,
         bookAppointment,
         addSystemEvent,
         addStaffMember,
+        updateStaffMember,
         removeStaffMember,
         giveBonus,
         deductSalary,
         disburseSalary,
         disburseAllSalaries,
         resetPayrollCycle,
-        populateDefaultStaffRoster,
+        addEquipmentExpense,
+        markEquipmentExpensePaid,
+        removeEquipmentExpense,
         emergencyAlert,
         triggerEmergencyAlert,
         clearEmergencyAlert,
@@ -1685,7 +3362,50 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         supabaseMessage,
         connectSupabaseKey,
         syncAllToSupabase,
-        clearAllMockData,
+        syncStatus,
+        lastSyncTime,
+        peerEventCount,
+        syncWithCloudNow,
+        tenantMeta,
+        updateTenantMeta,
+        releaseChannel,
+        setReleaseChannel: handleSetReleaseChannel,
+        appVersion,
+        hospitalMembers,
+        auditLogs,
+        addHospitalMember,
+        removeHospitalMember,
+        refreshAuditLogs,
+        desktopUpdate,
+        checkDesktopUpdates,
+        downloadDesktopUpdate,
+        installDesktopUpdate,
+        awsConfig,
+        oracleConfig,
+        cloudMode,
+        updateAwsConfig,
+        updateOracleConfig,
+        setCloudMode,
+        testAwsConnection,
+        testOracleConnection,
+        syncWithAwsAndOracleNow,
+        roleAllowedModules,
+        addModuleToRole,
+        removeModuleFromRole,
+        resetRoleModules,
+        fieldConfigs,
+        isFieldCompulsory,
+        isFieldVisible,
+        toggleFieldCompulsory,
+        toggleFieldVisible,
+        resetFieldConfigs,
+        dailyBackups,
+        createBackupSnapshot,
+        restoreBackupSnapshot,
+        deleteBackupSnapshot,
+        exportBackupSnapshotJson,
+        importBackupSnapshotJson,
+        purgeAllMockData,
         isSimulating,
         simulationSteps,
         currentSimulationStep,

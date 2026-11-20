@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Suspense } from 'react';
-import { HospitalOSProvider, useHospitalOS } from './context/HospitalOSContext';
+import { HospitalOSProvider, useHospitalOS, ROLE_ALLOWED_MODULES, ROLE_DEFAULT_MODULES } from './context/HospitalOSContext';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { HomePage } from './components/home/HomePage';
@@ -13,7 +13,20 @@ const HospitalOperations = React.lazy(() => import('./components/modules/Hospita
 const BillingFinancials = React.lazy(() => import('./components/modules/BillingFinancials').then(m => ({ default: m.BillingFinancials })));
 const AdminPayrollPortal = React.lazy(() => import('./components/modules/AdminPayrollPortal').then(m => ({ default: m.AdminPayrollPortal })));
 const InsuranceClaims = React.lazy(() => import('./components/modules/InsuranceClaims').then(m => ({ default: m.InsuranceClaims })));
+const AccountantPayrollDesk = React.lazy(() => import('./components/modules/AccountantPayrollDesk').then(m => ({ default: m.AccountantPayrollDesk })));
+const HospitalAdminDashboard = React.lazy(() => import('./components/modules/HospitalAdminDashboard').then(m => ({ default: m.HospitalAdminDashboard })));
+const SuperAdminDashboard = React.lazy(() => import('./components/modules/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
 const PatientPortal = React.lazy(() => import('./components/modules/PatientPortal').then(m => ({ default: m.PatientPortal })));
+const ArchitectureCloudDesk = React.lazy(() => import('./components/modules/ArchitectureCloudDesk').then(m => ({ default: m.ArchitectureCloudDesk })));
+const NurseMedicationSchedule = React.lazy(() => import('./components/modules/NurseMedicationSchedule').then(m => ({ default: m.NurseMedicationSchedule })));
+const NurseShiftHandover = React.lazy(() => import('./components/modules/NurseShiftHandover').then(m => ({ default: m.NurseShiftHandover })));
+const InjectionsInfusionsDesk = React.lazy(() => import('./components/modules/InjectionsInfusionsDesk').then(m => ({ default: m.InjectionsInfusionsDesk })));
+const NarcoticsRegisterDesk = React.lazy(() => import('./components/modules/NarcoticsRegisterDesk').then(m => ({ default: m.NarcoticsRegisterDesk })));
+const DrugSafetyAllergyDesk = React.lazy(() => import('./components/modules/DrugSafetyAllergyDesk').then(m => ({ default: m.DrugSafetyAllergyDesk })));
+const NearExpiryVendorDesk = React.lazy(() => import('./components/modules/NearExpiryVendorDesk').then(m => ({ default: m.NearExpiryVendorDesk })));
+const DailyTransactionsLedger = React.lazy(() => import('./components/modules/DailyTransactionsLedger').then(m => ({ default: m.DailyTransactionsLedger })));
+const AdminDeletionAuditVault = React.lazy(() => import('./components/modules/AdminDeletionAuditVault').then(m => ({ default: m.AdminDeletionAuditVault })));
+const HospitalDynamicGovernanceDesk = React.lazy(() => import('./components/modules/HospitalDynamicGovernanceDesk').then(m => ({ default: m.HospitalDynamicGovernanceDesk })));
 
 const ModuleLoader = () => (
   <div className="space-y-5 glide-enter p-1">
@@ -35,7 +48,7 @@ const ModuleLoader = () => (
 type AppView = 'home' | 'login' | 'os';
 
 const MainAppContent: React.FC = () => {
-  const { activeModule, isAuthenticated, currentRole, logout } = useHospitalOS();
+  const { activeModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
 
   const [loginTab, setLoginTab] = useState<'user' | 'admin'>('user');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -76,16 +89,47 @@ const MainAppContent: React.FC = () => {
     );
   }
 
+  // Enforce Suspended Hospital Gate (Server RLS also blocks all suspended tenant queries)
+  if (isAuthenticated && isCurrentTenantSuspended) {
+    return (
+      <div className="min-h-screen bg-[#E7F0E9] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-red-200 shadow-modal p-7 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-red-50 border border-red-200 text-red-700 font-bold flex items-center justify-center mx-auto text-lg">
+            !
+          </div>
+          <h2 className="font-display text-xl font-bold text-hospital-950">Hospital Subscription Suspended</h2>
+          <p className="text-xs text-hospital-800 leading-relaxed">
+            Access to <span className="font-bold">{currentTenant.name}</span> ({currentTenant.id}) has been suspended by the HospitalOS platform administrator. All clinical, billing, and database operations are disabled until reactivated.
+          </p>
+          <button
+            onClick={() => {
+              logout();
+              setCurrentView('home');
+            }}
+            className="w-full py-2.5 rounded-xl bg-[#1D4840] hover:bg-[#10221F] text-white text-xs font-bold transition"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Require authentication before entering OS workspace
+  if (currentView === 'os' && !isAuthenticated) {
+    return (
+      <LoginPage
+        onNavigateHome={() => setCurrentView('home')}
+        onLoginSuccess={() => setCurrentView('os')}
+      />
+    );
+  }
+
   // If user is on home page
   if (currentView === 'home') {
     return (
       <HomePage
-        onNavigateUserLogin={() => {
-          setLoginTab('user');
-          setCurrentView('login');
-        }}
         onNavigateAdminLogin={() => {
-          setLoginTab('admin');
           setCurrentView('login');
         }}
         onLaunchOS={() => setCurrentView('os')}
@@ -97,30 +141,47 @@ const MainAppContent: React.FC = () => {
   if (currentView === 'login') {
     return (
       <LoginPage
-        initialTab={loginTab}
         onNavigateHome={() => setCurrentView('home')}
-        onLoginSuccess={(role) => setCurrentView('os')}
+        onLoginSuccess={() => setCurrentView('os')}
       />
     );
   }
 
-  // Render Admin HospitalOS Workspace (Gated behind admin login)
+  // Render Admin HospitalOS Workspace (Gated strictly by user role permissions)
   const renderActiveModule = () => {
-    switch (activeModule) {
-      case 'admin_payroll': return <AdminPayrollPortal />;
+    const allowed = getAllowedModulesForRole(currentRole);
+    const effectiveModule = allowed.includes(activeModule) 
+      ? activeModule 
+      : (allowed[0] || 'admin_payroll');
+
+    switch (effectiveModule) {
+      case 'admin_payroll': return <HospitalAdminDashboard />;
+      case 'deletion_audit': return <AdminDeletionAuditVault />;
+      case 'governance_customizer': return <HospitalDynamicGovernanceDesk />;
       case 'patients': return <PatientManagement />;
       case 'doctors': return <DoctorManagement />;
       case 'lims': return <LaboratoryLIMS />;
       case 'pharmacy': return <PharmacyManagement />;
+      case 'injections': return <InjectionsInfusionsDesk />;
+      case 'narcotics_register': return <NarcoticsRegisterDesk />;
+      case 'drug_safety': return <DrugSafetyAllergyDesk />;
+      case 'expiry_tracker': return <NearExpiryVendorDesk />;
       case 'operations': return <HospitalOperations />;
       case 'billing': return <BillingFinancials />;
+      case 'daily_transactions': return <DailyTransactionsLedger />;
       case 'insurance': return <InsuranceClaims />;
-      default: return <DoctorManagement />;
+      case 'salaries': return <AccountantPayrollDesk />;
+      case 'medication_schedule': return <NurseMedicationSchedule />;
+      case 'shift_handover': return <NurseShiftHandover />;
+      case 'super_admin': return <SuperAdminDashboard />;
+      case 'patient_portal': return <PatientPortal />;
+      case 'architecture': return <ArchitectureCloudDesk />;
+      default: return <HospitalAdminDashboard />;
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#E7F0E9] text-[#10221F] selection:bg-[#39786B]/20 selection:text-[#10221F]">
+    <div className="min-h-screen flex flex-col bg-[#E5E8CE] text-[#111D12] selection:bg-[#1D3B23] selection:text-white">
       <Navbar
         onNavigateHome={() => setCurrentView('home')}
         onNavigateLogin={() => {

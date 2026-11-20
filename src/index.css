@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ═══════════════════════════════════════════════════════════════
+   DESIGN SYSTEM TOKENS
+   ═══════════════════════════════════════════════════════════════ */
 @layer base {
   :root {
     --bg-primary: #f8fafc;
@@ -9,6 +12,30 @@
     --border-subtle: rgba(226, 232, 240, 0.85);
     --glide-ease: cubic-bezier(0.16, 1, 0.3, 1);
     --zoho-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+    /* Consistent spacing scale */
+    --space-xs: 0.25rem;
+    --space-sm: 0.5rem;
+    --space-md: 1rem;
+    --space-lg: 1.5rem;
+    --space-xl: 2rem;
+    --space-2xl: 3rem;
+    --space-section: 4rem;
+
+    /* Consistent radius scale */
+    --radius-sm: 0.375rem;
+    --radius-md: 0.5rem;
+    --radius-lg: 0.75rem;
+    --radius-xl: 0.875rem;
+    --radius-2xl: 1rem;
+    --radius-card: 0.75rem;
+    --radius-full: 9999px;
+
+    /* Transition duration scale */
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --duration-slow: 280ms;
+    --duration-slower: 400ms;
   }
 
   html {
@@ -19,33 +46,54 @@
   }
 
   body {
-    background-color: #E7F0E9;
+    background-color: #E5E8CE;
     background-image:
-      radial-gradient(at 0% 0%, rgba(57, 120, 107, 0.11) 0px, transparent 48%),
-      radial-gradient(at 100% 0%, rgba(121, 169, 154, 0.12) 0px, transparent 44%),
-      radial-gradient(at 50% 100%, rgba(29, 72, 64, 0.08) 0px, transparent 50%),
-      radial-gradient(rgba(16, 34, 31, 0.04) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+      radial-gradient(ellipse 85% 55% at 20% -10%, rgba(120, 149, 117, 0.14) 0%, transparent 65%),
+      radial-gradient(ellipse 70% 50% at 85% 0%, rgba(120, 149, 117, 0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 60% at 50% 95%, rgba(243, 246, 232, 0.6) 0%, transparent 70%);
     background-attachment: fixed;
-    color: #10221F;
-    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    color: #111D12;
+    font-family: 'Inter', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
-    letter-spacing: -0.01em;
+    line-height: 1.6;
+    letter-spacing: -0.011em;
+    font-optical-sizing: auto;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
-  h1,
-  h2,
-  h3,
-  .font-display {
+  /* Display typography — Be Vietnam Pro for headings */
+  h1, h2, h3, h4, h5, h6, .font-display {
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     letter-spacing: -0.025em;
+    line-height: 1.15;
+    font-feature-settings: 'ss01', 'ss02', 'cv01';
+  }
+
+  /* Tighter leading for large display headings */
+  h1 { line-height: 1.08; }
+  h2 { line-height: 1.12; }
+
+  /* Tabular numerals for clinical metrics, IDs, prices, and tables */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Links inherit color, underline only on hover */
+  a { text-decoration: none; }
+
+  /* Consistent focus-visible for accessibility */
+  :focus-visible {
+    outline: 2px solid rgba(57, 120, 107, 0.5);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
   }
 }
 
-/* Refined Minimal Scrollbar */
+/* ═══════════════════════════════════════════════════════════════
+   SCROLLBAR — Minimal, stays out of the way
+   ═══════════════════════════════════════════════════════════════ */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -54,18 +102,43 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(120, 149, 117, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.7);
+  background: rgba(120, 149, 117, 0.6);
 }
 
-/* Smooth GPU-Accelerated Zoho-Inspired Keyframes */
+/* Glidable Tactile Motion Classes */
+.glidable {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease;
+  will-change: transform;
+}
+.glidable:hover {
+  transform: translateY(-2px);
+}
+.glidable-card {
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, box-shadow;
+}
+.glidable-card:hover {
+  transform: translateY(-3px) scale(1.003);
+  box-shadow: 0 16px 32px -8px rgba(32, 48, 31, 0.08), 0 4px 12px -2px rgba(32, 48, 31, 0.04);
+}
+.glidable-pill {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.glidable-pill:active {
+  transform: scale(0.96);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   KEYFRAMES — GPU-accelerated, intentional motion
+   ═══════════════════════════════════════════════════════════════ */
 @keyframes glideUp {
   from {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.985);
+    transform: translate3d(0, 14px, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -76,7 +149,7 @@
 @keyframes zohoSlideNext {
   from {
     opacity: 0;
-    transform: translate3d(44px, 0, 0) scale(0.985);
+    transform: translate3d(36px, 0, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -87,7 +160,7 @@
 @keyframes zohoSlidePrev {
   from {
     opacity: 0;
-    transform: translate3d(-44px, 0, 0) scale(0.985);
+    transform: translate3d(-36px, 0, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -96,27 +169,19 @@
 }
 
 @keyframes zohoMarquee {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
 }
 
 @keyframes zohoProgressFill {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 @keyframes fadeInSmooth {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
@@ -125,42 +190,51 @@
 }
 
 @keyframes shimmerSlide {
-  0% {
-    background-position: -400px 0;
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+@keyframes kenBurnsSlow {
+  0%, 100% {
+    transform: scale(1.01) translate3d(0, 0, 0);
   }
-  100% {
-    background-position: 400px 0;
+  50% {
+    transform: scale(1.055) translate3d(-0.5%, -0.5%, 0);
   }
 }
 
-/* Module & View Glide Utility */
+/* ═══════════════════════════════════════════════════════════════
+   ANIMATION UTILITIES
+   ═══════════════════════════════════════════════════════════════ */
 .glide-enter {
-  animation: glideUp 0.48s var(--glide-ease) both;
+  animation: glideUp 0.42s var(--glide-ease) both;
 }
 
 .zoho-slide-next {
-  animation: zohoSlideNext 0.48s var(--glide-ease) both;
+  animation: zohoSlideNext 0.42s var(--glide-ease) both;
 }
 
 .zoho-slide-prev {
-  animation: zohoSlidePrev 0.48s var(--glide-ease) both;
+  animation: zohoSlidePrev 0.42s var(--glide-ease) both;
 }
 
 .zoho-hero-reveal {
-  animation: glideUp 0.65s var(--glide-ease) var(--hero-delay, 0ms) both;
+  animation: glideUp 0.6s var(--glide-ease) var(--hero-delay, 0ms) both;
 }
 
 .stagger-item {
-  animation: glideUp 0.56s var(--glide-ease) var(--stagger-delay, 0ms) both;
+  animation: glideUp 0.5s var(--glide-ease) var(--stagger-delay, 0ms) both;
 }
 
-/* Smooth Scroll Reveal Wrapper & Cascading Stagger Children */
+/* ═══════════════════════════════════════════════════════════════
+   SCROLL-TRIGGERED REVEAL SYSTEM
+   ═══════════════════════════════════════════════════════════════ */
 .scroll-reveal {
   opacity: 0;
-  transform: translate3d(0, 28px, 0);
+  transform: translate3d(0, 22px, 0);
   transition:
-    opacity 0.72s var(--glide-ease),
-    transform 0.72s var(--glide-ease);
+    opacity 0.65s var(--glide-ease),
+    transform 0.65s var(--glide-ease);
   will-change: opacity, transform;
 }
 
@@ -171,11 +245,11 @@
 
 .zoho-stagger {
   opacity: 0;
-  transform: translate3d(0, 24px, 0) scale(0.98);
+  transform: translate3d(0, 18px, 0) scale(0.985);
   transition:
-    opacity 0.62s var(--glide-ease),
-    transform 0.62s var(--glide-ease);
-  transition-delay: calc(var(--stagger-i, 0) * 85ms);
+    opacity 0.55s var(--glide-ease),
+    transform 0.55s var(--glide-ease);
+  transition-delay: calc(var(--stagger-i, 0) * 75ms);
 }
 
 .scroll-reveal.is-visible .zoho-stagger {
@@ -185,18 +259,18 @@
 
 .zoho-slide-left {
   opacity: 0;
-  transform: translate3d(-32px, 0, 0);
+  transform: translate3d(-24px, 0, 0);
   transition:
-    opacity 0.7s var(--glide-ease),
-    transform 0.7s var(--glide-ease);
+    opacity 0.6s var(--glide-ease),
+    transform 0.6s var(--glide-ease);
 }
 
 .zoho-slide-right {
   opacity: 0;
-  transform: translate3d(32px, 0, 0);
+  transform: translate3d(24px, 0, 0);
   transition:
-    opacity 0.7s var(--glide-ease) 100ms,
-    transform 0.7s var(--glide-ease) 100ms;
+    opacity 0.6s var(--glide-ease) 80ms,
+    transform 0.6s var(--glide-ease) 80ms;
 }
 
 .scroll-reveal.is-visible .zoho-slide-left,
@@ -205,7 +279,9 @@
   transform: translate3d(0, 0, 0);
 }
 
-/* Seamless Marquee Compliance Ribbon */
+/* ═══════════════════════════════════════════════════════════════
+   MARQUEE — Compliance ribbon
+   ═══════════════════════════════════════════════════════════════ */
 .zoho-marquee-mask {
   mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
@@ -221,7 +297,9 @@
   animation-play-state: paused;
 }
 
-/* Auto-Advancing Feature Tab Progress Sweep */
+/* ═══════════════════════════════════════════════════════════════
+   TAB PROGRESS & TRACK ANIMATIONS
+   ═══════════════════════════════════════════════════════════════ */
 .zoho-tab-progress {
   transform-origin: left center;
   animation: zohoProgressFill 5.5s linear both;
@@ -231,22 +309,23 @@
   animation-play-state: paused;
 }
 
-/* Bigin / Zoho Animated Connected Track Line Draw */
 .zoho-track-line {
   transform-origin: left center;
   transform: scaleX(0);
-  transition: transform 0.95s var(--glide-ease) 160ms;
+  transition: transform 0.85s var(--glide-ease) 120ms;
 }
 
 .scroll-reveal.is-visible .zoho-track-line {
   transform: scaleX(1);
 }
 
-/* Smooth CSS-Grid Zero-Jank Accordion (Bigin / Zoho FAQ Pattern) */
+/* ═══════════════════════════════════════════════════════════════
+   ACCORDION — CSS-grid, zero-jank
+   ═══════════════════════════════════════════════════════════════ */
 .zoho-accordion-body {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.36s var(--glide-ease), opacity 0.28s ease;
+  transition: grid-template-rows var(--duration-slow) var(--glide-ease), opacity 0.2s ease;
   opacity: 0;
 }
 
@@ -259,98 +338,93 @@
   overflow: hidden;
 }
 
-/* Polyfill for animate-in / fade-in classes used across components */
+/* ═══════════════════════════════════════════════════════════════
+   POLYFILL — animate-in utility
+   ═══════════════════════════════════════════════════════════════ */
 .animate-in.fade-in {
-  animation: fadeInSmooth 0.24s var(--glide-ease) both;
+  animation: fadeInSmooth 0.2s var(--glide-ease) both;
 }
 
-/* Lavish Elevated Clinical Card Surfaces */
+/* ═══════════════════════════════════════════════════════════════
+   CARD SURFACES — Corporate Crisp Elevation System
+   ═══════════════════════════════════════════════════════════════ */
 .clean-card,
 .lavish-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(231, 240, 233, 0.55) 100%);
-  border: 1px solid rgba(183, 211, 198, 0.8);
-  border-radius: 1rem;
+  background-color: #ffffff;
+  border: 1px solid rgba(183, 211, 198, 0.65);
+  border-radius: var(--radius-card);
   box-shadow:
-    0 1px 2px rgba(16, 34, 31, 0.04),
-    0 10px 28px -14px rgba(29, 72, 64, 0.11);
+    0 1px 2px rgba(16, 34, 31, 0.03),
+    0 4px 12px -2px rgba(16, 34, 31, 0.04);
   transition:
-    transform 0.28s var(--glide-ease),
-    box-shadow 0.28s var(--glide-ease),
-    border-color 0.22s ease;
+    transform var(--duration-slow) var(--glide-ease),
+    box-shadow var(--duration-slow) var(--glide-ease),
+    border-color var(--duration-base) ease;
 }
 
 .clean-card-hover:hover,
 .lavish-card-hover:hover {
-  transform: translate3d(0, -3px, 0);
-  border-color: rgba(57, 120, 107, 0.5);
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(57, 120, 107, 0.4);
   box-shadow:
-    0 6px 16px -4px rgba(57, 120, 107, 0.18),
-    0 20px 38px -14px rgba(16, 34, 31, 0.15);
+    0 4px 10px -2px rgba(16, 34, 31, 0.06),
+    0 12px 24px -6px rgba(16, 34, 31, 0.08);
 }
 
 .lavish-glass {
-  background: rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
 
-/* Crisp Forest-Teal Graded Action Button with Magnetic Sheen */
+/* ═══════════════════════════════════════════════════════════════
+   PRIMARY ACTION BUTTON — Restrained Corporate Depth
+   ═══════════════════════════════════════════════════════════════ */
 .btn-zoho-primary {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #10221F 0%, #1D4840 46%, #39786B 100%);
-  box-shadow: 0 8px 22px -6px rgba(29, 72, 64, 0.44);
+  background: linear-gradient(180deg, #1D4840 0%, #10221F 100%);
+  border: 1px solid rgba(57, 120, 107, 0.35);
+  box-shadow:
+    0 1px 2px rgba(16, 34, 31, 0.12),
+    inset 0 1px 0 rgba(231, 240, 233, 0.12);
   transition:
-    transform 0.28s var(--glide-ease),
-    box-shadow 0.28s var(--glide-ease),
-    filter 0.22s ease;
-}
-
-.btn-zoho-primary::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 65%;
-  height: 100%;
-  background: linear-gradient(110deg, transparent 20%, rgba(183, 211, 198, 0.28) 50%, transparent 80%);
-  transform: skewX(-18deg);
-  transition: left 0.55s var(--glide-ease);
-  pointer-events: none;
-}
-
-.btn-zoho-primary:hover::after {
-  left: 145%;
+    transform var(--duration-base) var(--glide-ease),
+    box-shadow var(--duration-base) var(--glide-ease),
+    background var(--duration-base) ease;
 }
 
 .btn-zoho-primary:hover {
-  filter: brightness(1.08);
-  transform: translate3d(0, -2px, 0);
-  box-shadow: 0 14px 28px -6px rgba(29, 72, 64, 0.55);
+  background: linear-gradient(180deg, #2A5E53 0%, #1D4840 100%);
+  transform: translate3d(0, -1px, 0);
+  box-shadow:
+    0 6px 16px -4px rgba(16, 34, 31, 0.24),
+    inset 0 1px 0 rgba(231, 240, 233, 0.16);
 }
 
 .btn-zoho-primary:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
-/* Role-Distinct Pine & Mint Architectural Mesh Banners */
+/* ═══════════════════════════════════════════════════════════════
+   WORKSPACE BANNERS — Architectural Matte Corporate Headers
+   ═══════════════════════════════════════════════════════════════ */
 .workspace-banner {
   position: relative;
   overflow: hidden;
-  border-radius: 1.125rem;
+  border-radius: var(--radius-xl);
   background-color: #10221F;
   background-image:
-    radial-gradient(at 88% 18%, rgba(183, 211, 198, 0.24) 0px, transparent 50%),
-    radial-gradient(at 14% 92%, rgba(57, 120, 107, 0.45) 0px, transparent 52%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 52%, #39786B 100%);
-  border: 1px solid rgba(183, 211, 198, 0.28);
+    radial-gradient(ellipse 65% 110% at 92% 0%, rgba(57, 120, 107, 0.36) 0%, transparent 65%),
+    linear-gradient(135deg, #10221F 0%, #163731 58%, #1D4840 100%);
+  border: 1px solid rgba(121, 169, 154, 0.25);
   box-shadow:
-    0 18px 44px -20px rgba(16, 34, 31, 0.46),
-    inset 0 1px 0 rgba(231, 240, 233, 0.16);
-  animation: glideUp 0.48s var(--glide-ease) both;
+    0 8px 24px -10px rgba(16, 34, 31, 0.28),
+    inset 0 1px 0 rgba(231, 240, 233, 0.08);
+  animation: glideUp 0.42s var(--glide-ease) both;
   transition:
-    transform 0.32s var(--glide-ease),
-    box-shadow 0.32s var(--glide-ease);
+    transform var(--duration-slow) var(--glide-ease),
+    box-shadow var(--duration-slow) var(--glide-ease);
 }
 
 .workspace-banner::before {
@@ -358,29 +432,12 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.24;
+  opacity: 0.12;
   background-image:
-    linear-gradient(to right, rgba(231, 240, 233, 0.12) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(231, 240, 233, 0.12) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: linear-gradient(120deg, rgba(0, 0, 0, 0.08) 15%, rgba(0, 0, 0, 0.9) 100%);
-}
-
-.workspace-banner::after {
-  content: '';
-  position: absolute;
-  top: -45%;
-  right: -12%;
-  width: 340px;
-  height: 340px;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: radial-gradient(circle, rgba(231, 240, 233, 0.16) 0%, rgba(231, 240, 233, 0) 68%);
-  transition: transform 0.65s var(--glide-ease), opacity 0.4s ease;
-}
-
-.workspace-banner:hover::after {
-  transform: translate3d(-18px, 10px, 0) scale(1.08);
+    linear-gradient(to right, rgba(231, 240, 233, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(231, 240, 233, 0.14) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: linear-gradient(115deg, transparent 35%, rgba(0, 0, 0, 0.85) 100%);
 }
 
 .workspace-banner > * {
@@ -388,105 +445,58 @@
   z-index: 1;
 }
 
-.workspace-banner-payroll {
-  background-color: #10221F;
-  background-image:
-    radial-gradient(at 86% 18%, rgba(183, 211, 198, 0.25) 0px, transparent 48%),
-    radial-gradient(at 10% 90%, rgba(57, 120, 107, 0.36) 0px, transparent 54%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 55%, #39786B 100%);
-  border-color: rgba(183, 211, 198, 0.34);
-}
-
-.workspace-banner-wards {
-  background-color: #10221F;
-  background-image:
-    radial-gradient(at 88% 20%, rgba(121, 169, 154, 0.30) 0px, transparent 50%),
-    radial-gradient(at 15% 88%, rgba(29, 72, 64, 0.45) 0px, transparent 52%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 48%, #39786B 100%);
-  border-color: rgba(121, 169, 154, 0.35);
-}
-
-.workspace-banner-patients {
-  background-color: #10221F;
-  background-image:
-    radial-gradient(at 85% 22%, rgba(183, 211, 198, 0.26) 0px, transparent 50%),
-    radial-gradient(at 12% 88%, rgba(57, 120, 107, 0.44) 0px, transparent 52%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 54%, #39786B 100%);
-  border-color: rgba(183, 211, 198, 0.34);
-}
-
-.workspace-banner-pharmacy {
-  background-color: #10221F;
-  background-image:
-    radial-gradient(at 86% 18%, rgba(183, 211, 198, 0.28) 0px, transparent 48%),
-    radial-gradient(at 15% 88%, rgba(57, 120, 107, 0.38) 0px, transparent 54%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 48%, #39786B 100%);
-  border-color: rgba(121, 169, 154, 0.36);
-}
-
-.workspace-banner-lab {
-  background-color: #10221F;
-  background-image:
-    radial-gradient(at 86% 18%, rgba(121, 169, 154, 0.28) 0px, transparent 50%),
-    radial-gradient(at 14% 90%, rgba(57, 120, 107, 0.42) 0px, transparent 52%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 52%, #39786B 100%);
-  border-color: rgba(183, 211, 198, 0.36);
-}
-
-.workspace-banner-billing {
-  background-color: #10221F;
-  background-image:
-    radial-gradient(at 88% 18%, rgba(183, 211, 198, 0.26) 0px, transparent 50%),
-    radial-gradient(at 12% 90%, rgba(29, 72, 64, 0.48) 0px, transparent 52%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 54%, #39786B 100%);
-  border-color: rgba(121, 169, 154, 0.34);
-}
-
+.workspace-banner-payroll,
+.workspace-banner-wards,
+.workspace-banner-patients,
+.workspace-banner-pharmacy,
+.workspace-banner-lab,
+.workspace-banner-billing,
 .workspace-banner-insurance {
   background-color: #10221F;
   background-image:
-    radial-gradient(at 85% 20%, rgba(183, 211, 198, 0.26) 0px, transparent 50%),
-    radial-gradient(at 12% 90%, rgba(57, 120, 107, 0.44) 0px, transparent 54%),
-    linear-gradient(122deg, #10221F 0%, #1D4840 52%, #39786B 100%);
-  border-color: rgba(183, 211, 198, 0.36);
+    radial-gradient(ellipse 65% 110% at 92% 0%, rgba(57, 120, 107, 0.34) 0%, transparent 65%),
+    linear-gradient(135deg, #10221F 0%, #163731 58%, #1D4840 100%);
+  border-color: rgba(121, 169, 154, 0.25);
 }
 
-@keyframes kenBurnsSlow {
-  0%, 100% {
-    transform: scale(1.01) translate3d(0, 0, 0);
-  }
-  50% {
-    transform: scale(1.055) translate3d(-0.5%, -0.5%, 0);
-  }
-}
-
+/* ═══════════════════════════════════════════════════════════════
+   UTILITY CLASSES
+   ═══════════════════════════════════════════════════════════════ */
 .kenburns-subtle {
   animation: kenBurnsSlow 24s ease-in-out infinite;
   will-change: transform;
 }
 
-/* Card layout containment without content-visibility clipping */
 .scalable-card {
   contain: layout style;
 }
 
-/* Skeleton Loader Shimmer */
 .skeleton-shimmer {
   background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
   background-size: 800px 100%;
   animation: shimmerSlide 1.5s infinite linear;
 }
 
-/* Smooth button & interactive transitions */
+/* ═══════════════════════════════════════════════════════════════
+   INTERACTIVE ELEMENT DEFAULTS — Consistent transitions
+   ═══════════════════════════════════════════════════════════════ */
 button,
 a,
 input,
 select,
 textarea {
   transition-timing-function: var(--glide-ease);
+  transition-duration: var(--duration-base);
 }
 
-/* Hide scrollbar for horizontal tab strips */
+/* Input focus enhancement */
+input:focus,
+select:focus,
+textarea:focus {
+  box-shadow: 0 0 0 3px rgba(57, 120, 107, 0.1);
+}
+
+/* Scrollbar-hidden utility */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -495,6 +505,208 @@ textarea {
   scrollbar-width: none;
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   COMPONENT LAYER
+   ═══════════════════════════════════════════════════════════════ */
+@layer components {
+  .section-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent 0%, rgba(183, 211, 198, 0.5) 20%, rgba(183, 211, 198, 0.5) 80%, transparent 100%);
+  }
+
+  .dropdown-surface {
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(183, 211, 198, 0.65);
+    border-radius: var(--radius-xl);
+    box-shadow:
+      0 12px 28px -4px rgba(16, 34, 31, 0.1),
+      0 4px 8px -2px rgba(16, 34, 31, 0.05);
+  }
+
+  .badge {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    line-height: 1.4;
+  }
+
+  /* Corporate Zoho-grade data table surface */
+  .corporate-table-wrap {
+    @apply rounded-xl border border-hospital-200/80 bg-white shadow-card overflow-hidden;
+  }
+
+  .corporate-table-head {
+    @apply bg-hospital-50/70 border-b border-hospital-200/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-hospital-800;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PREMIUM HEALTHCARE SAAS ANIMATIONS
+   ═══════════════════════════════════════════════════════════════ */
+@keyframes hospitalSlowMesh {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes hospitalWaveFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-16px) scale(1.02);
+  }
+}
+
+@keyframes hospitalWaveFloatAlt {
+  0%, 100% {
+    transform: translateY(0px) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translateY(18px) scale(0.98) rotate(1deg);
+  }
+}
+
+@keyframes hospitalOrbitalSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hospitalTiltedOrbit {
+  0% {
+    transform: rotateX(68deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(68deg) rotateZ(360deg);
+  }
+}
+
+@keyframes hospitalTiltedOrbitReverse {
+  0% {
+    transform: rotateX(68deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(68deg) rotateZ(0deg);
+  }
+}
+
+.anim-tilted-orbit-1 {
+  animation: hospitalTiltedOrbit 14s linear infinite;
+}
+
+.anim-tilted-orbit-2 {
+  animation: hospitalTiltedOrbitReverse 20s linear infinite;
+}
+
+@keyframes hospitalFloatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes hospitalEcgPulse {
+  0% {
+    stroke-dashoffset: 600;
+  }
+  50% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -600;
+  }
+}
+
+@keyframes hospitalSheen {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(250%) skewX(-20deg);
+  }
+}
+
+@keyframes hospitalParticleDrift {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0.35;
+  }
+  33% {
+    transform: translate(14px, -24px) scale(1.2);
+    opacity: 0.7;
+  }
+  66% {
+    transform: translate(-18px, -12px) scale(0.9);
+    opacity: 0.4;
+  }
+}
+
+.anim-hospital-mesh {
+  background-size: 200% 200%;
+  animation: hospitalSlowMesh 22s ease infinite;
+}
+
+.anim-wave-1 {
+  animation: hospitalWaveFloat 18s ease-in-out infinite;
+}
+
+.anim-wave-2 {
+  animation: hospitalWaveFloatAlt 24s ease-in-out infinite;
+}
+
+.anim-orbital-ring {
+  animation: hospitalOrbitalSpin 28s linear infinite;
+}
+
+.anim-orbital-ring-reverse {
+  animation: hospitalOrbitalSpin 38s linear infinite reverse;
+}
+
+.anim-float-gentle {
+  animation: hospitalFloatGentle 6s ease-in-out infinite;
+}
+
+.anim-particle-1 {
+  animation: hospitalParticleDrift 14s ease-in-out infinite;
+}
+
+.anim-particle-2 {
+  animation: hospitalParticleDrift 18s ease-in-out infinite 3s;
+}
+
+.anim-particle-3 {
+  animation: hospitalParticleDrift 22s ease-in-out infinite 6s;
+}
+
+.anim-sheen {
+  animation: hospitalSheen 4.5s ease-in-out infinite;
+}
+
+.anim-ecg {
+  stroke-dasharray: 200;
+  animation: hospitalEcgPulse 6s linear infinite;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   REDUCED MOTION — Respect user preference
+   ═══════════════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: reduce) {
   .glide-enter,
   .stagger-item,

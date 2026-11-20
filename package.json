@@ -2,15 +2,73 @@
   "name": "hospital-os",
   "private": true,
   "version": "1.0.0",
+  "description": "HospitalOS Multi-Tenant SaaS & Windows Desktop Platform",
+  "author": "HospitalOS",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host --port 3000",
     "build": "tsc && vite build",
-    "preview": "vite preview --host --port 3000"
+    "preview": "vite preview --host --port 3000",
+    "portal": "vite --port 3001 --open /admin.html",
+    "portal:preview": "vite preview --port 3001 --open /admin.html",
+    "electron:dev": "node electron/dev.cjs",
+    "electron:start": "electron electron/main.cjs",
+    "electron:pack": "npm run build && electron-builder --dir",
+    "electron:build": "npm run build && electron-builder --win",
+    "build:exe": "npm run build && npx electron-builder --win portable --publish never && powershell -Command \"Unblock-File -Path release\\HospitalOS-Portable-1.0.0.exe; Unblock-File -Path release\\win-unpacked\\HospitalOS.exe\"",
+    "watch:build": "node scripts/watch-exe.cjs"
+  },
+  "build": {
+    "appId": "com.hospitalos.desktop",
+    "productName": "HospitalOS",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "HospitalOS-Portable-${version}.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Amulya-lead",
+        "repo": "doctor"
+      }
+    ]
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.16.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -22,6 +80,8 @@
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "electron": "^45.3.1",
+    "electron-builder": "^26.18.0",
     "postcss": "^8.5.2",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",

@@ -1,27 +1,146 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  Stethoscope, 
-  Search, 
-  UserCheck, 
-  Clock, 
-  Building2, 
-  Phone, 
-  UserPlus, 
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Stethoscope,
+  Search,
+  UserCheck,
+  Clock,
+  Building2,
+  Phone,
   Users,
-  CalendarCheck
+  CalendarCheck,
+  X,
+  Trash2,
+  CheckCircle2,
+  FileText,
+  Plus,
+  Printer,
+  Pill,
+  Download,
+  ShieldCheck,
+  Activity,
+  Heart,
+  ChevronRight,
+  ChevronDown,
+  AlertTriangle,
+  FlaskConical
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
+import { StaffEmployee, Patient } from '../../types';
+import { STANDARD_DEPARTMENTS } from '../../data/hospitalConstants';
 
 const DOC_CARD_THEMES = [
-  { avatar: 'from-[#39786B] to-[#39786B] shadow-hospital-800/25', bar: 'from-[#39786B] to-[#79A99A]' },
-  { avatar: 'from-hospital-500 to-hospital-600 shadow-hospital-500/25', bar: 'from-hospital-500 to-hospital-400' },
-  { avatar: 'from-hospital-500 to-hospital-600 shadow-hospital-500/25', bar: 'from-hospital-500 to-hospital-400' }
+  'bg-[#1D4840]',
+  'bg-[#39786B]',
+  'bg-hospital-700'
 ];
 
+export interface PrescribedDrugItem {
+  id: string;
+  medicineName: string;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  instructions: string;
+}
+
+export interface PrescriptionSlip {
+  id: string;
+  patientId: string;
+  patientName: string;
+  patientAge: string | number;
+  patientGender: string;
+  doctorId: string;
+  doctorName: string;
+  doctorDesignation: string;
+  department: string;
+  date: string;
+  diagnosis: string;
+  vitalsSummary?: string;
+  medicines: PrescribedDrugItem[];
+  dietaryAdvice: string;
+  followUp: string;
+}
+
+const STORAGE_KEY_PRESCRIPTIONS = 'hospital_os_doctor_prescriptions';
+
 export const DoctorManagement: React.FC = () => {
-  const { staff, patients, setActiveModule, currentUser } = useHospitalOS();
+  const { 
+    staff, 
+    patients, 
+    removeStaffMember, 
+    currentTenant,
+    setActiveModule, 
+    currentUser, 
+    currentRole, 
+    getAllowedModulesForRole,
+    addLabTest
+  } = useHospitalOS();
+  const allowedModules = getAllowedModulesForRole(currentRole);
+
+  const [expandedRxIds, setExpandedRxIds] = useState<Record<string, boolean>>({});
+  const [showPhysiciansDirectory, setShowPhysiciansDirectory] = useState(false);
+  const toggleRxDropdown = (id: string) => {
+    setExpandedRxIds(prev => ({ ...prev, [id]: !prev[id] }));
+  };
   const [search, setSearch] = useState('');
   const [selectedDept, setSelectedDept] = useState('ALL');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Connected Lab Test Requisition state
+  const [orderLabTestWithRx, setOrderLabTestWithRx] = useState(false);
+  const [selectedLabPanel, setSelectedLabPanel] = useState('Complete Blood Count (CBC)');
+
+  // Prescription modal states
+  const [isWritePrescriptionOpen, setIsWritePrescriptionOpen] = useState(false);
+  const [viewingPrescription, setViewingPrescription] = useState<PrescriptionSlip | null>(null);
+
+  // Prescriptions list state with persistence (no mock seed data)
+  const [prescriptions, setPrescriptions] = useState<PrescriptionSlip[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_PRESCRIPTIONS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          // Filter out legacy mock seed prescription
+          return parsed.filter(rx => rx && rx.id !== 'RX-82914');
+        }
+      }
+    } catch (e) {
+      console.warn('Failed reading prescriptions from localStorage', e);
+    }
+    return [];
+  });
+
+  // Sync prescriptions to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_PRESCRIPTIONS, JSON.stringify(prescriptions));
+    } catch (e) {
+      console.warn('Failed saving prescriptions', e);
+    }
+  }, [prescriptions]);
+
+  // Form State for Writing Prescription (Starts clean with zero autofill)
+  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
+  const [rxDiagnosis, setRxDiagnosis] = useState('');
+  const [rxDietAdvice, setRxDietAdvice] = useState('');
+  const [rxFollowUp, setRxFollowUp] = useState('');
+  const [rxMedicines, setRxMedicines] = useState<PrescribedDrugItem[]>([
+    {
+      id: 'med-' + Date.now(),
+      medicineName: '',
+      dosage: '',
+      frequency: '1-0-1 (After Food)',
+      duration: '',
+      instructions: ''
+    }
+  ]);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
 
   const doctorList = useMemo(
     () => staff.filter(s => s.role === 'doctor'),
@@ -33,7 +152,6 @@ export const DoctorManagement: React.FC = () => {
     [doctorList]
   );
 
-  // Single O(P + D) pre-aggregation for instant scaling across large rosters
   const assignedCountByDocId = useMemo(() => {
     const counts = new Map<string, number>();
     const lowerDoctors = doctorList.map(d => ({ id: d.id, nameLower: d.name.toLowerCase() }));
@@ -57,7 +175,8 @@ export const DoctorManagement: React.FC = () => {
   const filteredDoctors = useMemo(() => {
     const q = search.trim().toLowerCase();
     return doctorList.filter(doc => {
-      const matchesSearch = !q ||
+      const matchesSearch =
+        !q ||
         doc.name.toLowerCase().includes(q) ||
         doc.designation.toLowerCase().includes(q) ||
         doc.department.toLowerCase().includes(q);
@@ -66,170 +185,1020 @@ export const DoctorManagement: React.FC = () => {
     });
   }, [doctorList, search, selectedDept]);
 
+  const filteredPrescriptions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return prescriptions.filter(rx => {
+      if (!q) return true;
+      return (
+        rx.id.toLowerCase().includes(q) ||
+        rx.patientName.toLowerCase().includes(q) ||
+        rx.diagnosis.toLowerCase().includes(q) ||
+        rx.doctorName.toLowerCase().includes(q)
+      );
+    });
+  }, [prescriptions, search]);
+
+  // Handle adding another medicine row
+  const handleAddMedicineRow = () => {
+    setRxMedicines(prev => [
+      ...prev,
+      {
+        id: 'med-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+        medicineName: '',
+        dosage: '',
+        frequency: '1-0-1 (After Food)',
+        duration: '',
+        instructions: ''
+      }
+    ]);
+  };
+
+  // Handle removing medicine row
+  const handleRemoveMedicineRow = (id: string) => {
+    if (rxMedicines.length === 1) {
+      showToast('Prescription must have at least one medicine.');
+      return;
+    }
+    setRxMedicines(prev => prev.filter(m => m.id !== id));
+  };
+
+  // Handle medicine field update
+  const handleUpdateMedicine = (id: string, field: keyof PrescribedDrugItem, value: string) => {
+    setRxMedicines(prev =>
+      prev.map(m => (m.id === id ? { ...m, [field]: value } : m))
+    );
+  };
+
+  // Submit Prescription
+  const handleCreatePrescriptionSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetPatient = patients.find(p => p.id === selectedPatientId) || patients[0];
+    if (!targetPatient) {
+      showToast('Please select a registered patient.');
+      return;
+    }
+
+    if (!rxDiagnosis.trim()) {
+      showToast('Please enter a clinical diagnosis.');
+      return;
+    }
+
+    const validMedicines = rxMedicines.filter(m => m.medicineName.trim());
+    if (validMedicines.length === 0) {
+      showToast('Please prescribe at least one valid medication name.');
+      return;
+    }
+
+    const activeDoctor = doctorList.find(d => d.name === currentUser.name) || doctorList[0] || {
+      id: 'DOC-101',
+      name: currentUser.name || 'Duty Medical Officer',
+      designation: 'Consultant Physician',
+      department: 'General Medicine'
+    };
+
+    const newRx: PrescriptionSlip = {
+      id: 'RX-' + Math.floor(10000 + Math.random() * 90000),
+      patientId: targetPatient.id,
+      patientName: targetPatient.name,
+      patientAge: targetPatient.age,
+      patientGender: targetPatient.gender,
+      doctorId: activeDoctor.id,
+      doctorName: activeDoctor.name,
+      doctorDesignation: activeDoctor.designation,
+      department: activeDoctor.department,
+      date: new Date().toISOString().slice(0, 10),
+      diagnosis: rxDiagnosis.trim(),
+      vitalsSummary: `Temp: ${targetPatient.vitals.temperature} • BP: ${targetPatient.vitals.bloodPressure} • Pulse: ${targetPatient.vitals.pulseRate} bpm • SpO2: ${targetPatient.vitals.spO2}%`,
+      medicines: validMedicines,
+      dietaryAdvice: rxDietAdvice.trim(),
+      followUp: rxFollowUp.trim()
+    };
+
+    const updatedPrescriptions = [newRx, ...prescriptions];
+    setPrescriptions(updatedPrescriptions);
+    try {
+      localStorage.setItem(STORAGE_KEY_PRESCRIPTIONS, JSON.stringify(updatedPrescriptions));
+    } catch (e) {
+      console.warn('Failed saving prescriptions to localStorage', e);
+    }
+
+    if (orderLabTestWithRx) {
+      addLabTest({
+        patientId: targetPatient.id,
+        patientName: targetPatient.name,
+        patientAge: Number(targetPatient.age) || 40,
+        patientGender: targetPatient.gender,
+        testName: selectedLabPanel,
+        category: 'Biochemistry',
+        sampleType: 'Serum (Gold / SST)',
+        cost: 650,
+        orderedByDoctor: activeDoctor.name,
+        status: 'Ordered'
+      });
+      showToast(`Prescription ${newRx.id} created & ${selectedLabPanel} requisition sent to Laboratory LIMS!`);
+    } else {
+      showToast(`Prescription ${newRx.id} created & digitally signed for ${targetPatient.name}!`);
+    }
+
+    setIsWritePrescriptionOpen(false);
+    setViewingPrescription(newRx); // Open print preview right away
+
+    // Reset Form to blank state
+    setRxDiagnosis('');
+    setRxDietAdvice('');
+    setRxFollowUp('');
+    setOrderLabTestWithRx(false);
+    setRxMedicines([
+      {
+        id: 'med-' + Date.now(),
+        medicineName: '',
+        dosage: '',
+        frequency: '1-0-1 (After Food)',
+        duration: '',
+        instructions: ''
+      }
+    ]);
+  };
+
   return (
     <div className="space-y-6">
+      {toastMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-[#111D12] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 border border-[#CBD6BA] animate-in fade-in slide-in-from-top-4 duration-200">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+          <span className="text-xs font-semibold">{toastMessage}</span>
+          <button onClick={() => setToastMessage(null)} className="text-gray-400 hover:text-white ml-2 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Architectural Photographic Banner */}
       <div className="workspace-banner p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
-            <span>OPD Clinical Directory &bull; {doctorList.length} Consultants</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
+            <span>Clinical OPD &bull; {doctorList.length} Active Physicians &bull; {prescriptions.length} Prescriptions Issued</span>
           </div>
           <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
             <Stethoscope className="w-6 h-6 text-hospital-300" />
-            <span>Hospital Physicians &amp; OPD Chambers</span>
+            <span>Doctor Clinical Desk &amp; Prescriptions</span>
           </h2>
           <p className="text-xs sm:text-sm text-hospital-50 max-w-2xl">
-            Directory of medical consultants, duty shifts, OPD chamber schedules, and assigned patient loads.
+            Write digital medical prescriptions (Rx), review patient diagnoses, prescribe pharmacological regimens, and view OPD chamber schedules.
           </p>
         </div>
 
+        {/* Primary Action Button: Write Prescription */}
         <button
-          onClick={() => setActiveModule('admin_payroll')}
-          className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs inline-flex items-center gap-1.5 shadow-lg transition active:scale-[0.98] flex-shrink-0"
+          onClick={() => {
+            if (patients.length > 0 && !selectedPatientId) {
+              setSelectedPatientId(patients[0].id);
+            }
+            setIsWritePrescriptionOpen(true);
+          }}
+          className="px-5 py-3 rounded-xl bg-white hover:bg-[#F8FAF4] text-[#111D12] font-extrabold text-xs inline-flex items-center gap-2 shadow-xl hover:shadow-2xl transition active:scale-[0.98] flex-shrink-0 cursor-pointer border border-[#CBD6BA]"
         >
-          <UserPlus className="w-4 h-4 text-[#39786B]" />
-          <span>Add Physician</span>
+          <FileText className="w-4 h-4 text-[#1D3B23]" />
+          <span>Write Prescription (Rx)</span>
         </button>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 lavish-card p-3.5">
+      {/* Single Unified Header Bar: Prescriptions Count, Optional Physicians Drawer & Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 lavish-card p-3.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#E5E8CE]/80 border border-[#CBD6BA] text-[#1D3B23] font-extrabold text-xs shadow-2xs">
+            <FileText className="w-3.5 h-3.5 text-[#1D3B23]" />
+            <span>Digital Prescriptions ({prescriptions.length})</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPhysiciansDirectory(prev => !prev)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 border border-[#CBD6BA] cursor-pointer ${
+              showPhysiciansDirectory
+                ? 'bg-[#1D3B23] text-white shadow-xs'
+                : 'bg-white hover:bg-[#F8FAF4] text-[#2D4530]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>{showPhysiciansDirectory ? 'Hide Physicians' : 'OPD Chamber Roster'} ({doctorList.length})</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showPhysiciansDirectory ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+
+        {/* Search */}
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-hospital-700" />
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search physicians by name, department, or title..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 placeholder:text-hospital-700 focus:outline-none focus:border-[#39786B] focus:ring-2 focus:ring-[#39786B]/15 focus:bg-white transition"
+            placeholder="Search prescriptions by patient name, Rx ID, diagnosis..."
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 placeholder:text-hospital-700 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
           />
-        </div>
-
-        {/* Department Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
-          {departments.map(dept => (
-            <button
-              key={dept}
-              onClick={() => setSelectedDept(dept)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                selectedDept === dept
-                  ? 'btn-zoho-primary text-white'
-                  : 'bg-hospital-50 border border-hospital-300 text-hospital-900 hover:text-[#39786B] hover:bg-white'
-              }`}
-            >
-              {dept}
-            </button>
-          ))}
         </div>
       </div>
 
-      {/* Physicians Roster */}
-      {filteredDoctors.length === 0 ? (
-        <div className="p-12 lavish-card text-center space-y-2.5">
-          <div className="w-12 h-12 rounded-2xl bg-hospital-50 text-[#39786B] flex items-center justify-center mx-auto border border-hospital-200/80">
-            <Stethoscope className="w-6 h-6" />
-          </div>
-          <h3 className="font-display font-bold text-hospital-950 text-base">No Physicians Found</h3>
-          <p className="text-xs text-hospital-900 max-w-sm mx-auto">
-            Click &quot;Add Physician&quot; in the header banner above to onboard doctors and consultants to active hospital OPD chambers.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredDoctors.map((doc, idx) => {
-            const assignedCount = assignedCountByDocId.get(doc.id) || 0;
-            const isCurrentLoggedInUser = currentUser.id === doc.id || currentUser.name === doc.name;
-            const theme = DOC_CARD_THEMES[idx % DOC_CARD_THEMES.length];
-            const initials = doc.name
-              .replace(/^(Dr\.|Mr\.|Ms\.|Mrs\.)\s+/i, '')
-              .trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map(w => w[0]?.toUpperCase() || '')
-              .join('') || 'DR';
-
-            return (
-              <div
-                key={doc.id}
-                className="relative overflow-hidden lavish-card lavish-card-hover scalable-card p-5 space-y-4"
+      {/* ================= PRESCRIPTIONS (RX) IN DROPDOWN FORM ONLY ================= */}
+      <div className="space-y-3.5">
+        {filteredPrescriptions.length === 0 ? (
+          <div className="p-12 lavish-card text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] flex items-center justify-center mx-auto">
+              <FileText className="w-6 h-6" />
+            </div>
+            <h3 className="font-display font-bold text-hospital-950 text-base">No Prescriptions Found</h3>
+            <p className="text-xs text-hospital-900 max-w-sm mx-auto">
+              Click &quot;Write Prescription (Rx)&quot; above to prescribe diagnostic medications, dosages, and follow-up schedules.
+            </p>
+            <div className="pt-2">
+              <button
+                onClick={() => setIsWritePrescriptionOpen(true)}
+                className="px-5 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${theme.bar}`} />
+                <Plus className="w-4 h-4" />
+                <span>Write First Prescription</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredPrescriptions.map(rx => {
+              const isExpanded = !!expandedRxIds[rx.id];
 
-                {/* Doctor Header */}
-                <div className="flex items-start justify-between pt-1">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${theme.avatar} text-white font-display font-bold flex items-center justify-center text-xs flex-shrink-0 shadow-md`}>
-                      {initials}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-display font-bold text-hospital-950 text-sm">{doc.name}</h4>
-                        {isCurrentLoggedInUser && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-hospital-50 text-[#39786B] border border-hospital-200">
-                            You
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#39786B] font-bold">{doc.designation}</p>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-lg bg-hospital-50 text-hospital-900 border border-hospital-300/80 whitespace-nowrap">
-                    {doc.id}
-                  </span>
-                </div>
-
-                {/* Details Grid */}
-                <div className="space-y-2 pt-3 border-t border-hospital-50 text-xs">
-                  <div className="flex items-center justify-between text-hospital-900">
-                    <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
-                      <Building2 className="w-3.5 h-3.5 text-[#39786B]" /> Department
-                    </span>
-                    <span className="font-bold text-hospital-950">{doc.department}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-hospital-900">
-                    <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
-                      <Clock className="w-3.5 h-3.5 text-hospital-600" /> Duty Shift
-                    </span>
-                    <span className="font-semibold text-hospital-950">{doc.shift}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-hospital-900">
-                    <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
-                      <Phone className="w-3.5 h-3.5 text-hospital-600" /> Contact
-                    </span>
-                    <span className="font-mono font-semibold text-hospital-900">{doc.phone}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-hospital-900">
-                    <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
-                      <Users className="w-3.5 h-3.5 text-hospital-600" /> Assigned Patients
-                    </span>
-                    <span className="font-bold text-[#39786B] bg-hospital-50 px-2.5 py-0.5 rounded-full border border-hospital-200/80">
-                      {assignedCount} Active
-                    </span>
-                  </div>
-                </div>
-
-                {/* Status & Actions */}
-                <div className="pt-3 border-t border-hospital-50 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-hospital-50 text-hospital-800 border border-hospital-200">
-                    <UserCheck className="w-3 h-3 text-hospital-600" />
-                    <span>On Duty</span>
-                  </span>
-
-                  <button
-                    onClick={() => setActiveModule('patients')}
-                    className="text-xs font-bold text-[#39786B] hover:text-[#1D4840] flex items-center gap-1 transition"
+              return (
+                <div
+                  key={rx.id}
+                  className="rounded-2xl border-2 border-[#CBD6BA] bg-white overflow-hidden shadow-2xs hover:border-[#1D3B23]/40 transition duration-150"
+                >
+                  {/* Single Box Main Row */}
+                  <div
+                    onClick={() => toggleRxDropdown(rx.id)}
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer hover:bg-[#F8FAF4] transition"
                   >
-                    <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>Patient Records</span>
-                  </button>
+                    {/* Left: Icon & Prescription Identity */}
+                    <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#1D3B23] text-white font-serif font-bold text-lg flex items-center justify-center flex-shrink-0 shadow-xs">
+                        ℞
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-display font-extrabold text-base text-hospital-950">
+                            {rx.patientName}
+                          </h4>
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA]">
+                            {rx.id}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            {rx.medicines.length} {rx.medicines.length === 1 ? 'Medicine' : 'Medicines Prescribed'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap text-xs text-[#2D4530] font-medium mt-1">
+                          <span>{rx.patientGender}, {rx.patientAge} yrs</span>
+                          <span className="text-hospital-300">&bull;</span>
+                          <span>Prescribed: <strong className="text-hospital-900">{rx.date}</strong></span>
+                          <span className="text-hospital-300">&bull;</span>
+                          <span>Physician: <strong className="text-hospital-900">{rx.doctorName}</strong></span>
+                        </div>
+                        <p className="text-xs text-hospital-700 mt-1 line-clamp-1">
+                          <span className="font-bold text-hospital-900">Diagnosis:</span> {rx.diagnosis}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Right: Actions */}
+                    <div className="flex items-center gap-2 flex-shrink-0 self-end lg:self-auto" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        title="Delete Prescription"
+                        onClick={() => {
+                          if (window.confirm(`Delete prescription ${rx.id}?`)) {
+                            setPrescriptions(prev => prev.filter(p => p.id !== rx.id));
+                            showToast(`Deleted prescription ${rx.id}.`);
+                          }
+                        }}
+                        className="p-2 rounded-xl text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        onClick={() => setViewingPrescription(rx)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E8CE] text-[#1D3B23] text-xs font-bold border border-[#CBD6BA] shadow-2xs transition active:scale-95 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>View &amp; Print Rx Slip</span>
+                      </button>
+
+                      <button
+                        onClick={() => toggleRxDropdown(rx.id)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#111D12] text-white text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer"
+                      >
+                        <span>{isExpanded ? 'Close' : 'View Dropdown'}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expanded Dropdown Drawer */}
+                  {isExpanded && (
+                    <div className="p-5 sm:p-6 border-t-2 border-[#CBD6BA] bg-[#FDFEFB] space-y-4 animate-in fade-in duration-200">
+                      {/* Clinical Overview Grid */}
+                      <div className="p-4 rounded-xl bg-hospital-50/70 border border-hospital-200 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4840] block mb-0.5">
+                            Clinical Diagnosis
+                          </span>
+                          <p className="font-extrabold text-hospital-950 text-sm">{rx.diagnosis}</p>
+                          {rx.vitalsSummary && (
+                            <p className="text-[11px] text-[#2D4530] font-mono mt-1 font-semibold">{rx.vitalsSummary}</p>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4840] block mb-0.5">
+                            Consulting Physician &amp; Dept
+                          </span>
+                          <p className="font-extrabold text-hospital-950">{rx.doctorName}</p>
+                          <p className="text-[11px] text-[#2D4530] font-medium">{rx.doctorDesignation} &bull; {rx.department}</p>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4840] block mb-0.5">
+                            Follow-Up &amp; Review
+                          </span>
+                          <p className="font-extrabold text-hospital-950">{rx.followUp || 'As required by clinical progress'}</p>
+                          <p className="text-[11px] text-[#2D4530] font-medium">Date Prescribed: {rx.date}</p>
+                        </div>
+                      </div>
+
+                      {/* Prescribed Medications Regimen Table */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D3B23] flex items-center gap-1.5">
+                            <Pill className="w-3.5 h-3.5" />
+                            <span>Prescribed Medications Regimen ({rx.medicines.length})</span>
+                          </span>
+                          <span className="text-[10px] font-bold text-hospital-700">Digital Rx &bull; Verified Format</span>
+                        </div>
+
+                        <div className="overflow-x-auto rounded-xl border border-[#CBD6BA] bg-white shadow-2xs">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-[#E5E8CE]/60 text-[#1D3B23] uppercase font-extrabold text-[10px] border-b border-[#CBD6BA]">
+                              <tr>
+                                <th className="py-2.5 px-3">#</th>
+                                <th className="py-2.5 px-3">Medication Name</th>
+                                <th className="py-2.5 px-3">Dosage</th>
+                                <th className="py-2.5 px-3">Frequency &amp; Timing</th>
+                                <th className="py-2.5 px-3">Duration</th>
+                                <th className="py-2.5 px-3">Administration Instructions</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#E5E8CE]">
+                              {rx.medicines.map((med, mIdx) => (
+                                <tr key={med.id || mIdx} className="hover:bg-[#F8FAF4] transition-colors">
+                                  <td className="py-2.5 px-3 font-mono font-bold text-[#2D4530]">{mIdx + 1}</td>
+                                  <td className="py-2.5 px-3 font-extrabold text-[#111D12]">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-2 h-2 rounded-full bg-[#1D3B23]" />
+                                      <span>{med.medicineName}</span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono font-bold text-hospital-900">{med.dosage}</td>
+                                  <td className="py-2.5 px-3 font-bold text-[#1D3B23]">
+                                    <span className="px-2 py-0.5 rounded-md bg-[#E5E8CE]/80 border border-[#CBD6BA]/80">
+                                      {med.frequency}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 font-semibold text-hospital-900">{med.duration}</td>
+                                  <td className="py-2.5 px-3 text-hospital-800 font-medium">{med.instructions || 'Take as directed'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      {/* Dietary & Lifestyle Advice */}
+                      {rx.dietaryAdvice && (
+                        <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs">
+                          <span className="font-extrabold text-amber-900 uppercase text-[10px] tracking-wider block mb-0.5">
+                            Dietary &amp; General Clinical Advice:
+                          </span>
+                          <p className="text-amber-950 font-medium">{rx.dietaryAdvice}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ================= OPTIONAL OPD CHAMBER PHYSICIANS ROSTER (SAME SINGLE TAB) ================= */}
+      {showPhysiciansDirectory && (
+        <div className="mt-8 pt-6 border-t-2 border-[#CBD6BA] space-y-4 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-[#1D3B23]" />
+              <h3 className="font-display font-extrabold text-lg text-hospital-950">OPD Chamber Physicians Directory</h3>
+            </div>
+            <span className="text-xs text-hospital-700 font-bold">{filteredDoctors.length} Active Consultants</span>
+          </div>
+
+          {/* Department Filter Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
+            {departments.map(dept => (
+              <button
+                key={dept}
+                onClick={() => setSelectedDept(dept)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  selectedDept === dept
+                    ? 'bg-[#1D3B23] text-white shadow-sm'
+                    : 'bg-hospital-50 border border-hospital-300 text-hospital-900 hover:text-[#1D3B23] hover:bg-white'
+                }`}
+              >
+                {dept}
+              </button>
+            ))}
+          </div>
+
+          {filteredDoctors.length === 0 ? (
+            <div className="p-10 lavish-card text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-hospital-50 text-[#39786B] flex items-center justify-center mx-auto border border-hospital-200/80">
+                <Stethoscope className="w-6 h-6" />
+              </div>
+              <h3 className="font-display font-bold text-hospital-950 text-base">No Physicians Found</h3>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredDoctors.map((doc, idx) => {
+                const assignedCount = assignedCountByDocId.get(doc.id) || 0;
+                const isCurrentLoggedInUser = currentUser.id === doc.id || currentUser.name === doc.name;
+                const theme = DOC_CARD_THEMES[idx % DOC_CARD_THEMES.length];
+                const initials =
+                  doc.name
+                    .replace(/^(Dr\.|Mr\.|Ms\.|Mrs\.)\s+/i, '')
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map(w => w[0]?.toUpperCase() || '')
+                    .join('') || 'DR';
+
+                return (
+                  <div
+                    key={doc.id}
+                    className="relative overflow-hidden lavish-card lavish-card-hover p-5 space-y-4"
+                  >
+                    {/* Doctor Header */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-11 h-11 rounded-lg ${theme} text-white font-display font-bold flex items-center justify-center text-xs flex-shrink-0 shadow-card`}>
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-display font-bold text-hospital-950 text-sm truncate">{doc.name}</h4>
+                            {isCurrentLoggedInUser && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-hospital-50 text-[#39786B] border border-hospital-200">
+                                You
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#39786B] font-bold truncate">{doc.designation}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-lg bg-hospital-50 text-hospital-900 border border-hospital-300/80 whitespace-nowrap">
+                          {doc.id}
+                        </span>
+                        <button
+                          title="Remove Doctor"
+                          onClick={() => {
+                            if (window.confirm(`Remove ${doc.name} from hospital physicians?`)) {
+                              removeStaffMember(doc.id);
+                              showToast(`Removed ${doc.name}.`);
+                            }
+                          }}
+                          className="p-1 rounded-lg text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Details Grid */}
+                    <div className="space-y-2 pt-3 border-t border-hospital-50 text-xs">
+                      <div className="flex items-center justify-between text-hospital-900">
+                        <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
+                          <Building2 className="w-3.5 h-3.5 text-[#39786B]" /> Department
+                        </span>
+                        <span className="font-bold text-hospital-950">{doc.department}</span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-hospital-900">
+                        <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
+                          <Clock className="w-3.5 h-3.5 text-hospital-600" /> Duty Shift
+                        </span>
+                        <span className="font-semibold text-hospital-950">{doc.shift}</span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-hospital-900">
+                        <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
+                          <Phone className="w-3.5 h-3.5 text-hospital-600" /> Contact
+                        </span>
+                        <span className="font-mono font-semibold text-hospital-900">{doc.phone || 'Not provided'}</span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-hospital-900">
+                        <span className="flex items-center gap-1.5 text-hospital-800 font-semibold">
+                          <Users className="w-3.5 h-3.5 text-hospital-600" /> Assigned Patients
+                        </span>
+                        <span className="font-bold text-[#39786B] bg-hospital-50 px-2.5 py-0.5 rounded-full border border-hospital-200/80">
+                          {assignedCount} Active
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Status & Actions */}
+                    <div className="pt-3 border-t border-hospital-50 flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-hospital-50 text-hospital-800 border border-hospital-200">
+                        <UserCheck className="w-3 h-3 text-hospital-600" />
+                        <span>On Duty</span>
+                      </span>
+
+                      {allowedModules.includes('patients') && (
+                        <button
+                          onClick={() => setActiveModule('patients')}
+                          className="text-xs font-bold text-[#39786B] hover:text-[#1D4840] flex items-center gap-1 transition cursor-pointer"
+                        >
+                          <CalendarCheck className="w-3.5 h-3.5" />
+                          <span>Patient Records</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= MODAL 1: WRITE PRESCRIPTION (RX) ================= */}
+      {isWritePrescriptionOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsWritePrescriptionOpen(false);
+          }}
+        >
+          <div
+            className="relative w-full max-w-2xl rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-2xl flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-150"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Pinned Header */}
+            <div className="p-5 flex items-center justify-between pb-3.5 border-b border-[#CBD6BA] flex-shrink-0 bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] flex items-center justify-center font-bold text-base">
+                  ℞
+                </div>
+                <div>
+                  <h3 className="font-extrabold font-display text-[#111D12] text-base">Write Clinical Prescription (Rx)</h3>
+                  <p className="text-[11px] text-[#2D4530] font-medium">Issue digital prescription with doctor sign-off &amp; pharmacy routing</p>
                 </div>
               </div>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={() => setIsWritePrescriptionOpen(false)}
+                className="text-[#2D4530] hover:text-[#111D12] p-1.5 rounded-lg hover:bg-[#E5E8CE]/60 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Form Body */}
+            <form onSubmit={handleCreatePrescriptionSubmit} className="flex-1 overflow-y-auto flex flex-col">
+              <div className="p-5 sm:p-6 space-y-4 flex-1 overflow-y-auto">
+                {/* Patient Selection & Consulting Doctor Info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Select Patient *</label>
+                    <select
+                      value={selectedPatientId}
+                      onChange={e => setSelectedPatientId(e.target.value)}
+                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition cursor-pointer"
+                    >
+                      {patients.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.id}) &bull; {p.gender}, {p.age}y
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Prescribing Doctor</label>
+                    <input
+                      type="text"
+                      disabled
+                      value={currentUser.name || 'Dr. Arjun Mehta, MD'}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-100/70 border border-[#CBD6BA] text-xs font-bold text-hospital-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Clinical Diagnosis / Condition */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-[#111D12] block">Clinical Diagnosis / Medical Condition *</label>
+                    <span className="text-[10px] text-[#2D4530]">Doctor's evaluation</span>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter clinical diagnosis or medical condition..."
+                    value={rxDiagnosis}
+                    onChange={e => setRxDiagnosis(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                  />
+                </div>
+
+                {/* Prescribed Medications Section */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between border-b border-[#CBD6BA] pb-1.5">
+                    <div className="flex items-center gap-2">
+                      <Pill className="w-4 h-4 text-[#1D3B23]" />
+                      <h4 className="font-extrabold text-xs text-[#111D12] uppercase tracking-wider">
+                        Prescribed Medications (Rx)
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddMedicineRow}
+                      className="px-3 py-1 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-bold text-xs flex items-center gap-1 transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Medicine</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {rxMedicines.map((med, index) => (
+                      <div
+                        key={med.id}
+                        className="p-3.5 rounded-xl bg-hospital-50/70 border border-[#CBD6BA] space-y-2.5 relative"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-black uppercase text-[#1D3B23] bg-[#E5E8CE] px-2 py-0.5 rounded-md border border-[#CBD6BA]">
+                            Medicine #{index + 1}
+                          </span>
+                          {rxMedicines.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMedicineRow(med.id)}
+                              className="text-red-600 hover:text-red-800 p-1 rounded-md hover:bg-red-50 transition cursor-pointer"
+                              title="Remove medication"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] font-bold text-[#111D12] block mb-0.5">Drug / Brand Name *</label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Enter medicine name..."
+                              value={med.medicineName}
+                              onChange={e => handleUpdateMedicine(med.id, 'medicineName', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-bold text-[#111D12] block mb-0.5">Dosage</label>
+                            <input
+                              type="text"
+                              
+                              value={med.dosage}
+                              onChange={e => handleUpdateMedicine(med.id, 'dosage', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-[10px] font-bold text-[#111D12] block mb-0.5">Frequency</label>
+                            <select
+                              value={med.frequency}
+                              onChange={e => handleUpdateMedicine(med.id, 'frequency', e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] cursor-pointer"
+                            >
+                              <option value="1-0-1 (After Food)">1-0-1 (Morning &amp; Night after food)</option>
+                              <option value="1-0-0 (Morning Before Food)">1-0-0 (Morning empty stomach)</option>
+                              <option value="0-0-1 (Bedtime)">0-0-1 (Night before sleep)</option>
+                              <option value="1-1-1 (TID - 3 Times)">1-1-1 (Thrice daily after food)</option>
+                              <option value="SOS (As Needed)">SOS (As needed for pain/fever)</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-bold text-[#111D12] block mb-0.5">Duration</label>
+                            <input
+                              type="text"
+                              
+                              value={med.duration}
+                              onChange={e => handleUpdateMedicine(med.id, 'duration', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-bold text-[#111D12] block mb-0.5">Special Advice</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. With warm water"
+                              value={med.instructions}
+                              onChange={e => handleUpdateMedicine(med.id, 'instructions', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Dietary Advice & Follow-up */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Dietary &amp; Lifestyle Advice</label>
+                    <textarea
+                      rows={2}
+                      
+                      value={rxDietAdvice}
+                      onChange={e => setRxDietAdvice(e.target.value)}
+                      className="w-full p-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Follow-Up Schedule</label>
+                    <textarea
+                      rows={2}
+                      
+                      value={rxFollowUp}
+                      onChange={e => setRxFollowUp(e.target.value)}
+                      className="w-full p-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                </div>
+
+                {/* Connected Lab Diagnostics Requisition */}
+                <div className="p-3.5 rounded-xl bg-[#E5E8CE]/60 border border-[#CBD6BA] space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={orderLabTestWithRx}
+                      onChange={e => setOrderLabTestWithRx(e.target.checked)}
+                      className="w-4 h-4 rounded text-[#1D3B23] focus:ring-[#1D3B23] cursor-pointer"
+                    />
+                    <span className="text-xs font-extrabold text-[#111D12] flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5 text-[#1D3B23]" />
+                      <span>Order Connected Diagnostic Laboratory Panel (Auto-Routes directly to LIMS)</span>
+                    </span>
+                  </label>
+
+                  {orderLabTestWithRx && (
+                    <div className="pl-6 pt-1 flex items-center gap-2 flex-wrap animate-in fade-in duration-150">
+                      <span className="text-[11px] text-[#2D4530] font-bold">Select Laboratory Panel:</span>
+                      <select
+                        value={selectedLabPanel}
+                        onChange={e => setSelectedLabPanel(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-bold text-[#111D12] cursor-pointer"
+                      >
+                        <option value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
+                        <option value="Complete Lipid Profile">Complete Lipid Profile</option>
+                        <option value="Random Blood Sugar (RBS)">Random Blood Sugar (RBS)</option>
+                        <option value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
+                        <option value="Thyroid Stimulating Hormone (TSH)">Thyroid Stimulating Hormone (TSH)</option>
+                        <option value="Serum Electrolytes">Serum Electrolytes (Na/K/Cl)</option>
+                      </select>
+                      <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                        ₹650 • Vacutainer SST
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Pinned Action Footer */}
+              <div className="p-4 px-6 flex items-center justify-end gap-2.5 border-t border-[#CBD6BA] flex-shrink-0 bg-[#F8FAF4]">
+                <button
+                  type="button"
+                  onClick={() => setIsWritePrescriptionOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-white transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs shadow-md transition active:scale-[0.98] cursor-pointer flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Issue &amp; Sign Prescription (Rx)</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ================= MODAL 2: OFFICIAL PRINTABLE RX SLIP ================= */}
+      {viewingPrescription && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setViewingPrescription(null);
+          }}
+        >
+          <div
+            className="relative w-full max-w-2xl rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-2xl flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-150"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header Toolbar */}
+            <div className="p-4 px-6 bg-[#1D3B23] text-white flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#CBD6BA]" />
+                <span className="font-extrabold text-sm">Official Medical Prescription &bull; {viewingPrescription.id}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Rx</span>
+                </button>
+                <button
+                  onClick={() => setViewingPrescription(null)}
+                  className="text-white/80 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Printable Prescription Body */}
+            <div className="p-6 sm:p-8 space-y-6 overflow-y-auto flex-1 bg-white text-[#111D12]">
+              {/* Hospital & Doctor Letterhead */}
+              <div className="border-b-2 border-[#111D12] pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div>
+                  <h2 className="font-display font-black text-xl text-[#111D12] tracking-tight">
+                    {currentTenant.name}
+                  </h2>
+                  <p className="text-[11px] font-bold text-[#2D4530] uppercase tracking-wider mt-0.5">
+                    Department of {viewingPrescription.department} &bull; Clinical OPD
+                  </p>
+                  <p className="text-xs text-gray-600 mt-1">
+                    ABDM &amp; NABH Accredited Healthcare Network Facility
+                  </p>
+                </div>
+
+                <div className="sm:text-right">
+                  <h3 className="font-display font-black text-base text-[#111D12]">
+                    {viewingPrescription.doctorName}
+                  </h3>
+                  <p className="text-xs font-bold text-[#1D3B23]">{viewingPrescription.doctorDesignation}</p>
+                  <p className="text-[11px] text-gray-600 font-mono">Reg. No: MED-IN-{viewingPrescription.doctorId.replace(/[^0-9]/g, '') || '88392'}</p>
+                </div>
+              </div>
+
+              {/* Patient Demographic Banner */}
+              <div className="p-3.5 rounded-xl bg-[#E5E8CE]/50 border border-[#CBD6BA] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Patient Name</span>
+                  <span className="font-black text-[#111D12] text-sm">{viewingPrescription.patientName}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Age / Gender</span>
+                  <span className="font-bold text-[#111D12]">{viewingPrescription.patientAge} Years &bull; {viewingPrescription.patientGender}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Prescription Ref</span>
+                  <span className="font-mono font-bold text-[#1D3B23]">{viewingPrescription.id}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Date Issued</span>
+                  <span className="font-bold text-[#111D12]">{viewingPrescription.date}</span>
+                </div>
+              </div>
+
+              {/* Diagnosis Box */}
+              <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-0.5">
+                  Provisional Diagnosis
+                </span>
+                <p className="font-extrabold text-[#111D12] text-sm">{viewingPrescription.diagnosis}</p>
+                {viewingPrescription.vitalsSummary && (
+                  <p className="text-[11px] text-gray-600 font-mono mt-1 pt-1 border-t border-gray-200">
+                    Recorded Vitals: {viewingPrescription.vitalsSummary}
+                  </p>
+                )}
+              </div>
+
+              {/* Rx Medicines Table */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 border-b-2 border-[#111D12] pb-1.5">
+                  <span className="font-serif font-black text-2xl text-[#1D3B23]">℞</span>
+                  <span className="font-black font-display text-sm uppercase tracking-wider text-[#111D12]">
+                    Prescribed Pharmacotherapy
+                  </span>
+                </div>
+
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-gray-300 text-[10px] uppercase text-gray-600 font-bold">
+                      <th className="py-2">#</th>
+                      <th className="py-2">Medication / Generic</th>
+                      <th className="py-2">Dosage</th>
+                      <th className="py-2">Regimen / Frequency</th>
+                      <th className="py-2">Duration</th>
+                      <th className="py-2 text-right">Instructions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {viewingPrescription.medicines.map((m, i) => (
+                      <tr key={m.id || i} className="hover:bg-gray-50/50">
+                        <td className="py-2.5 font-bold text-gray-400">{i + 1}</td>
+                        <td className="py-2.5 font-bold text-[#111D12]">{m.medicineName}</td>
+                        <td className="py-2.5 font-mono text-gray-700">{m.dosage}</td>
+                        <td className="py-2.5 font-semibold text-[#1D3B23]">{m.frequency}</td>
+                        <td className="py-2.5 font-mono text-gray-700">{m.duration}</td>
+                        <td className="py-2.5 text-right text-gray-600">{m.instructions || 'As advised'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Advice & Instructions */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2">
+                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
+                    Dietary &amp; General Advice
+                  </span>
+                  <p className="text-gray-800 leading-relaxed">{viewingPrescription.dietaryAdvice}</p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
+                    Follow-Up Schedule
+                  </span>
+                  <p className="text-gray-800 leading-relaxed">{viewingPrescription.followUp}</p>
+                </div>
+              </div>
+
+              {/* Signature Block */}
+              <div className="pt-6 border-t border-gray-200 flex items-end justify-between text-xs">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-emerald-700 font-bold text-[11px]">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Digitally Signed via HospitalOS ABDM Gateway</span>
+                  </div>
+                  <p className="text-[10px] text-gray-500 font-mono">Timestamp: {viewingPrescription.date} &bull; Valid across all network pharmacies</p>
+                </div>
+
+                <div className="text-right space-y-1">
+                  <div className="font-serif italic text-sm text-[#1D3B23] font-bold">
+                    {viewingPrescription.doctorName}
+                  </div>
+                  <div className="w-36 h-0.5 bg-gray-300 ml-auto" />
+                  <p className="text-[10px] uppercase font-bold text-gray-600">Consultant Physician Signature</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 px-6 bg-[#F8FAF4] border-t border-[#CBD6BA] flex items-center justify-between flex-shrink-0">
+              <span className="text-[11px] text-gray-500 font-mono">Present this slip at the hospital pharmacy counter for direct dispensation.</span>
+              <button
+                onClick={() => setViewingPrescription(null)}
+                className="px-5 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-bold hover:bg-[#122617] transition cursor-pointer"
+              >
+                Close Slip
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

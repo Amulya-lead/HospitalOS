@@ -1,0 +1,231 @@
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+function getSharedDbPaths() {
+  const appData = process.env.APPDATA || process.env.USERPROFILE || process.env.HOME || app.getPath('userData');
+  const appDataDir = path.join(appData, 'HospitalOS');
+  if (!fs.existsSync(appDataDir)) {
+    try { fs.mkdirSync(appDataDir, { recursive: true }); } catch {}
+  }
+  const primaryPath = path.join(appDataDir, 'hospitalos_shared_db.json');
+
+  const workspaceDataDir = path.join(__dirname, '..', 'data');
+  if (!fs.existsSync(workspaceDataDir)) {
+    try { fs.mkdirSync(workspaceDataDir, { recursive: true }); } catch {}
+  }
+  const secondaryPath = path.join(workspaceDataDir, 'hospitalos_shared_db.json');
+
+  return { primaryPath, secondaryPath };
+}
+
+ipcMain.handle('shared-db:read', async () => {
+  try {
+    const { primaryPath, secondaryPath } = getSharedDbPaths();
+    let primaryTime = 0;
+    let secondaryTime = 0;
+    try { if (fs.existsSync(primaryPath)) primaryTime = fs.statSync(primaryPath).mtimeMs; } catch {}
+    try { if (fs.existsSync(secondaryPath)) secondaryTime = fs.statSync(secondaryPath).mtimeMs; } catch {}
+
+    let chosenPath = null;
+    if (secondaryTime >= primaryTime && secondaryTime > 0) {
+      chosenPath = secondaryPath;
+    } else if (primaryTime > 0) {
+      chosenPath = primaryPath;
+    } else if (fs.existsSync(secondaryPath)) {
+      chosenPath = secondaryPath;
+    }
+
+    if (chosenPath && fs.existsSync(chosenPath)) {
+      const raw = fs.readFileSync(chosenPath, 'utf-8');
+      return JSON.parse(raw);
+    }
+  } catch (err) {
+    console.error('[SharedDB] Error reading shared database:', err);
+  }
+  return null;
+});
+
+ipcMain.handle('shared-db:write', async (_event, payload) => {
+  try {
+    const { primaryPath, secondaryPath } = getSharedDbPaths();
+    const str = JSON.stringify(payload, null, 2);
+    try { fs.writeFileSync(primaryPath, str, 'utf-8'); } catch {}
+    try { fs.writeFileSync(secondaryPath, str, 'utf-8'); } catch {}
+    return true;
+  } catch (err) {
+    console.error('[SharedDB] Error writing shared database:', err);
+    return false;
+  }
+});
+
+const isDev = !app.isPackaged && (process.env.NODE_ENV === 'development' || process.argv.includes('--dev'));
+let mainWindow = null;
+let autoUpdater = null;
+
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch {
+  autoUpdater = null;
+}
+
+function emitUpdateStatus(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('updater:status', payload);
+  }
+}
+
+function setupAutoUpdater() {
+  if (!autoUpdater || isDev || !app.isPackaged) {
+    return;
+  }
+
+  // Automatically download updates in the background as soon as detected
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('checking-for-update', () => {
+    emitUpdateStatus({ status: 'checking', message: 'Checking for HospitalOS updates...' });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    emitUpdateStatus({
+      status: 'available',
+      version: info?.version,
+      message: `Version ${info?.version || 'latest'} is available.`
+    });
+  });
+
+  autoUpdater.on('update-not-available', (info) => {
+    emitUpdateStatus({
+      status: 'not-available',
+      version: info?.version,
+      message: 'HospitalOS Desktop is up to date.'
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    emitUpdateStatus({
+      status: 'downloading',
+      progress: Math.round(progress?.percent || 0),
+      message: `Downloading update (${Math.round(progress?.percent || 0)}%)...`
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    emitUpdateStatus({
+      status: 'downloaded',
+      version: info?.version,
+      progress: 100,
+      message: `Version ${info?.version || 'latest'} ready to install.`
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    emitUpdateStatus({
+      status: 'error',
+      message: err?.message || 'Auto-updater error.'
+    });
+  });
+}
+
+ipcMain.handle('updater:check', async () => {
+  if (!autoUpdater || isDev || !app.isPackaged) {
+    const devPayload = {
+      status: 'dev-mode',
+      version: app.getVersion(),
+      message: 'Auto-updater runs on packaged signed releases.'
+    };
+    emitUpdateStatus(devPayload);
+    return devPayload;
+  }
+  await autoUpdater.checkForUpdates();
+  return { status: 'checking', version: app.getVersion() };
+});
+
+ipcMain.handle('updater:download', async () => {
+  if (autoUpdater && app.isPackaged) {
+    await autoUpdater.downloadUpdate();
+  }
+});
+
+ipcMain.handle('updater:install', async () => {
+  if (autoUpdater && app.isPackaged) {
+    autoUpdater.quitAndInstall(false, true);
+  }
+});
+
+ipcMain.handle('updater:set-channel', async (_event, channel) => {
+  if (autoUpdater) {
+    const normalized = String(channel || 'Production').toLowerCase();
+    autoUpdater.allowPrerelease = normalized === 'staging' || normalized === 'development';
+  }
+});
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1400,
+    height: 880,
+    minWidth: 1080,
+    minHeight: 700,
+    title: 'HospitalOS — Multi-Hospital Desktop Platform',
+    backgroundColor: '#E5E8CE',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+  });
+
+  // Ensure window is shown even if ready-to-show event takes longer
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  }, 1200);
+
+  if (isDev && process.env.VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+
+  // Open external links safely in default system browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'allow' };
+  });
+}
+
+app.whenReady().then(() => {
+  setupAutoUpdater();
+  createWindow();
+
+  if (autoUpdater && !isDev && app.isPackaged) {
+    setTimeout(() => {
+      autoUpdater.checkForUpdates().catch(() => {});
+    }, 5000);
+  }
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

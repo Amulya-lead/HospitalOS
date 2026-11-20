@@ -44,7 +44,7 @@ export const ClusterScalabilityDesk: React.FC = () => {
     setIsRunning100Test(true);
     const querySamples = patients.length > 0 
       ? patients.map(p => p.name) 
-      : ['Aarav', 'Sharma', 'Priya', 'Sundaram', 'Cardiology', 'ICU-01', 'Bed-101', 'Paracetamol'];
+      : ['Cardiology', 'OPD', 'ICU'];
     
     const result = await highConcurrencyEngine.benchmark100Queries(querySamples);
     setTest100Result(result);

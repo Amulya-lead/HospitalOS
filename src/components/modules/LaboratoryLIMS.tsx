@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FlaskConical,
   CheckCircle2,
@@ -19,8 +20,11 @@ import {
   Tag,
   ShieldCheck,
   ChevronRight,
+  ChevronDown,
   User,
-  Activity
+  Activity,
+  ShieldAlert,
+  Zap
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { LabTestOrder, LabTestStatus } from '../../types';
@@ -140,7 +144,6 @@ export const LaboratoryLIMS: React.FC = () => {
     updateLabStatus,
     addLabTest,
     updateLabTestParameters,
-    seedSampleLabTests,
     patients,
     currentTenant
   } = useHospitalOS();
@@ -148,20 +151,40 @@ export const LaboratoryLIMS: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedTest, setSelectedTest] = useState<LabTestOrder | null>(labTests[0] || null);
   const [search, setSearch] = useState('');
+  const [expandedTestIds, setExpandedTestIds] = useState<Record<string, boolean>>({});
+
+  const toggleTestDropdown = (id: string) => {
+    setExpandedTestIds(prev => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
 
   // Modals
   const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
   const [isEditingParameters, setIsEditingParameters] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // New Order Form
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // New Order Form (Custom Typed Diagnostic Tests)
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [walkinPatientName, setWalkinPatientName] = useState('');
   const [walkinPatientAge, setWalkinPatientAge] = useState('32');
   const [walkinPatientGender, setWalkinPatientGender] = useState('Male');
-  const [selectedCatalogIndex, setSelectedCatalogIndex] = useState(0);
-  const [referringDoctor, setReferringDoctor] = useState('Dr. Priya Iyer, MD');
+  const [customTestName, setCustomTestName] = useState('');
+  const [customCategory, setCustomCategory] = useState<'Hematology' | 'Biochemistry' | 'Radiology' | 'Microbiology'>('Biochemistry');
+  const [customSampleType, setCustomSampleType] = useState('Serum (Gold / SST)');
+  const [customCost, setCustomCost] = useState('500');
+  const [customParamName, setCustomParamName] = useState('');
+  const [customParamNormal, setCustomParamNormal] = useState('Within Reference Range');
+  const [customParamUnit, setCustomParamUnit] = useState('mg/dL');
+  const [referringDoctor, setReferringDoctor] = useState('');
 
   // Filtered Test List
   const filteredTests = labTests.filter(t => {
@@ -205,7 +228,8 @@ export const LaboratoryLIMS: React.FC = () => {
 
   const handleCreateOrderSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const pkg = LAB_CATALOG[selectedCatalogIndex];
+    const testTitle = customTestName.trim() || 'Custom Diagnostic Investigation';
+    const costAmt = parseFloat(customCost) || 500;
     let ptName = walkinPatientName.trim();
     let ptAge = Number(walkinPatientAge) || 30;
     let ptGender = walkinPatientGender;
@@ -223,26 +247,62 @@ export const LaboratoryLIMS: React.FC = () => {
       ptName = 'Walk-In Patient';
     }
 
+    const defaultParameters = customParamName.trim()
+      ? [
+          {
+            name: customParamName.trim(),
+            value: 'Pending',
+            unit: customParamUnit || 'mg/dL',
+            normalRange: customParamNormal || 'Within Normal Range',
+            isAbnormal: false
+          }
+        ]
+      : [
+          {
+            name: `${testTitle} Reading`,
+            value: 'Pending',
+            unit: customParamUnit || 'units',
+            normalRange: customParamNormal || 'Normal',
+            isAbnormal: false
+          }
+        ];
+
     addLabTest({
       patientId: selectedPatientId || `PT-${Date.now().toString().slice(-4)}`,
       patientName: ptName,
       patientAge: ptAge,
       patientGender: ptGender,
-      testName: pkg.name,
-      category: pkg.category,
-      sampleType: pkg.sampleType,
-      cost: pkg.cost,
-      orderedByDoctor: referringDoctor,
-      parameters: pkg.parameters
+      testName: testTitle,
+      category: customCategory,
+      sampleType: customSampleType,
+      cost: costAmt,
+      orderedByDoctor: referringDoctor || 'Duty Medical Officer',
+      parameters: defaultParameters
     });
 
     setIsNewOrderModalOpen(false);
     setWalkinPatientName('');
+    setCustomTestName('');
+    setCustomParamName('');
   };
 
-  const handleParameterValueChange = (index: number, newValue: string) => {
-    if (!activeTest) return;
-    const updated = activeTest.parameters.map((p, idx) => {
+  const handleParameterValueChange = (target: LabTestOrder | number, indexOrVal: number | string, valOpt?: string) => {
+    let test: LabTestOrder | null = null;
+    let index: number = 0;
+    let newValue: string = '';
+
+    if (typeof target === 'object' && target !== null) {
+      test = target;
+      index = indexOrVal as number;
+      newValue = valOpt || '';
+    } else {
+      test = activeTest;
+      index = target as number;
+      newValue = indexOrVal as string;
+    }
+
+    if (!test) return;
+    const updated = test.parameters.map((p, idx) => {
       if (idx === index) {
         // Quick abnormal heuristic if numeric
         const numVal = parseFloat(newValue);
@@ -258,8 +318,8 @@ export const LaboratoryLIMS: React.FC = () => {
       return p;
     });
 
-    updateLabTestParameters(activeTest.id, updated);
-    setSelectedTest({ ...activeTest, parameters: updated });
+    updateLabTestParameters(test.id, updated);
+    setSelectedTest({ ...test, parameters: updated });
   };
 
   return (
@@ -267,7 +327,7 @@ export const LaboratoryLIMS: React.FC = () => {
       {/* Architectural Workspace Banner */}
       <div className="workspace-banner workspace-banner-lab p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
+          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15  border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
             <span>Pathology &amp; Diagnostics &bull; {labTests.length} Active Orders</span>
           </div>
           <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
@@ -280,17 +340,6 @@ export const LaboratoryLIMS: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {labTests.length === 0 && (
-            <button
-              onClick={seedSampleLabTests}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/25 text-xs font-bold transition active:scale-[0.98]"
-              title="Populate realistic demo orders across Hematology and Biochemistry"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-hospital-300" />
-              <span>Seed Demo Orders</span>
-            </button>
-          )}
-
           <button
             onClick={() => setIsNewOrderModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] text-xs font-bold shadow-lg transition active:scale-[0.98]"
@@ -299,7 +348,7 @@ export const LaboratoryLIMS: React.FC = () => {
             <span>Walk-In Test Order</span>
           </button>
 
-          <span className="px-3 py-2 rounded-xl bg-white/15 backdrop-blur-md text-white border border-white/25 text-xs font-bold font-mono">
+          <span className="px-3 py-2 rounded-xl bg-white/15  text-white border border-white/25 text-xs font-bold font-mono">
             Active Tests: {labTests.length}
           </span>
         </div>
@@ -321,321 +370,375 @@ export const LaboratoryLIMS: React.FC = () => {
         ))}
       </div>
 
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 5 cols: Test Queue */}
-        <div className="lg:col-span-5 space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-hospital-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search test name, barcode, patient..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-white border border-hospital-300 rounded-xl pl-10 pr-9 py-2.5 text-xs font-medium text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#39786B] focus:ring-4 focus:ring-[#39786B]/10 shadow-sm transition"
-            />
+      {/* Main Container - Single Box Layout with Dropdown */}
+      <div className="space-y-4">
+        {/* Search Bar */}
+        <div className="relative max-w-xl">
+          <Search className="w-4 h-4 text-hospital-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search test name, barcode, patient..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full bg-white border border-[#CBD6BA] rounded-xl pl-10 pr-9 py-2.5 text-xs font-medium text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#39786B] focus:ring-4 focus:ring-[#39786B]/10 shadow-sm transition"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-hospital-700 hover:text-hospital-900 hover:bg-hospital-50 transition"
+              title="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {filteredTests.length === 0 ? (
+          <div className="lavish-card p-8 rounded-2xl text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-hospital-50 text-[#39786B] flex items-center justify-center mx-auto border border-hospital-200">
+              <FlaskConical className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="font-extrabold font-display text-hospital-950 text-sm">No Lab Orders in Queue</p>
+              <p className="text-xs text-hospital-800 mt-1 max-w-xs mx-auto leading-relaxed">
+                Orders placed by doctors or direct walk-ins will appear here with barcoded vacutainer tracking.
+              </p>
+            </div>
             {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-hospital-700 hover:text-hospital-900 hover:bg-hospital-50 transition"
-                title="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="pt-2 flex justify-center">
+                <button
+                  onClick={() => setSearch('')}
+                  className="px-3.5 py-2 rounded-xl bg-hospital-50 hover:bg-hospital-300 text-hospital-900 font-bold text-xs transition"
+                >
+                  Clear Search
+                </button>
+              </div>
             )}
           </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredTests.map((test) => {
+              const isOpen = !!expandedTestIds[test.id];
+              const tube = getTubeColor(test.sampleType);
+              const hasAbnormal = test.parameters.some(p => p.isAbnormal);
 
-          {filteredTests.length === 0 ? (
-            <div className="lavish-card p-8 rounded-2xl text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-hospital-50 text-[#39786B] flex items-center justify-center mx-auto border border-hospital-200">
-                <FlaskConical className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="font-extrabold font-display text-hospital-950 text-sm">No Lab Orders in Queue</p>
-                <p className="text-xs text-hospital-800 mt-1 max-w-xs mx-auto leading-relaxed">
-                  Orders placed by doctors or direct walk-ins will appear here with barcoded vacutainer tracking.
-                </p>
-              </div>
-              {search && (
-                <div className="pt-2 flex justify-center">
-                  <button
-                    onClick={() => setSearch('')}
-                    className="px-3.5 py-2 rounded-xl bg-hospital-50 hover:bg-hospital-300 text-hospital-900 font-bold text-xs transition"
-                  >
-                    Clear Search
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
-              {filteredTests.map(test => {
-                const isSelected = activeTest?.id === test.id;
-                const tube = getTubeColor(test.sampleType);
-                const hasAbnormal = test.parameters.some(p => p.isAbnormal);
-
-                return (
+              return (
+                <div
+                  key={test.id}
+                  className="rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-sm hover:border-hospital-400 transition-all overflow-hidden"
+                >
+                  {/* Single Box Header - Clicking anywhere or on the dropdown button toggles details */}
                   <div
-                    key={test.id}
-                    onClick={() => {
-                      setSelectedTest(test);
-                      setIsEditingParameters(false);
-                    }}
-                    className={`p-4 rounded-2xl border cursor-pointer transition-all duration-200 relative ${isSelected
-                        ? 'bg-gradient-to-r from-hospital-50/90 via-white to-hospital-50/60 border-[#39786B] shadow-md'
-                        : 'bg-white border-hospital-300 hover:border-hospital-300 hover:shadow-sm'
-                      }`}
+                    onClick={() => toggleTestDropdown(test.id)}
+                    className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer hover:bg-[#F8FAF4] transition"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-3">
-                        {/* Tube cap indicator */}
-                        <div
-                          className={`w-3.5 h-9 rounded-md ${tube.dot} flex-shrink-0 mt-0.5 border border-black/10 shadow-xs`}
-                          title={`Vacutainer Tube: ${tube.name}`}
-                        />
+                    <div className="flex items-start sm:items-center gap-3.5">
+                      {/* Tube Indicator */}
+                      <div
+                        className={`w-4 h-10 rounded-lg ${tube.dot} flex-shrink-0 border border-black/10 shadow-xs`}
+                        title={`Vacutainer Tube: ${tube.name}`}
+                      />
+                      <div>
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <h4 className="font-extrabold font-display text-sm sm:text-base text-hospital-950">
+                            {test.testName}
+                          </h4>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(test.status)}`}>
+                            {test.status}
+                          </span>
+                          {hasAbnormal && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+                              <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
+                              <span>Abnormal Flag</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-hospital-800">
+                          <span className="font-semibold text-hospital-950">{test.patientName}</span>
+                          <span>&bull;</span>
+                          <span>{test.patientAge}y, {test.patientGender}</span>
+                          <span>&bull;</span>
+                          <span className="font-mono text-[11px] bg-hospital-100 text-hospital-900 px-2 py-0.5 rounded-md border border-hospital-200">
+                            {test.barcode}
+                          </span>
+                          <span>&bull;</span>
+                          <span className="text-[11px] text-hospital-700">Ref: {test.orderedByDoctor.split(',')[0]}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Quick Actions & Dropdown Toggle */}
+                    <div className="flex items-center gap-2 self-end lg:self-auto" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={() => {
+                          setSelectedTest(test);
+                          setIsLabelModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-hospital-50 hover:bg-hospital-200 text-hospital-900 text-xs font-bold border border-hospital-300 transition"
+                        title="Print Vacutainer Vial Barcode Label"
+                      >
+                        <Tag className="w-3.5 h-3.5 text-hospital-800" />
+                        <span className="hidden sm:inline">Print Tube Label</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setSelectedTest(test);
+                          setIsReportModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-hospital-50 hover:bg-hospital-100 text-[#1D3B23] text-xs font-bold border border-hospital-300 transition"
+                        title="View Diagnostic Report"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#1D3B23]" />
+                        <span className="hidden sm:inline">View Report</span>
+                      </button>
+
+                      <button
+                        onClick={() => toggleTestDropdown(test.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1D3B23] hover:bg-[#111D12] text-white text-xs font-bold shadow-sm transition active:scale-95"
+                      >
+                        <span>{isOpen ? 'Close' : 'View Dropdown'}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expandable Dropdown Drawer */}
+                  {isOpen && (
+                    <div className="p-6 pt-4 border-t-2 border-[#CBD6BA] bg-[#FDFEFB] space-y-5 animate-in fade-in duration-200">
+                      {/* Patient & Specimen Info Banner */}
+                      <div className="p-4 rounded-xl bg-hospital-50/80 border border-hospital-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-extrabold font-display text-xs sm:text-sm text-hospital-950">{test.testName}</span>
-                            {hasAbnormal && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-hospital-50 text-hospital-700 border border-hospital-200 flex items-center gap-1">
-                                <AlertTriangle className="w-2.5 h-2.5 text-hospital-600" />
-                                <span>Abnormal Flag</span>
-                              </span>
-                            )}
+                          <span className="text-[10px] text-hospital-700 uppercase font-extrabold tracking-wider block">Patient Record</span>
+                          <p className="font-extrabold text-hospital-950 mt-0.5">{test.patientName}</p>
+                          <p className="text-hospital-800 text-[11px] font-medium">{test.patientGender}, {test.patientAge} years</p>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-hospital-700 uppercase font-extrabold tracking-wider block">Specimen Vacutainer</span>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className={`w-2.5 h-2.5 rounded-full ${tube.dot}`} />
+                            <p className="font-extrabold text-hospital-950">{tube.name}</p>
                           </div>
-                          <p className="text-[11px] text-hospital-800 font-medium mt-0.5">
-                            {test.patientName} • {test.patientAge}y, {test.patientGender}
-                          </p>
+                          <p className="text-hospital-800 text-[10px] font-mono font-semibold">{test.barcode}</p>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-hospital-700 uppercase font-extrabold tracking-wider block">Clinical Assignment</span>
+                          <p className="font-extrabold text-hospital-950 mt-0.5">{test.orderedByDoctor}</p>
+                          <p className="text-hospital-800 text-[10px] font-mono">{test.orderedAt}</p>
                         </div>
                       </div>
 
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(test.status)}`}>
-                        {test.status}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-hospital-50 flex items-center justify-between text-[11px] text-hospital-800">
-                      <span className="font-mono text-[10px] font-semibold text-hospital-900 bg-hospital-50 px-2 py-0.5 rounded-md border border-hospital-300/70">
-                        {test.barcode}
-                      </span>
-                      <span className="text-[11px] font-medium text-hospital-800 truncate max-w-[160px]">
-                        {test.orderedByDoctor.split(',')[0]}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Right 7 cols: Test Result Dossier & Analyzer Workflow */}
-        <div className="lg:col-span-7">
-          {activeTest ? (
-            <div className="lavish-card p-6 rounded-2xl space-y-5">
-              {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-hospital-50 gap-3">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg font-extrabold font-display text-hospital-950">{activeTest.testName}</h3>
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${getStatusBadge(activeTest.status)}`}>
-                      {activeTest.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-hospital-800 font-mono mt-0.5 font-medium">
-                    Order ID: <span className="text-hospital-900 font-bold">{activeTest.id}</span> • Specimen: {activeTest.sampleType}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setIsLabelModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-hospital-50 hover:bg-hospital-300 text-hospital-900 text-xs font-bold border border-hospital-300 transition"
-                    title="Print Vacutainer Vial Barcode Label"
-                  >
-                    <Tag className="w-3.5 h-3.5 text-hospital-800" />
-                    <span>Print Tube Label</span>
-                  </button>
-
-                  <button
-                    onClick={() => setIsReportModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-hospital-50 hover:bg-hospital-100 text-[#39786B] text-xs font-bold border border-hospital-200 transition"
-                    title="View & Download Official NABL Diagnostic PDF Report"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-[#39786B]" />
-                    <span>View Report</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Patient & Specimen Info Banner */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300/80 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <span className="text-[10px] text-hospital-700 uppercase font-extrabold tracking-wider block">Patient Record</span>
-                  <p className="font-extrabold text-hospital-950 mt-0.5">{activeTest.patientName}</p>
-                  <p className="text-hospital-800 text-[11px] font-medium">{activeTest.patientGender}, {activeTest.patientAge} years</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-hospital-700 uppercase font-extrabold tracking-wider block">Specimen Vacutainer</span>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${getTubeColor(activeTest.sampleType).dot}`} />
-                    <p className="font-extrabold text-hospital-950">{getTubeColor(activeTest.sampleType).name}</p>
-                  </div>
-                  <p className="text-hospital-800 text-[10px] font-mono font-semibold">{activeTest.barcode}</p>
-                </div>
-                <div>
-                  <span className="text-[10px] text-hospital-700 uppercase font-extrabold tracking-wider block">Clinical Assignment</span>
-                  <p className="font-extrabold text-hospital-950 mt-0.5">{activeTest.orderedByDoctor}</p>
-                  <p className="text-hospital-800 text-[10px] font-mono">{activeTest.orderedAt}</p>
-                </div>
-              </div>
-
-              {/* Parameters Table & Analyzer Values */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-extrabold font-display text-hospital-950 uppercase tracking-wider">
-                      Laboratory Analyzer Parameters & Findings
-                    </span>
-                    <p className="text-[11px] text-hospital-800">Edit observed values to simulate analyzer inputs</p>
-                  </div>
-
-                  <button
-                    onClick={() => setIsEditingParameters(!isEditingParameters)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
-                      isEditingParameters
-                        ? 'bg-hospital-50 text-hospital-700 border-hospital-200'
-                        : 'bg-hospital-50 text-[#39786B] border-hospital-200 hover:bg-hospital-100'
-                    }`}
-                  >
-                    {isEditingParameters ? 'Done Editing' : 'Edit Values'}
-                  </button>
-                </div>
-
-                <div className="overflow-x-auto rounded-xl border border-hospital-300">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-gradient-to-r from-[#E7F0E9] to-[#F1ECFE] border-b border-hospital-300 text-hospital-900 font-bold text-[10px] uppercase tracking-wider">
-                      <tr>
-                        <th className="p-3.5">Test Parameter</th>
-                        <th className="p-3.5">Observed Value</th>
-                        <th className="p-3.5">Standard Reference Range</th>
-                        <th className="p-3.5 text-right">Clinical Flag</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-hospital-50">
-                      {activeTest.parameters.map((param, i) => (
-                        <tr key={i} className="hover:bg-hospital-50/45 transition">
-                          <td className="p-3.5 font-bold text-hospital-950">
-                            {param.name}
-                          </td>
-                          <td className="p-3.5 font-bold font-mono text-hospital-950">
-                            {isEditingParameters ? (
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="text"
-                                  value={param.value}
-                                  onChange={(e) => handleParameterValueChange(i, e.target.value)}
-                                  className="w-24 px-2.5 py-1 rounded-lg bg-white border border-hospital-300 text-xs text-hospital-950 font-bold focus:outline-none focus:ring-2 focus:ring-[#39786B]/20"
-                                />
-                                <span className="text-[11px] text-hospital-800">{param.unit}</span>
-                              </div>
-                            ) : (
-                              <span>{param.value} <span className="text-hospital-800 text-[11px] font-medium">{param.unit}</span></span>
-                            )}
-                          </td>
-                          <td className="p-3.5 text-hospital-800 font-mono text-[11px]">
-                            {param.normalRange} {param.unit}
-                          </td>
-                          <td className="p-3.5 text-right">
-                            {param.isAbnormal ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-hospital-50 text-hospital-700 border border-hospital-200">
-                                <AlertTriangle className="w-2.5 h-2.5 text-hospital-600" />
-                                <span>Abnormal</span>
+                      {/* Panic Value Alert if any parameter is abnormal */}
+                      {test.parameters.some(p => p.isAbnormal) && (
+                        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                          <div className="flex items-center gap-2.5">
+                            <ShieldAlert className="w-5 h-5 text-rose-600 flex-shrink-0 animate-pulse" />
+                            <div>
+                              <span className="font-extrabold text-rose-900 block uppercase tracking-wider text-[11px]">
+                                Critical Laboratory Panic Value Alert
                               </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-hospital-50 text-hospital-700 border border-hospital-200">
-                                <CheckCircle2 className="w-2.5 h-2.5 text-hospital-600" />
-                                <span>Normal</span>
+                              <span className="text-rose-800 text-[11px]">
+                                Test parameter values exceed standard clinical limits. Urgent correlation required.
                               </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => showToast(`🚨 Urgent panic value notification sent to attending doctor (${test.orderedByDoctor.split(',')[0]}).`)}
+                            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow-sm transition active:scale-95 cursor-pointer whitespace-nowrap self-end sm:self-auto"
+                          >
+                            Notify Attending Doctor
+                          </button>
+                        </div>
+                      )}
 
-              {/* Workflow Stepper & Advance Action */}
-              <div className="p-4 rounded-xl bg-hospital-50 border border-hospital-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${activeTest.status === 'Ordered' ? 'bg-hospital-500 animate-ping' : 'bg-hospital-500'}`} />
-                    <span className="font-bold text-hospital-900">1. Ordered</span>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-hospital-700" />
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${activeTest.status === 'Sample Collected' ? 'bg-[#39786B] animate-ping' : activeTest.status === 'Ordered' ? 'bg-hospital-300' : 'bg-hospital-500'}`} />
-                    <span className="font-bold text-hospital-900">2. Drawn</span>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-hospital-700" />
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${activeTest.status === 'Analyzing' ? 'bg-hospital-500 animate-ping' : (activeTest.status === 'Approved' || activeTest.status === 'Delivered') ? 'bg-hospital-500' : 'bg-hospital-300'}`} />
-                    <span className="font-bold text-hospital-900">3. Analyzing</span>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-hospital-700" />
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2.5 h-2.5 rounded-full ${activeTest.status === 'Approved' || activeTest.status === 'Delivered' ? 'bg-hospital-500' : 'bg-hospital-300'}`} />
-                    <span className="font-bold text-hospital-900">4. Sign-Off</span>
-                  </div>
-                </div>
+                      {/* Parameters Table & Analyzer Values */}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-xs font-extrabold font-display text-hospital-950 uppercase tracking-wider">
+                              Laboratory Analyzer Parameters &amp; Findings
+                            </span>
+                            <p className="text-[11px] text-hospital-800">Edit observed values to simulate analyzer inputs</p>
+                          </div>
 
-                <button
-                  onClick={() => handleAdvanceStatus(activeTest)}
-                  className="btn-zoho-primary px-4 py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.98]"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>
-                    Advance &rarr; {
-                      activeTest.status === 'Ordered' ? 'Mark Sample Drawn' :
-                        activeTest.status === 'Sample Collected' ? 'Send to Analyzer' :
-                          activeTest.status === 'Analyzing' ? 'Pathologist Sign & Approve' : 'Mark Delivered'
-                    }
-                  </span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="lavish-card p-16 rounded-2xl text-center text-hospital-800 text-xs font-medium">
-              Select a test order from the queue to view parameters and advance workflow
-            </div>
-          )}
-        </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => {
+                                const simulated = test.parameters.map((p, idx) => ({
+                                  ...p,
+                                  value: idx === 0 ? '192' : idx === 1 ? '138' : idx === 2 ? '58' : '108',
+                                  isAbnormal: idx === 3
+                                }));
+                                updateLabTestParameters(test.id, simulated as any);
+                                showToast('Calibrated bidirectional analyzer results ingested.');
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] border border-[#CBD6BA] transition flex items-center gap-1 cursor-pointer"
+                              title="Ingest raw calibrated findings from medical analyzer"
+                            >
+                              <Zap className="w-3.5 h-3.5 text-amber-600" />
+                              <span>Ingest Analyzer Stream</span>
+                            </button>
+
+                            <button
+                              onClick={() => {
+                                setSelectedTest(test);
+                                setIsEditingParameters(!isEditingParameters || selectedTest?.id !== test.id);
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
+                                isEditingParameters && selectedTest?.id === test.id
+                                  ? 'bg-hospital-100 text-hospital-800 border-hospital-300'
+                                  : 'bg-hospital-50 text-[#1D3B23] border-hospital-300 hover:bg-hospital-100'
+                              }`}
+                            >
+                              {isEditingParameters && selectedTest?.id === test.id ? 'Done Editing' : 'Edit Values'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto rounded-xl border border-hospital-300 bg-white">
+                          <table className="w-full text-left text-xs">
+                            <thead className="corporate-table-head bg-hospital-100/70">
+                              <tr>
+                                <th className="p-3.5">Test Parameter</th>
+                                <th className="p-3.5">Observed Value</th>
+                                <th className="p-3.5">Standard Reference Range</th>
+                                <th className="p-3.5 text-right">Clinical Flag</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-hospital-100">
+                              {test.parameters.map((param, i) => (
+                                <tr key={i} className="hover:bg-hospital-50/60 transition">
+                                  <td className="p-3.5 font-bold text-hospital-950">
+                                    {param.name}
+                                  </td>
+                                  <td className="p-3.5 font-bold font-mono text-hospital-950">
+                                    {isEditingParameters && selectedTest?.id === test.id ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <input
+                                          type="text"
+                                          value={param.value}
+                                          onChange={(e) => handleParameterValueChange(test, i, e.target.value)}
+                                          className="w-24 px-2.5 py-1 rounded-lg bg-white border border-hospital-300 text-xs text-hospital-950 font-bold focus:outline-none focus:ring-2 focus:ring-[#39786B]/20"
+                                        />
+                                        <span className="text-[11px] text-hospital-800">{param.unit}</span>
+                                      </div>
+                                    ) : (
+                                      <span>{param.value} <span className="text-hospital-800 text-[11px] font-medium">{param.unit}</span></span>
+                                    )}
+                                  </td>
+                                  <td className="p-3.5 text-hospital-800 font-mono text-[11px]">
+                                    {param.normalRange} {param.unit}
+                                  </td>
+                                  <td className="p-3.5 text-right">
+                                    {param.isAbnormal ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
+                                        <span>Abnormal</span>
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                                        <span>Normal</span>
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      {/* Workflow Stepper & Advance Action */}
+                      <div className="p-4 rounded-xl bg-hospital-50/90 border border-hospital-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-2.5 h-2.5 rounded-full ${test.status === 'Ordered' ? 'bg-[#1D3B23] animate-ping' : 'bg-hospital-400'}`} />
+                            <span className="font-bold text-hospital-900">1. Ordered</span>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-hospital-700" />
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-2.5 h-2.5 rounded-full ${test.status === 'Sample Collected' ? 'bg-[#1D3B23] animate-ping' : test.status === 'Ordered' ? 'bg-hospital-300' : 'bg-hospital-400'}`} />
+                            <span className="font-bold text-hospital-900">2. Drawn</span>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-hospital-700" />
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-2.5 h-2.5 rounded-full ${test.status === 'Analyzing' ? 'bg-[#1D3B23] animate-ping' : (test.status === 'Approved' || test.status === 'Delivered') ? 'bg-hospital-400' : 'bg-hospital-300'}`} />
+                            <span className="font-bold text-hospital-900">3. Analyzing</span>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-hospital-700" />
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-2.5 h-2.5 rounded-full ${test.status === 'Approved' || test.status === 'Delivered' ? 'bg-[#1D3B23]' : 'bg-hospital-300'}`} />
+                            <span className="font-bold text-hospital-900">4. Sign-Off</span>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => handleAdvanceStatus(test)}
+                          className="btn-zoho-primary px-4 py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.98]"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>
+                            Advance &rarr; {
+                              test.status === 'Ordered' ? 'Mark Sample Drawn' :
+                                test.status === 'Sample Collected' ? 'Send to Analyzer' :
+                                  test.status === 'Analyzing' ? 'Pathologist Sign & Approve' : 'Mark Delivered'
+                            }
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ================= MODAL 1: WALK-IN LAB ORDER ================= */}
-      {isNewOrderModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/55 backdrop-blur-md p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden glide-enter">
-            <div className="h-1.5 bg-gradient-to-r from-hospital-500 via-hospital-500 to-hospital-600" />
-            <div className="p-6 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-hospital-50 text-[#39786B] border border-hospital-200 flex items-center justify-center">
-                    <FlaskConical className="w-4 h-4" />
-                  </div>
-                  <h3 className="font-extrabold font-display text-hospital-950 text-base">Direct Walk-In Diagnostic Order</h3>
+      {isNewOrderModalOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsNewOrderModalOpen(false);
+          }}
+        >
+          <div
+            className="relative w-full max-w-lg rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-2xl flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-150"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Pinned Modal Header */}
+            <div className="p-5 flex items-center justify-between pb-3.5 border-b border-[#CBD6BA] flex-shrink-0 bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] flex items-center justify-center font-bold">
+                  <FlaskConical className="w-4 h-4" />
                 </div>
-                <button onClick={() => setIsNewOrderModalOpen(false)} className="text-hospital-700 hover:text-hospital-900 p-1 rounded-lg hover:bg-hospital-50">
-                  <X className="w-5 h-5" />
-                </button>
+                <div>
+                  <h3 className="font-extrabold font-display text-[#111D12] text-base">Direct Walk-In Diagnostic Order</h3>
+                  <p className="text-[11px] text-[#2D4530] font-medium">Issue barcoded clinical specimen order</p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsNewOrderModalOpen(false)}
+                className="text-[#2D4530] hover:text-[#111D12] p-1.5 rounded-lg hover:bg-[#E5E8CE]/60 transition cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-              <form onSubmit={handleCreateOrderSubmit} className="space-y-4">
+            {/* Scrollable Form Body with Pinned Action Footer */}
+            <form onSubmit={handleCreateOrderSubmit} className="flex-1 overflow-y-auto flex flex-col">
+              <div className="p-5 space-y-4 flex-1 overflow-y-auto">
                 {/* Select or type patient */}
                 <div>
-                  <label className="text-xs font-bold text-hospital-900 block mb-1.5">Select Registered Patient or Type Walk-In</label>
+                  <label className="text-xs font-bold text-[#111D12] block mb-1.5">Select Registered Patient or Type Walk-In</label>
                   <select
                     value={selectedPatientId}
                     onChange={(e) => {
@@ -647,7 +750,7 @@ export const LaboratoryLIMS: React.FC = () => {
                         setWalkinPatientGender(found.gender);
                       }
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-hospital-300 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white mb-2 transition"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white mb-2 transition"
                   >
                     <option value="">-- Or enter new walk-in details below --</option>
                     {patients.map(p => (
@@ -656,26 +759,26 @@ export const LaboratoryLIMS: React.FC = () => {
                   </select>
 
                   {!selectedPatientId && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                       <input
                         type="text"
                         placeholder="Walk-In Patient Name"
                         value={walkinPatientName}
                         onChange={(e) => setWalkinPatientName(e.target.value)}
                         required
-                        className="sm:col-span-1 px-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300 text-xs text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                        className="sm:col-span-1 px-3 py-2 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
                       />
                       <input
                         type="number"
                         placeholder="Age"
                         value={walkinPatientAge}
                         onChange={(e) => setWalkinPatientAge(e.target.value)}
-                        className="px-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300 text-xs text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                        className="px-3 py-2 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
                       />
                       <select
                         value={walkinPatientGender}
                         onChange={(e) => setWalkinPatientGender(e.target.value)}
-                        className="px-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300 text-xs text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                        className="px-3 py-2 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
                       >
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
@@ -685,60 +788,146 @@ export const LaboratoryLIMS: React.FC = () => {
                   )}
                 </div>
 
-                {/* Predefined Test Catalog */}
-                <div>
-                  <label className="text-xs font-bold text-hospital-900 block mb-1.5">Diagnostic Test Package</label>
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto border border-hospital-300 rounded-xl p-2 bg-hospital-50/50">
-                    {LAB_CATALOG.map((pkg, idx) => (
-                      <div
-                        key={pkg.name}
-                        onClick={() => setSelectedCatalogIndex(idx)}
-                        className={`p-2.5 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition ${selectedCatalogIndex === idx
-                            ? 'bg-hospital-50 border-[#39786B] font-bold text-[#10221F] shadow-xs'
-                            : 'bg-white border-hospital-300/80 hover:border-hospital-300 text-hospital-900'
-                          }`}
+                {/* Custom Typed Diagnostic Test Inputs */}
+                <div className="space-y-3 pt-1">
+                  <div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Diagnostic Test Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Type test name (e.g. Complete Lipid Profile, D-Dimer, Thyroid Antibodies...)"
+                      value={customTestName}
+                      onChange={e => setCustomTestName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">Category *</label>
+                      <select
+                        value={customCategory}
+                        onChange={e => setCustomCategory(e.target.value as any)}
+                        className="w-full px-3 py-2 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className={`w-2.5 h-2.5 rounded-full ${getTubeColor(pkg.sampleType).dot}`} />
-                          <span>{pkg.name}</span>
-                          <span className="text-[10px] text-hospital-700 font-medium">({pkg.sampleType})</span>
-                        </div>
-                        <span className="font-mono text-hospital-700 font-bold">₹{pkg.cost}</span>
-                      </div>
-                    ))}
+                        <option value="Biochemistry">Biochemistry</option>
+                        <option value="Hematology">Hematology</option>
+                        <option value="Radiology">Radiology</option>
+                        <option value="Microbiology">Microbiology</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">Vacutainer / Specimen *</label>
+                      <select
+                        value={customSampleType}
+                        onChange={e => setCustomSampleType(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                      >
+                        <option value="Serum (Gold / SST)">Serum (Gold / SST)</option>
+                        <option value="Whole Blood (EDTA - Lavender)">Whole Blood (EDTA - Lavender)</option>
+                        <option value="Fluoride Plasma (Grey)">Fluoride Plasma (Grey)</option>
+                        <option value="Sodium Citrate (Light Blue)">Sodium Citrate (Light Blue)</option>
+                        <option value="Plain Clot Activator (Red)">Plain Clot Activator (Red)</option>
+                        <option value="Sterile Urine Cup">Sterile Urine Cup</option>
+                        <option value="Digital Radiograph">Digital Radiograph</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">Test Cost (₹) *</label>
+                      <input
+                        type="number"
+                        required
+                        value={customCost}
+                        onChange={e => setCustomCost(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-mono font-bold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <div className="sm:col-span-1">
+                      <label className="text-[11px] font-bold text-[#2D4530] block mb-1">Specific Parameter</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Total Cholesterol"
+                        value={customParamName}
+                        onChange={e => setCustomParamName(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                      />
+                    </div>
+                    <div className="sm:col-span-1">
+                      <label className="text-[11px] font-bold text-[#2D4530] block mb-1">Reference Range</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 70 - 100 or Negative"
+                        value={customParamNormal}
+                        onChange={e => setCustomParamNormal(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                      />
+                    </div>
+                    <div className="sm:col-span-1">
+                      <label className="text-[11px] font-bold text-[#2D4530] block mb-1">Unit</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. mg/dL, %, U/L"
+                        value={customParamUnit}
+                        onChange={e => setCustomParamUnit(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {/* Ordering Clinician */}
                 <div>
-                  <label className="text-xs font-bold text-hospital-900 block mb-1.5">Referring Clinician</label>
+                  <label className="text-xs font-bold text-[#111D12] block mb-1.5">Referring Clinician</label>
                   <input
                     type="text"
                     value={referringDoctor}
                     onChange={(e) => setReferringDoctor(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-hospital-300 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
                   />
                 </div>
+              </div>
 
-                <div className="pt-3 flex justify-end border-t border-hospital-50">
-                  <button
-                    type="submit"
-                    className="btn-zoho-primary px-5 py-2.5 rounded-xl text-white font-bold text-xs shadow-sm transition"
-                  >
-                    Generate Barcode &amp; Order
-                  </button>
-                </div>
-              </form>
-            </div>
+              {/* Pinned Action Footer */}
+              <div className="p-4 px-5 flex items-center justify-end gap-2.5 border-t border-[#CBD6BA] flex-shrink-0 bg-[#F8FAF4]">
+                <button
+                  type="button"
+                  onClick={() => setIsNewOrderModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-white transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs shadow-md transition active:scale-[0.98] cursor-pointer"
+                >
+                  Generate Barcode &amp; Order
+                </button>
+              </div>
+            </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ================= MODAL 2: VACUTAINER VIAL BARCODE LABEL ================= */}
-      {isLabelModalOpen && activeTest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/55 backdrop-blur-md p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden glide-enter">
-            <div className="h-1.5 bg-gradient-to-r from-[#1D4840] to-[#39786B]" />
+      {isLabelModalOpen && activeTest && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsLabelModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-2xl overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-150"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between pb-2.5 border-b border-hospital-50">
                 <h3 className="font-extrabold font-display text-hospital-950 text-sm flex items-center gap-2">
@@ -788,20 +977,30 @@ export const LaboratoryLIMS: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ================= MODAL 3: OFFICIAL NABL DIAGNOSTIC REPORT ================= */}
-      {isReportModalOpen && activeTest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/55 backdrop-blur-md p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden glide-enter flex flex-col">
-            <div className="h-1.5 bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
-            <div className="p-6 sm:p-8 space-y-6 overflow-y-auto">
+      {isReportModalOpen && activeTest && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsReportModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-2xl overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-150"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 sm:p-8 space-y-6 overflow-y-auto flex-1">
               {/* Header */}
               <div className="flex items-start justify-between pb-4 border-b-2 border-hospital-950">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white flex items-center justify-center font-extrabold text-sm">
+                    <div className="w-9 h-9 rounded-lg bg-[#1D4840] text-white flex items-center justify-center font-bold text-sm">
                       +
                     </div>
                     <div>
@@ -883,7 +1082,7 @@ export const LaboratoryLIMS: React.FC = () => {
               <div className="pt-4 border-t border-hospital-300 flex items-center justify-between text-xs">
                 <div>
                   <p className="text-[10px] text-hospital-700 uppercase font-bold">Analyzed by</p>
-                  <p className="font-bold text-hospital-950">{activeTest.technicianName || 'Rajesh Nair, DMLT'}</p>
+                  <p className="font-bold text-hospital-950">{activeTest.technicianName || 'Lab Technician'}</p>
                   <p className="text-[10px] text-hospital-800">Medical Laboratory Technologist</p>
                 </div>
 
@@ -915,7 +1114,8 @@ export const LaboratoryLIMS: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

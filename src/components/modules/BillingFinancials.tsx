@@ -1,31 +1,78 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  CreditCard, 
-  Search, 
-  CheckCircle2, 
-  FileText, 
-  X, 
-  Plus, 
-  Clock, 
-  DollarSign, 
-  Check, 
-  User, 
+import { createPortal } from 'react-dom';
+import {
+  CreditCard,
+  Search,
+  CheckCircle2,
+  FileText,
+  X,
+  Plus,
+  Clock,
+  DollarSign,
+  Check,
+  User,
   Receipt,
   Download,
-  AlertTriangle
+  AlertTriangle,
+  Trash2,
+  ChevronDown,
+  ShieldCheck,
+  Printer,
+  Calendar,
+  RotateCcw
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
 
 export const BillingFinancials: React.FC = () => {
-  const { invoices, payInvoice, createInvoice, metrics, patients } = useHospitalOS();
+  const { invoices, payInvoice, createInvoice, deleteInvoice, clearAllInvoices, metrics, patients } = useHospitalOS();
 
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedDate, setSelectedDate] = useState<string>(''); // YYYY-MM-DD
+  const [selectedYear, setSelectedYear] = useState<string>('ALL'); // 'ALL' or '2026', '2025', etc.
+  const [timeRangeFilter, setTimeRangeFilter] = useState<'ALL' | '15Y' | '10Y' | '5Y' | '1Y'>('ALL');
+
+  const currentYear = new Date().getFullYear();
+  const availableYears = useMemo(() => {
+    const yearsSet = new Set<number>();
+    yearsSet.add(currentYear);
+    invoices.forEach(inv => {
+      if (inv.invoiceDate) {
+        const y = parseInt(inv.invoiceDate.slice(0, 4));
+        if (!isNaN(y) && y > 2000 && y <= currentYear + 1) yearsSet.add(y);
+      }
+    });
+    for (let i = 0; i < 15; i++) {
+      yearsSet.add(currentYear - i);
+    }
+    return Array.from(yearsSet).sort((a, b) => b - a);
+  }, [invoices, currentYear]);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
   const [settleModalOpen, setSettleModalOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<BillingInvoice['paymentMethod']>('UPI');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [expandedInvoiceIds, setExpandedInvoiceIds] = useState<Record<string, boolean>>({});
+  const [noDuePatient, setNoDuePatient] = useState<{ patientName: string; patientId: string; totalPaid: number } | null>(null);
+
+  const { cashTotal, upiTotal, cardTotal } = useMemo(() => {
+    let cash = 0, upi = 0, card = 0;
+    for (const inv of invoices) {
+      if (inv.status === 'Paid') {
+        if (inv.paymentMethod === 'Cash') cash += inv.totalAmount;
+        else if (inv.paymentMethod === 'UPI') upi += inv.totalAmount;
+        else if (inv.paymentMethod === 'Credit/Debit Card') card += inv.totalAmount;
+      }
+    }
+    return { cashTotal: cash, upiTotal: upi, cardTotal: card };
+  }, [invoices]);
+
+  const toggleInvoiceDropdown = (id: string) => {
+    setExpandedInvoiceIds(prev => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
 
   // New Invoice Form state
   const [newInvForm, setNewInvForm] = useState({
@@ -34,12 +81,15 @@ export const BillingFinancials: React.FC = () => {
     type: 'OPD Consultation' as BillingInvoice['type'],
     amount: '800',
     description: 'Specialist Clinical Consultation Fee',
+    invoiceDate: new Date().toISOString().slice(0, 10),
     paymentStatus: 'Unpaid' as BillingInvoice['status'],
     paymentMethod: 'UPI' as BillingInvoice['paymentMethod']
   });
 
   const filteredInvoices = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const currentYear = new Date().getFullYear();
+
     return invoices.filter(inv => {
       const matchesSearch = !q ||
         inv.patientName.toLowerCase().includes(q) ||
@@ -49,11 +99,27 @@ export const BillingFinancials: React.FC = () => {
         selectedStatus === 'ALL' ||
         (selectedStatus === 'Paid' && inv.status === 'Paid') ||
         (selectedStatus === 'Unpaid' && inv.status !== 'Paid');
-      return matchesSearch && matchesStatus;
-    });
-  }, [invoices, search, selectedStatus]);
 
-  const activeInvoice = 
+      let matchesTime = true;
+      if (selectedDate) {
+        matchesTime = inv.invoiceDate === selectedDate;
+      } else if (selectedYear !== 'ALL') {
+        matchesTime = Boolean(inv.invoiceDate && inv.invoiceDate.startsWith(selectedYear));
+      } else if (timeRangeFilter !== 'ALL' && inv.invoiceDate) {
+        const invYear = parseInt(inv.invoiceDate.slice(0, 4));
+        if (!isNaN(invYear)) {
+          if (timeRangeFilter === '15Y') matchesTime = invYear >= currentYear - 15;
+          else if (timeRangeFilter === '10Y') matchesTime = invYear >= currentYear - 10;
+          else if (timeRangeFilter === '5Y') matchesTime = invYear >= currentYear - 5;
+          else if (timeRangeFilter === '1Y') matchesTime = invYear >= currentYear - 1;
+        }
+      }
+
+      return matchesSearch && matchesStatus && matchesTime;
+    });
+  }, [invoices, search, selectedStatus, selectedDate, selectedYear, timeRangeFilter, currentYear]);
+
+  const activeInvoice =
     (selectedInvoiceId && invoices.find(i => i.id === selectedInvoiceId)) ||
     filteredInvoices[0] ||
     invoices[0] ||
@@ -70,12 +136,13 @@ export const BillingFinancials: React.FC = () => {
     e.preventDefault();
     const amt = parseFloat(newInvForm.amount) || 500;
     const pt = patients.find(p => p.id === newInvForm.patientId) || patients[0];
-    
+
     const created = createInvoice({
       patientId: pt ? pt.id : `PT-${Date.now().toString().slice(-4)}`,
       patientName: pt ? pt.name : (newInvForm.patientName || 'Registered Patient'),
-      abhaId: pt ? pt.abhaId : '91-1002-3948-2831',
+      abhaId: pt ? pt.abhaId : '',
       type: newInvForm.type,
+      invoiceDate: newInvForm.invoiceDate || new Date().toISOString().slice(0, 10),
       totalAmount: amt,
       status: newInvForm.paymentStatus,
       paidAmount: newInvForm.paymentStatus === 'Paid' ? amt : 0,
@@ -93,6 +160,20 @@ export const BillingFinancials: React.FC = () => {
 
     setSelectedInvoiceId(created.id);
     setIsCreateModalOpen(false);
+  };
+
+  const handleDeleteInvoice = (inv: BillingInvoice) => {
+    if (!window.confirm(`Delete invoice #${inv.id} for ${inv.patientName}?`)) return;
+    deleteInvoice(inv.id);
+    if (selectedInvoiceId === inv.id) {
+      setSelectedInvoiceId(null);
+    }
+  };
+
+  const handleClearAllInvoices = () => {
+    if (!window.confirm(`Delete all ${invoices.length} billing invoices permanently?`)) return;
+    clearAllInvoices();
+    setSelectedInvoiceId(null);
   };
 
   const { totalInvoiced, settledRevenue, pendingDues, paidCount, unpaidCount } = useMemo(() => {
@@ -127,7 +208,7 @@ export const BillingFinancials: React.FC = () => {
       {/* Architectural Workspace Banner */}
       <div className="workspace-banner workspace-banner-billing p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
+          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15  border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
             <span>Hospital Accounts &amp; Cashier Desk</span>
           </div>
           <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
@@ -139,26 +220,26 @@ export const BillingFinancials: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsCreateModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-1.5 shadow-lg transition active:scale-[0.98] flex-shrink-0"
-        >
-          <Plus className="w-4 h-4 text-[#39786B]" />
-          <span>Generate Bill / Invoice</span>
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-1.5 shadow-lg transition active:scale-[0.98] flex-shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#39786B]" />
+            <span>Generate Bill / Invoice</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono tabular-nums">
         <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#1D4840] to-[#39786B]" />
           <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">Total Bills Generated</span>
           <p className="font-display text-2xl font-extrabold text-hospital-950 mt-1">₹{totalInvoiced.toLocaleString('en-IN')}</p>
           <span className="text-[11px] text-hospital-800 font-sans font-medium">{invoices.length} total hospital invoices</span>
         </div>
 
         <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-hospital-500 to-hospital-500" />
           <span className="text-[11px] font-bold text-hospital-800 uppercase font-sans tracking-wide">Settled Collections (Paid)</span>
           <p className="font-display text-2xl font-extrabold text-hospital-700 mt-1">₹{settledRevenue.toLocaleString('en-IN')}</p>
           <span className="text-[11px] text-hospital-800 font-sans font-medium">
@@ -167,11 +248,32 @@ export const BillingFinancials: React.FC = () => {
         </div>
 
         <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-hospital-500 to-hospital-500" />
           <span className="text-[11px] font-bold text-hospital-800 uppercase font-sans tracking-wide">Outstanding Balance Due</span>
           <p className="font-display text-2xl font-extrabold text-hospital-700 mt-1">₹{pendingDues.toLocaleString('en-IN')}</p>
           <span className="text-[11px] text-hospital-800 font-sans font-medium">
             {unpaidCount} pending patient accounts
+          </span>
+        </div>
+      </div>
+
+      {/* Daily Cashier Drawer Reconciliation */}
+      <div className="p-3.5 rounded-2xl bg-[#E5E8CE]/60 border-2 border-[#CBD6BA] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-[#1D3B23]" />
+          <div>
+            <span className="font-extrabold text-[#111D12] block">Daily Cash Drawer &amp; Settlement Reconciliation</span>
+            <span className="text-hospital-700 text-[11px]">Active cashier collection breakdown</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 font-mono font-bold flex-wrap">
+          <span className="px-2.5 py-1 rounded-lg bg-white border border-[#CBD6BA] text-hospital-900">
+            UPI: ₹{upiTotal.toLocaleString('en-IN')}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-white border border-[#CBD6BA] text-hospital-900">
+            Cash: ₹{cashTotal.toLocaleString('en-IN')}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-white border border-[#CBD6BA] text-hospital-900">
+            Card: ₹{cardTotal.toLocaleString('en-IN')}
           </span>
         </div>
       </div>
@@ -189,219 +291,351 @@ export const BillingFinancials: React.FC = () => {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {['ALL', 'Paid', 'Unpaid'].map((status) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Calendar Day Picker */}
+          <div className="flex items-center gap-1.5 bg-white border border-hospital-300 rounded-xl px-2.5 py-1.5 shadow-xs hover:border-[#1D3B23] transition">
+            <Calendar className="w-4 h-4 text-[#1D3B23] shrink-0" />
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-bold text-[#2D4530] hidden sm:inline">Select Day:</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  if (e.target.value) {
+                    setSelectedYear(e.target.value.slice(0, 4));
+                  }
+                }}
+                className="text-xs font-bold bg-transparent text-[#111D12] focus:outline-none cursor-pointer"
+                title="Select specific billing date from calendar"
+              />
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('')}
+                  className="text-[#2D4530] hover:text-[#111D12] font-bold text-xs p-0.5 rounded cursor-pointer"
+                  title="Clear selected day"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Year Selector Dropdown */}
+          <select
+            value={selectedYear}
+            onChange={(e) => {
+              const yr = e.target.value;
+              setSelectedYear(yr);
+              if (yr === 'ALL') {
+                setSelectedDate('');
+              } else if (selectedDate && !selectedDate.startsWith(yr)) {
+                setSelectedDate('');
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-hospital-950 border border-hospital-300 shadow-xs focus:outline-none focus:border-[#1D3B23] cursor-pointer"
+            title="Filter invoices by year"
+          >
+            <option value="ALL">All Years</option>
+            {availableYears.map(yr => (
+              <option key={yr} value={yr.toString()}>
+                {yr === currentYear ? `Year ${yr} (Current)` : `Year ${yr}`}
+              </option>
+            ))}
+          </select>
+
+          {/* Quick Preset: Today */}
+          <button
+            type="button"
+            onClick={() => {
+              const todayStr = new Date().toISOString().slice(0, 10);
+              setSelectedDate(todayStr);
+              setSelectedYear(todayStr.slice(0, 4));
+            }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              selectedDate === new Date().toISOString().slice(0, 10)
+                ? 'bg-[#1D3B23] text-white shadow-xs'
+                : 'bg-white hover:bg-hospital-50 text-[#111D12] border border-hospital-300'
+            }`}
+            title="View today's invoices"
+          >
+            Today
+          </button>
+
+          {(selectedDate || selectedYear !== 'ALL') && (
             <button
-              key={status}
-              onClick={() => setSelectedStatus(status)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                selectedStatus === status
+              type="button"
+              onClick={() => {
+                setSelectedDate('');
+                setSelectedYear('ALL');
+              }}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-1 cursor-pointer"
+              title="Reset date & year to view all invoices"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Date</span>
+            </button>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            {['ALL', 'Paid', 'Unpaid'].map((status) => (
+              <button
+                key={status}
+                onClick={() => setSelectedStatus(status)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${selectedStatus === status
                   ? 'btn-zoho-primary text-white shadow-xs'
                   : 'bg-hospital-50 hover:bg-hospital-50/80 text-hospital-900 hover:text-[#39786B] border border-hospital-300/90'
-              }`}
-            >
-              {status === 'ALL' ? `All Invoices (${invoices.length})` : status === 'Paid' ? `Settled (${invoices.filter(i => i.status === 'Paid').length})` : `Pending (${invoices.filter(i => i.status !== 'Paid').length})`}
-            </button>
-          ))}
+                  }`}
+              >
+                {status === 'ALL' ? `All Invoices (${invoices.length})` : status === 'Paid' ? `Settled (${invoices.filter(i => i.status === 'Paid').length})` : `Pending (${invoices.filter(i => i.status !== 'Paid').length})`}
+              </button>
+            ))}
+            {invoices.length > 0 && (
+              <button
+                onClick={handleClearAllInvoices}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 flex items-center gap-1.5 transition"
+                title="Delete all invoices"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear All</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Main Grid: Invoices List & Itemized Dossier */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 5 cols: Invoice Directory */}
-        <div className="lg:col-span-5 space-y-3">
-          {filteredInvoices.length === 0 ? (
-            <div className="p-12 lavish-card text-center space-y-2.5">
-              <div className="w-12 h-12 rounded-xl bg-hospital-50 text-[#39786B] border border-hospital-200/80 flex items-center justify-center mx-auto">
-                <Receipt className="w-6 h-6" />
-              </div>
-              <p className="font-display font-bold text-hospital-950 text-sm">No Invoices Found</p>
-              <p className="text-xs text-hospital-900">
-                {search || selectedStatus !== 'ALL'
-                  ? 'No records match your search filter.'
-                  : 'Invoices appear automatically when consultations are booked, or click "Generate Bill / Invoice" in the header above.'}
-              </p>
+      {/* Invoices Directory - Unified Single-Box Layout with Dropdown */}
+      <div className="space-y-3">
+        {filteredInvoices.length === 0 ? (
+          <div className="p-12 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm text-center space-y-2.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] flex items-center justify-center mx-auto">
+              <Receipt className="w-6 h-6" />
             </div>
-          ) : (
-            <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
-              {filteredInvoices.map(inv => {
-                const isSelected = activeInvoice?.id === inv.id;
-                const isPaid = inv.status === 'Paid';
+            <p className="font-display font-black text-[#111D12] text-sm">No Invoices Found</p>
+            <p className="text-xs text-[#2D4530] font-medium max-w-md mx-auto">
+              {search || selectedStatus !== 'ALL'
+                ? 'No records match your search filter.'
+                : 'Invoices appear automatically when consultations are booked, or click "Generate Bill / Invoice" in the header above.'}
+            </p>
+          </div>
+        ) : (
+          filteredInvoices.map(inv => {
+            const isOpen = !!expandedInvoiceIds[inv.id];
+            const isPaid = inv.status === 'Paid';
 
-                return (
-                  <div
-                    key={inv.id}
-                    onClick={() => setSelectedInvoiceId(inv.id)}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all duration-150 ${
-                      isSelected
-                        ? 'bg-gradient-to-r from-hospital-50/90 to-hospital-100/50 border-[#39786B]/50 shadow-sm'
-                        : 'bg-white border-hospital-300/95 hover:border-hospital-300 hover:shadow-xs'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-display font-bold text-sm text-hospital-950 capitalize">{inv.patientName}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            isPaid
-                              ? 'bg-hospital-50 text-hospital-800 border-hospital-200'
-                              : 'bg-hospital-50 text-hospital-800 border-hospital-200'
+            return (
+              <div
+                key={inv.id}
+                className="rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm hover:border-[#1D3B23]/40 transition-all duration-200 overflow-hidden"
+              >
+                {/* Single Box Header / Dropdown Trigger */}
+                <div
+                  onClick={() => toggleInvoiceDropdown(inv.id)}
+                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:bg-[#F8FAF4] transition-colors select-none"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-2xl bg-[#E5E8CE] border border-[#CBD6BA] flex items-center justify-center text-[#1D3B23] flex-shrink-0">
+                      <FileText className="w-5 h-5 text-[#1D3B23]" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-display font-black text-base text-[#111D12] capitalize">{inv.patientName}</span>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${isPaid
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
                           }`}>
-                            {inv.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-hospital-900 mt-1 font-mono font-semibold">{inv.id} &bull; {inv.type}</p>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="font-mono font-extrabold text-hospital-950 text-sm block tabular-nums">
-                          ₹{inv.totalAmount.toLocaleString('en-IN')}
+                          {inv.status}
                         </span>
-                        <span className="text-[10px] text-hospital-800 font-semibold capitalize">{inv.paymentMethod}</span>
                       </div>
+                      <p className="text-[11px] text-[#2D4530] mt-0.5 font-medium">
+                        <span className="font-mono font-bold text-[#111D12]">{inv.id}</span> &bull; {inv.type} &bull; Date: {inv.invoiceDate}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-4">
+                    <div className="text-left sm:text-right">
+                      <span className="font-mono font-black text-[#111D12] text-lg block tabular-nums">
+                        ₹{inv.totalAmount.toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-[10px] text-[#2D4530] font-bold uppercase tracking-wider">{inv.paymentMethod}</span>
                     </div>
 
-                    <div className="mt-2.5 pt-2 border-t border-hospital-50 flex items-center justify-between text-[11px] text-hospital-900 font-mono">
-                      <span>Date: {inv.invoiceDate}</span>
+                    <div className="flex items-center gap-2">
                       {!isPaid ? (
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedInvoiceId(inv.id);
                             setSettleModalOpen(true);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-hospital-600 to-hospital-600 hover:brightness-105 text-white font-sans font-bold text-[10px] shadow-xs transition"
+                          className="px-3.5 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs shadow-xs transition"
                         >
                           Collect Payment
                         </button>
                       ) : (
-                        <span className="text-hospital-700 font-sans font-bold flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Settled
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5">
+                            <Check className="w-3.5 h-3.5 text-emerald-700 stroke-[3]" /> Settled
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setNoDuePatient({
+                                patientName: inv.patientName,
+                                patientId: inv.patientId,
+                                totalPaid: inv.totalAmount
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#E5E8CE] border border-[#CBD6BA] text-[#1D3B23] text-xs font-bold flex items-center gap-1 transition"
+                            title="Generate No-Dues Clearance Slip"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>No-Dues Slip</span>
+                          </button>
+                        </div>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteInvoice(inv);
+                        }}
+                        className="p-2 rounded-xl text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition"
+                        title="Delete Invoice"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleInvoiceDropdown(inv.id);
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#111D12] text-xs font-black flex items-center gap-1.5 transition border border-[#CBD6BA]"
+                      >
+                        <span>{isOpen ? 'Hide' : 'View Dropdown'}</span>
+                        <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                      </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Right 7 cols: Detailed Invoice */}
-        <div className="lg:col-span-7">
-          {activeInvoice ? (
-            <div className="relative overflow-hidden lavish-card">
-              <div className="h-1.5 w-full bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
-              <div className="p-6 space-y-5">
-                <div className="flex items-center justify-between pb-4 border-b border-hospital-50">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#39786B]">Official Hospital Tax Invoice</span>
-                    <h3 className="font-display text-lg font-extrabold text-hospital-950 font-mono mt-0.5">#{activeInvoice.id}</h3>
-                    <p className="text-xs font-medium text-hospital-900">Issued on {activeInvoice.invoiceDate}</p>
-                  </div>
-
-                  <div className="text-right">
-                    <span className={`px-3 py-1 rounded-full text-xs font-bold border inline-block ${
-                      activeInvoice.status === 'Paid'
-                        ? 'bg-hospital-50 text-hospital-800 border-hospital-200'
-                        : 'bg-hospital-50 text-hospital-800 border-hospital-200'
-                    }`}>
-                      {activeInvoice.status}
-                    </span>
-                    <p className="text-[11px] font-mono font-semibold text-hospital-900 mt-1">Payment: {activeInvoice.paymentMethod}</p>
-                  </div>
                 </div>
 
-                {/* Patient & Billing Info */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs p-4 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300/80">
-                  <div>
-                    <span className="text-[10px] text-hospital-800 uppercase font-bold tracking-wider block">Billed To Patient</span>
-                    <p className="font-display font-bold text-hospital-950 text-sm mt-0.5 capitalize">{activeInvoice.patientName}</p>
-                    <p className="text-hospital-900 font-mono text-[11px] mt-0.5">Health ID: {activeInvoice.abhaId || '91-1000-0000-0000'}</p>
-                  </div>
+                {/* Dropdown Content inside the same box */}
+                {isOpen && (
+                  <div className="p-6 pt-3 border-t-2 border-[#CBD6BA] bg-[#FDFEFB] space-y-4 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="flex items-center justify-between pb-2 border-b border-[#CBD6BA]">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#1D3B23]">
+                        Official Hospital Tax Invoice &bull; #{inv.id}
+                      </span>
+                      <span className="text-xs text-[#2D4530] font-medium font-mono">Issued on {inv.invoiceDate}</span>
+                    </div>
 
-                  <div>
-                    <span className="text-[10px] text-hospital-800 uppercase font-bold tracking-wider block">Invoice Classification</span>
-                    <p className="font-display font-bold text-hospital-950 text-sm mt-0.5">{activeInvoice.type}</p>
-                    <p className="text-hospital-900 font-mono text-[11px] mt-0.5">Mode: {activeInvoice.paymentMethod}</p>
-                  </div>
-                </div>
+                    {/* Patient & Billing Info */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs p-3.5 rounded-2xl bg-[#F8FAF4] border border-[#CBD6BA]">
+                      <div>
+                        <span className="text-[10px] text-[#2D4530] uppercase font-black tracking-wider block">Billed To Patient</span>
+                        <p className="font-black text-[#111D12] text-sm mt-0.5 capitalize">{inv.patientName}</p>
+                        <p className="text-[#2D4530] font-mono text-[11px] mt-0.5">Patient ID: {inv.patientId}</p>
+                      </div>
 
-                {/* Itemized Table */}
-                <div className="overflow-x-auto rounded-xl border border-hospital-300/90">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-gradient-to-r from-[#E7F0E9] to-[#F1ECFE] border-b border-hospital-300 text-hospital-900 font-bold uppercase text-[11px]">
-                      <tr>
-                        <th className="p-3">Service &amp; Clinical Item Description</th>
-                        <th className="p-3 text-center">Qty</th>
-                        <th className="p-3 text-right">Unit Price</th>
-                        <th className="p-3 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-hospital-50">
-                      {activeInvoice.items.map((it, idx) => (
-                        <tr key={idx} className="hover:bg-hospital-50/45">
-                          <td className="p-3 font-semibold text-hospital-950">{it.description}</td>
-                          <td className="p-3 text-center font-mono text-hospital-900">{it.quantity}</td>
-                          <td className="p-3 text-right font-mono text-hospital-900">₹{it.unitPrice.toLocaleString('en-IN')}</td>
-                          <td className="p-3 text-right font-mono font-bold text-hospital-950">₹{it.total.toLocaleString('en-IN')}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      <div>
+                        <span className="text-[10px] text-[#2D4530] uppercase font-black tracking-wider block">Invoice Classification</span>
+                        <p className="font-black text-[#111D12] text-sm mt-0.5">{inv.type}</p>
+                        <p className="text-[#2D4530] font-mono text-[11px] mt-0.5">Payment Mode: {inv.paymentMethod}</p>
+                      </div>
+                    </div>
 
-                {/* Total Calculation */}
-                <div className="p-4 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300 space-y-1.5 text-xs font-mono">
-                  <div className="flex justify-between text-hospital-900 font-medium">
-                    <span>Subtotal:</span>
-                    <span>₹{activeInvoice.subtotal.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex justify-between text-hospital-900 font-medium">
-                    <span>Taxes &amp; GST (0% Exempt Medical):</span>
-                    <span>₹{activeInvoice.taxAmount.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex justify-between text-base font-extrabold text-hospital-950 pt-2 border-t border-hospital-300 font-mono">
-                    <span>Total Bill Amount:</span>
-                    <span className="text-hospital-700">₹{activeInvoice.totalAmount.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex justify-between text-xs text-hospital-900 pt-1 font-mono">
-                    <span>Amount Paid:</span>
-                    <span className="text-hospital-950 font-bold">₹{activeInvoice.paidAmount.toLocaleString('en-IN')}</span>
-                  </div>
-                </div>
+                    {/* Itemized Table */}
+                    <div className="overflow-x-auto rounded-2xl border border-[#CBD6BA]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-[#E5E8CE] text-[#111D12] font-black">
+                          <tr>
+                            <th className="p-3">Service &amp; Clinical Item Description</th>
+                            <th className="p-3 text-center">Qty</th>
+                            <th className="p-3 text-right">Unit Price</th>
+                            <th className="p-3 text-right">Total</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#CBD6BA]">
+                          {inv.items.map((it, idx) => (
+                            <tr key={idx} className="hover:bg-[#F8FAF4]">
+                              <td className="p-3 font-bold text-[#111D12]">{it.description}</td>
+                              <td className="p-3 text-center font-mono text-[#2D4530]">{it.quantity}</td>
+                              <td className="p-3 text-right font-mono text-[#2D4530]">₹{it.unitPrice.toLocaleString('en-IN')}</td>
+                              <td className="p-3 text-right font-mono font-black text-[#111D12]">₹{it.total.toLocaleString('en-IN')}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
 
-                {/* Settlement Button */}
-                {activeInvoice.status !== 'Paid' ? (
-                  <button
-                    onClick={() => setSettleModalOpen(true)}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-hospital-600 to-hospital-600 hover:brightness-105 text-white font-bold text-xs shadow-sm transition active:scale-[0.98] flex items-center justify-center gap-2"
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    <span>Collect Payment &amp; Settle Bill (₹{activeInvoice.totalAmount.toLocaleString('en-IN')})</span>
-                  </button>
-                ) : (
-                  <div className="p-3.5 rounded-xl bg-hospital-50 border border-hospital-200 text-hospital-800 text-xs font-bold flex items-center justify-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-hospital-600" />
-                    <span>Invoice Fully Settled via {activeInvoice.paymentMethod}</span>
+                    {/* Total Calculation */}
+                    <div className="p-4 rounded-2xl bg-[#F8FAF4] border border-[#CBD6BA] space-y-1.5 text-xs font-mono tabular-nums">
+                      <div className="flex justify-between text-[#2D4530] font-medium">
+                        <span>Subtotal:</span>
+                        <span>₹{inv.subtotal.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between text-[#2D4530] font-medium">
+                        <span>Taxes &amp; GST (0% Exempt Medical):</span>
+                        <span>₹{inv.taxAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between text-base font-black text-[#111D12] pt-2 border-t border-[#CBD6BA]">
+                        <span>Total Bill Amount:</span>
+                        <span className="text-[#1D3B23]">₹{inv.totalAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-[#2D4530] pt-0.5">
+                        <span>Amount Paid:</span>
+                        <span className="text-[#111D12] font-bold">₹{inv.paidAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+
+                    {/* Settlement Status / Collect */}
+                    {inv.status !== 'Paid' ? (
+                      <button
+                        onClick={() => {
+                          setSelectedInvoiceId(inv.id);
+                          setSettleModalOpen(true);
+                        }}
+                        className="w-full py-3 rounded-2xl bg-[#1D3B23] hover:bg-[#122617] text-white font-black text-xs shadow-xs transition active:scale-[0.98] flex items-center justify-center gap-2"
+                      >
+                        <CreditCard className="w-4 h-4" />
+                        <span>Collect Payment &amp; Settle Bill (₹{inv.totalAmount.toLocaleString('en-IN')})</span>
+                      </button>
+                    ) : (
+                      <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black flex items-center justify-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                        <span>Invoice Fully Settled via {inv.paymentMethod}</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            </div>
-          ) : (
-            <div className="p-12 lavish-card text-center text-hospital-800 font-semibold text-xs">
-              Select an invoice from the list to view itemized charges
-            </div>
-          )}
-        </div>
+            );
+          })
+        )}
       </div>
 
       {/* Settle Modal */}
-      {settleModalOpen && activeInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden">
-            <div className="h-1.5 w-full bg-gradient-to-r from-hospital-500 to-hospital-500" />
-            <div className="p-6 space-y-4">
+      {settleModalOpen && activeInvoice && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSettleModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-[#CBD6BA] shadow-2xl overflow-hidden my-auto animate-in zoom-in-95 duration-150 flex flex-col"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
               <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-hospital-50 text-hospital-700 border border-hospital-200/70">
@@ -446,7 +680,7 @@ export const BillingFinancials: React.FC = () => {
                 <div className="pt-2 flex justify-end">
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-hospital-600 to-hospital-600 hover:brightness-105 text-white font-bold text-xs shadow-sm transition"
+                    className="px-5 py-2 rounded-lg bg-hospital-600 hover:bg-hospital-700 text-white font-semibold text-xs shadow-button transition"
                   >
                     Confirm Receipt of ₹{activeInvoice.totalAmount.toLocaleString('en-IN')}
                   </button>
@@ -454,129 +688,247 @@ export const BillingFinancials: React.FC = () => {
               </form>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Manual Generate Bill Modal */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden">
-            <div className="h-1.5 w-full bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
-            <div className="p-6 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-hospital-50 text-[#39786B] border border-hospital-200/80">
-                    <Receipt className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-display font-bold text-hospital-950 text-base">Generate Hospital Bill</h3>
-                    <p className="text-xs font-medium text-hospital-900">Create tax invoice for clinical or diagnostic services</p>
+      {isCreateModalOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white border border-[#CBD6BA] shadow-2xl overflow-hidden my-auto animate-in zoom-in-95 duration-150 flex flex-col"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                    <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-2 rounded-xl bg-hospital-50 text-[#39786B] border border-hospital-200/80">
+                          <Receipt className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h3 className="font-display font-bold text-hospital-950 text-base">Generate Hospital Bill</h3>
+                          <p className="text-xs font-medium text-hospital-900">Create tax invoice for clinical or diagnostic services</p>
+                        </div>
+                      </div>
+                      <button onClick={() => setIsCreateModalOpen(false)} className="text-hospital-800 hover:text-hospital-950 hover:bg-hospital-50 rounded-lg p-1.5">
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleCreateSubmit} className="space-y-3.5">
+                      <div>
+                        <label className="text-xs font-bold text-hospital-900 block mb-1">
+                          {patients.length > 0 ? 'Select Patient *' : 'Patient Name *'}
+                        </label>
+                        {patients.length > 0 ? (
+                          <select
+                            value={newInvForm.patientId}
+                            onChange={e => {
+                              const pt = patients.find(p => p.id === e.target.value);
+                              setNewInvForm({
+                                ...newInvForm,
+                                patientId: e.target.value,
+                                patientName: pt?.name || ''
+                              });
+                            }}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          >
+                            {patients.map(p => (
+                              <option key={p.id} value={p.id}>{p.name} ({p.id} &bull; {p.status})</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            required
+                            value={newInvForm.patientName}
+                            onChange={e => setNewInvForm({ ...newInvForm, patientName: e.target.value })}
+                            placeholder="Enter patient name"
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          />
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs font-bold text-hospital-900 block mb-1">Invoice Type</label>
+                          <select
+                            value={newInvForm.type}
+                            onChange={e => setNewInvForm({ ...newInvForm, type: e.target.value as any })}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          >
+                            <option value="OPD Consultation">OPD Consultation</option>
+                            <option value="IPD Admission">IPD Admission</option>
+                            <option value="Diagnostics">Diagnostics / Lab Test</option>
+                            <option value="Pharmacy">Pharmacy Dispensation</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-bold text-hospital-900 block mb-1">Invoice Date (Backdate Support)</label>
+                          <input
+                            type="date"
+                            value={newInvForm.invoiceDate}
+                            onChange={e => setNewInvForm({ ...newInvForm, invoiceDate: e.target.value })}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs font-bold text-hospital-900 block mb-1">Total Bill Amount (₹) *</label>
+                          <input
+                            type="number"
+                            required
+                            value={newInvForm.amount}
+                            onChange={e => setNewInvForm({ ...newInvForm, amount: e.target.value })}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs text-hospital-950 font-mono font-bold focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-bold text-hospital-900 block mb-1">Payment Status</label>
+                          <select
+                            value={newInvForm.paymentStatus}
+                            onChange={e => setNewInvForm({ ...newInvForm, paymentStatus: e.target.value as any })}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          >
+                            <option value="Unpaid">Unpaid / Pending</option>
+                            <option value="Paid">Paid / Settled</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-xs font-bold text-hospital-900 block mb-1">Service Description</label>
+                        <input
+                          type="text"
+                          value={newInvForm.description}
+                          onChange={e => setNewInvForm({ ...newInvForm, description: e.target.value })}
+                          
+                          className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-xs font-bold text-hospital-900 block mb-1">Initial Status</label>
+                          <select
+                            value={newInvForm.paymentStatus}
+                            onChange={e => setNewInvForm({ ...newInvForm, paymentStatus: e.target.value as any })}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          >
+                            <option value="Paid">Mark Paid (Settled)</option>
+                            <option value="Unpaid">Unpaid (Pending Collection)</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-bold text-hospital-900 block mb-1">Payment Method</label>
+                          <select
+                            value={newInvForm.paymentMethod}
+                            onChange={e => setNewInvForm({ ...newInvForm, paymentMethod: e.target.value as any })}
+                            className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          >
+                            <option value="UPI">UPI</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Credit/Debit Card">Card</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 flex justify-end">
+                        <button
+                          type="submit"
+                          className="px-5 py-2 rounded-xl btn-zoho-primary text-white font-bold text-xs transition active:scale-[0.98]"
+                        >
+                          Create Invoice
+                        </button>
+                      </div>
+                    </form>
                   </div>
                 </div>
-                <button onClick={() => setIsCreateModalOpen(false)} className="text-hospital-800 hover:text-hospital-950 hover:bg-hospital-50 rounded-lg p-1.5">
-                  <X className="w-5 h-5" />
+              </div>,
+              document.body
+      )}
+
+      {/* Official No-Due Certificate Modal */}
+      {noDuePatient && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNoDuePatient(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-2xl p-6 sm:p-8 space-y-5 animate-in zoom-in-95 duration-150" onClick={e => e.stopPropagation()}>
+            <div className="text-center pb-4 border-b border-[#CBD6BA] space-y-1">
+              <span className="text-[10px] uppercase font-extrabold tracking-widest text-[#1D3B23] bg-[#E5E8CE] px-3 py-1 rounded-full border border-[#CBD6BA]">
+                HOSPITAL FINANCIAL CLEARANCE
+              </span>
+              <h3 className="font-display font-extrabold text-xl text-[#111D12] pt-1">No-Dues Certificate</h3>
+              <p className="text-xs text-hospital-700">Official Discharge Clearance &amp; Financial Settlement Slip</p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#F8FAF4] border border-[#CBD6BA] space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#2D4530] font-bold">Patient Name:</span>
+                <span className="font-extrabold text-[#111D12]">{noDuePatient.patientName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#2D4530] font-bold">Patient ID / MRN:</span>
+                <span className="font-mono font-bold text-hospital-900">{noDuePatient.patientId}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#2D4530] font-bold">Settled Amount:</span>
+                <span className="font-mono font-black text-emerald-800">₹{noDuePatient.totalPaid.toLocaleString('en-IN')} (Cleared)</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#2D4530] font-bold">Outstanding Hospital Dues:</span>
+                <span className="font-mono font-black text-emerald-700">₹0.00 (NIL)</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#2D4530] font-bold">Clearance Timestamp:</span>
+                <span className="font-mono text-hospital-700">{new Date().toLocaleString()}</span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium text-center">
+              ✓ This certifies that all Pharmacy, Diagnostics, Room Rent, and Consultation charges for the above patient have been verified and settled in full. Patient is cleared for discharge.
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-[10px] text-hospital-600 font-mono">Hospital Accounts Seal &bull; Digitally Signed</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNoDuePatient(null)}
+                  className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Certificate</span>
                 </button>
               </div>
-
-              <form onSubmit={handleCreateSubmit} className="space-y-3.5">
-                <div>
-                  <label className="text-xs font-bold text-hospital-900 block mb-1">Select Patient *</label>
-                  <select
-                    value={newInvForm.patientId}
-                    onChange={e => {
-                      const pt = patients.find(p => p.id === e.target.value);
-                      setNewInvForm({
-                        ...newInvForm,
-                        patientId: e.target.value,
-                        patientName: pt?.name || ''
-                      });
-                    }}
-                    className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
-                  >
-                    {patients.map(p => (
-                      <option key={p.id} value={p.id}>{p.name} ({p.id} &bull; {p.status})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-hospital-900 block mb-1">Invoice Type</label>
-                    <select
-                      value={newInvForm.type}
-                      onChange={e => setNewInvForm({ ...newInvForm, type: e.target.value as any })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
-                    >
-                      <option value="OPD Consultation">OPD Consultation</option>
-                      <option value="IPD Admission">IPD Admission</option>
-                      <option value="Diagnostics">Diagnostics / Lab Test</option>
-                      <option value="Pharmacy">Pharmacy Dispensation</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-hospital-900 block mb-1">Total Bill Amount (₹) *</label>
-                    <input
-                      type="number"
-                      required
-                      value={newInvForm.amount}
-                      onChange={e => setNewInvForm({ ...newInvForm, amount: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs text-hospital-950 font-mono font-bold focus:outline-none focus:border-[#39786B] focus:bg-white transition"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-hospital-900 block mb-1">Service Description</label>
-                  <input
-                    type="text"
-                    value={newInvForm.description}
-                    onChange={e => setNewInvForm({ ...newInvForm, description: e.target.value })}
-                    placeholder="e.g. OPD Consultation Fee"
-                    className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-hospital-900 block mb-1">Initial Status</label>
-                    <select
-                      value={newInvForm.paymentStatus}
-                      onChange={e => setNewInvForm({ ...newInvForm, paymentStatus: e.target.value as any })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
-                    >
-                      <option value="Paid">Mark Paid (Settled)</option>
-                      <option value="Unpaid">Unpaid (Pending Collection)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-hospital-900 block mb-1">Payment Method</label>
-                    <select
-                      value={newInvForm.paymentMethod}
-                      onChange={e => setNewInvForm({ ...newInvForm, paymentMethod: e.target.value as any })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
-                    >
-                      <option value="UPI">UPI</option>
-                      <option value="Cash">Cash</option>
-                      <option value="Credit/Debit Card">Card</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-xl btn-zoho-primary text-white font-bold text-xs transition active:scale-[0.98]"
-                  >
-                    Create Invoice
-                  </button>
-                </div>
-              </form>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
-    </div>
-  );
+            </div>
+          );
 };

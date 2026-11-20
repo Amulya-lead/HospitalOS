@@ -40,22 +40,20 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
     <div className="space-y-24 py-8 animate-in fade-in duration-500 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* 1. HERO SECTION */}
       <section className="relative text-center space-y-6 pt-10">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-gradient-to-tr from-hospital-500/20 via-hospital-500/15 to-hospital-500/20 rounded-full blur-3xl pointer-events-none -z-10" />
-
         <div className="flex justify-center">
           <BrandLogo variant="dark" size="lg" subtitle="Multi-Hospital Clinical OS" />
         </div>
 
         {/* Badge */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-hospital-500/10 border border-hospital-500/30 text-hospital-300 text-xs font-mono font-bold uppercase tracking-widest shadow-lg shadow-hospital-500/10">
-          <Sparkles className="w-4 h-4 text-hospital-400 animate-spin" />
+        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-hospital-500/10 border border-hospital-500/30 text-hospital-300 text-xs font-mono font-semibold uppercase tracking-widest">
+          <Sparkles className="w-4 h-4 text-hospital-400" />
           <span>The Next-Gen Healthcare Operating Platform</span>
         </div>
 
         {/* Hero Title */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[1.1] max-w-5xl mx-auto">
+        <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-bold text-white tracking-tight leading-[1.08] max-w-5xl mx-auto">
           One Operating System for <br />
-          <span className="bg-gradient-to-r from-hospital-300 via-hospital-400 to-hospital-500 bg-clip-text text-transparent">
+          <span className="text-hospital-300">
             Your Entire Healthcare Organization
           </span>
         </h1>
@@ -69,7 +67,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
         <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
           <button
             onClick={onLaunchOS}
-            className="px-8 py-4 rounded-2xl bg-gradient-to-r from-hospital-500 via-hospital-500 to-hospital-500 text-hospital-950 font-extrabold text-sm sm:text-base flex items-center gap-3 shadow-xl shadow-hospital-500/30 hover:scale-105 hover:brightness-110 transition duration-200"
+            className="px-7 py-3.5 rounded-lg bg-hospital-500 hover:bg-hospital-400 text-hospital-950 font-semibold text-sm sm:text-base flex items-center gap-2.5 shadow-button transition duration-200"
           >
             <Monitor className="w-5 h-5 text-hospital-950" />
             <span>Launch Interactive Hospital OS Cockpit</span>
@@ -81,7 +79,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
               setActiveModule('admin_payroll');
               onLaunchOS();
             }}
-            className="px-7 py-4 rounded-2xl bg-hospital-950/90 hover:bg-hospital-900 text-hospital-300 font-bold text-sm sm:text-base border border-hospital-900/80 flex items-center gap-2.5 transition duration-200"
+            className="px-6 py-3.5 rounded-lg bg-hospital-950/90 hover:bg-hospital-900 text-hospital-300 font-semibold text-sm sm:text-base border border-hospital-900/80 flex items-center gap-2.5 transition duration-200"
           >
             <Radio className="w-4 h-4 text-hospital-400" />
             <span>Open Staff Desk</span>
@@ -131,7 +129,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="p-6 rounded-2xl bg-gradient-to-b from-hospital-950 to-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
+          <div className="p-6 rounded-xl bg-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
             <span className="text-3xl">🏥</span>
             <h3 className="font-bold text-white text-base">Large Tertiary Hospital</h3>
             <p className="text-xs text-hospital-300">
@@ -142,7 +140,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
             </div>
           </div>
 
-          <div className="p-6 rounded-2xl bg-gradient-to-b from-hospital-950 to-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
+          <div className="p-6 rounded-xl bg-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
             <span className="text-3xl">🩺</span>
             <h3 className="font-bold text-white text-base">Independent Clinic</h3>
             <p className="text-xs text-hospital-300">
@@ -153,7 +151,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
             </div>
           </div>
 
-          <div className="p-6 rounded-2xl bg-gradient-to-b from-hospital-950 to-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
+          <div className="p-6 rounded-xl bg-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
             <span className="text-3xl">🔬</span>
             <h3 className="font-bold text-white text-base">Diagnostic Pathology Lab</h3>
             <p className="text-xs text-hospital-300">
@@ -164,7 +162,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
             </div>
           </div>
 
-          <div className="p-6 rounded-2xl bg-gradient-to-b from-hospital-950 to-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
+          <div className="p-6 rounded-xl bg-hospital-950 border border-hospital-900 space-y-3 hover:border-hospital-500/50 transition">
             <span className="text-3xl">🌐</span>
             <h3 className="font-bold text-white text-base">Multi-Branch Hospital Network</h3>
             <p className="text-xs text-hospital-300">
@@ -197,7 +195,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
               id: 'patients',
               icon: Users,
               title: 'A. Patient Management & EMR',
-              desc: 'ABHA integration, digital registration, vitals telemetry, longitudinal medical history, and electronic health records.',
+              desc: 'Digital registration, vitals telemetry, longitudinal medical history, and electronic health records.',
               color: 'text-hospital-400'
             },
             {
@@ -276,7 +274,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
               <div
                 key={module.id}
                 onClick={() => handleLaunchModule(module.id)}
-                className="p-5 rounded-2xl bg-gradient-to-br from-hospital-950 to-hospital-950 border border-hospital-900 hover:border-hospital-500/50 cursor-pointer transition-all duration-200 group flex flex-col justify-between"
+                className="p-5 rounded-xl bg-hospital-950 border border-hospital-900 hover:border-hospital-500/50 cursor-pointer transition-all duration-200 group flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -316,7 +314,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
               <li>✓ Physician Consultation Queue</li>
               <li>✓ OPD &amp; Digital Rx</li>
               <li>✓ Appointment Reminders</li>
-              <li>✓ ABHA Verification</li>
+              <li>✓ Digital Identity Verification</li>
             </ul>
           </div>
 
@@ -331,7 +329,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
             </ul>
           </div>
 
-          <div className="p-6 rounded-2xl bg-gradient-to-b from-hospital-950/40 via-hospital-950 to-hospital-950 border border-hospital-500/50 space-y-4 shadow-xl shadow-hospital-500/10">
+          <div className="p-6 rounded-xl bg-hospital-950/80 border border-hospital-500/50 space-y-4 shadow-elevated">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-white text-base">Multi-Specialty</h3>
               <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-hospital-500 text-hospital-950 uppercase">Core Hub</span>
@@ -359,12 +357,15 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
       </section>
 
       {/* 5. FINAL LAUNCH CTA BANNER */}
-      <section className="p-8 sm:p-12 rounded-3xl bg-gradient-to-r from-hospital-950 via-hospital-950 to-hospital-900 border border-hospital-500/30 text-center space-y-6 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-hospital-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-hospital-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
-          Ready to Experience Hospital OS™ in Action?
+      <section
+        className="p-8 sm:p-12 rounded-xl bg-hospital-950 border border-hospital-500/30 text-center space-y-6 shadow-elevated relative overflow-hidden"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 60% 90% at 85% 0%, rgba(57, 120, 107, 0.25) 0%, transparent 65%), linear-gradient(135deg, #10221F 0%, #163731 60%, #1D4840 100%)'
+        }}
+      >
+        <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
+          Ready to Experience HospitalOS in Action?
         </h2>
         <p className="text-sm sm:text-base text-hospital-300 max-w-2xl mx-auto">
           Switch between 4 organizations, 9 staff roles, and interact with the live connected patient journey simulator.
@@ -373,7 +374,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({ onLaunchOS }) 
         <div className="pt-2">
           <button
             onClick={onLaunchOS}
-            className="px-8 py-4 rounded-2xl bg-gradient-to-r from-hospital-500 to-hospital-500 text-hospital-950 font-extrabold text-sm sm:text-base inline-flex items-center gap-3 shadow-xl hover:scale-105 transition"
+            className="px-7 py-3.5 rounded-lg bg-hospital-500 hover:bg-hospital-400 text-hospital-950 font-semibold text-sm sm:text-base inline-flex items-center gap-2.5 shadow-button transition"
           >
             <Activity className="w-5 h-5 text-hospital-950" />
             <span>Enter Sovereign Hospital Operating System</span>

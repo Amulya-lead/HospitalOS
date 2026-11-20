@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Pill,
   Search,
@@ -7,7 +7,13 @@ import {
   Trash2,
   X,
   CheckCircle2,
-  Send
+  Send,
+  ChevronDown,
+  Clock,
+  FileText,
+  Sparkles,
+  Zap,
+  ShieldCheck
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { PharmacyItem } from '../../types';
@@ -21,6 +27,59 @@ export const PharmacyManagement: React.FC = () => {
   const [dispenseModalItem, setDispenseModalItem] = useState<PharmacyItem | null>(null);
   const [dispenseQty, setDispenseQty] = useState<number>(10);
   const [patientNameInput, setPatientNameInput] = useState('');
+  const [isRxQueueOpen, setIsRxQueueOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // Connected Doctor Prescriptions Queue (Live push from Doctor Desk)
+  const [incomingPrescriptions, setIncomingPrescriptions] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('hospital_os_doctor_prescriptions');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((r: any) => r && r.id !== 'RX-82914');
+        }
+      }
+    } catch (e) {}
+    return [];
+  });
+
+  const [dispensedRxIds, setDispensedRxIds] = useState<Record<string, { dispensedAt: string; pharmacist: string }>>(() => {
+    try {
+      const saved = localStorage.getItem('hospital_os_dispensed_rx_ids');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {};
+  });
+
+  const handleDispenseEntirePrescription = (rx: any) => {
+    if (rx.medicines && Array.isArray(rx.medicines)) {
+      for (const med of rx.medicines) {
+        const found = pharmacyItems.find(p => p.name.toLowerCase().includes(med.medicineName.toLowerCase()) || med.medicineName.toLowerCase().includes(p.name.toLowerCase()));
+        if (found) {
+          dispenseMedicine(found.id, 10);
+        }
+      }
+    }
+
+    const updated = {
+      ...dispensedRxIds,
+      [rx.id]: {
+        dispensedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        pharmacist: 'Chief Hospital Pharmacist'
+      }
+    };
+    setDispensedRxIds(updated);
+    try {
+      localStorage.setItem('hospital_os_dispensed_rx_ids', JSON.stringify(updated));
+    } catch (e) {}
+    showToast(`Prescription ${rx.id} for ${rx.patientName} successfully dispensed & inventory deducted!`);
+  };
 
   // Add Med Form
   const [newMedForm, setNewMedForm] = useState({
@@ -109,7 +168,7 @@ export const PharmacyManagement: React.FC = () => {
       {/* Architectural Workspace Banner */}
       <div className="workspace-banner workspace-banner-pharmacy p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
+          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15  border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
             <span>Dispensary &amp; Inventory &bull; {pharmacyItems.length} SKUs</span>
           </div>
           <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
@@ -121,31 +180,138 @@ export const PharmacyManagement: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-2 shadow-lg transition active:scale-[0.98] flex-shrink-0"
-        >
-          <Plus className="w-4 h-4 text-[#39786B]" />
-          <span>Add New Medicine</span>
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsRxQueueOpen(prev => !prev)}
+            className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 shadow-lg transition active:scale-[0.98] cursor-pointer ${
+              isRxQueueOpen ? 'bg-[#1D3B23] text-white border border-[#CBD6BA]' : 'bg-white hover:bg-hospital-50 text-[#10221F]'
+            }`}
+          >
+            <Zap className="w-4 h-4 text-amber-500" />
+            <span>Doctor Rx Queue ({incomingPrescriptions.filter(rx => !dispensedRxIds[rx.id]).length} Pending)</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isRxQueueOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-2 shadow-lg transition active:scale-[0.98] flex-shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#39786B]" />
+            <span>Add New Medicine</span>
+          </button>
+        </div>
       </div>
+
+      {toastMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-[#111D12] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 border border-[#CBD6BA] animate-in fade-in slide-in-from-top-4 duration-200">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+          <span className="text-xs font-semibold">{toastMessage}</span>
+          <button onClick={() => setToastMessage(null)} className="text-gray-400 hover:text-white ml-2 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ================= DOCTOR RX DISPENSING QUEUE ================= */}
+      {isRxQueueOpen && (
+        <div className="p-5 sm:p-6 rounded-2xl border-2 border-[#CBD6BA] bg-white shadow-md space-y-4 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#CBD6BA]">
+            <div>
+              <h3 className="font-display font-extrabold text-base text-hospital-950 flex items-center gap-2">
+                <Zap className="w-5 h-5 text-amber-500" />
+                <span>Doctor OPD Prescriptions Dispensing Queue</span>
+              </h3>
+              <p className="text-xs text-hospital-700">Live stream of digital prescriptions issued by doctors awaiting pharmacy fulfillment</p>
+            </div>
+            <button
+              onClick={() => setIsRxQueueOpen(false)}
+              className="text-xs text-[#2D4530] font-bold hover:underline self-end sm:self-auto cursor-pointer"
+            >
+              Close Queue ⌃
+            </button>
+          </div>
+
+          {incomingPrescriptions.length === 0 ? (
+            <div className="p-8 text-center text-xs text-hospital-700">
+              No prescriptions currently queued from Doctor OPD desk.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {incomingPrescriptions.map(rx => {
+                const isDispensed = !!dispensedRxIds[rx.id];
+
+                return (
+                  <div
+                    key={rx.id}
+                    className={`p-4 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition ${
+                      isDispensed ? 'bg-emerald-50/50 border-emerald-200' : 'bg-[#FDFEFB] border-[#CBD6BA]'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-[#111D12] text-sm">{rx.patientName}</span>
+                        <span className="text-[10px] font-mono font-bold bg-[#E5E8CE] text-[#1D3B23] px-2 py-0.5 rounded-md border border-[#CBD6BA]">
+                          {rx.id}
+                        </span>
+                        <span className="text-xs text-hospital-700">&bull; Dr. {rx.doctorName}</span>
+                        {isDispensed ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            ✓ Dispensed ({dispensedRxIds[rx.id].dispensedAt})
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            Awaiting Dispensation
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        {rx.medicines?.map((m: any, idx: number) => (
+                          <span key={idx} className="text-[11px] font-medium bg-white px-2 py-0.5 rounded-md border border-gray-200 text-gray-800">
+                            💊 {m.medicineName} ({m.dosage})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-shrink-0 self-end lg:self-auto">
+                      {!isDispensed ? (
+                        <button
+                          onClick={() => handleDispenseEntirePrescription(rx)}
+                          className="px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#111D12] text-white text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer flex items-center gap-1.5"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Dispense &amp; Deduct Stock</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>Stock Deducted</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#1D4840] to-[#39786B]" />
           <span className="text-xs font-bold uppercase tracking-wider text-hospital-900 block">Formulary Medicines</span>
           <span className="font-display text-2xl font-extrabold text-hospital-950 font-mono mt-1 block">{pharmacyItems.length} SKUs</span>
         </div>
 
         <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#39786B] to-[#39786B]" />
           <span className="text-xs font-bold uppercase tracking-wider text-[#39786B] block">Total Units in Stock</span>
           <span className="font-display text-2xl font-extrabold text-[#39786B] font-mono mt-1 block">{totalStockUnits.toLocaleString()}</span>
         </div>
 
         <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${lowStockCount > 0 ? 'from-hospital-500 to-hospital-500' : 'from-hospital-500 to-hospital-500'}`} />
           <span className="text-xs font-bold uppercase tracking-wider text-hospital-900 block">Low Stock Alerts</span>
           <span className={`font-display text-2xl font-extrabold font-mono mt-1 block ${lowStockCount > 0 ? 'text-hospital-700' : 'text-hospital-700'}`}>
             {lowStockCount} {lowStockCount > 0 ? 'Need Reorder' : 'All Sufficient'}
@@ -186,7 +352,7 @@ export const PharmacyManagement: React.FC = () => {
       <div className="lavish-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-gradient-to-r from-[#E7F0E9] to-[#F1ECFE] border-b border-hospital-300/90 text-hospital-900 font-bold uppercase text-[11px] tracking-wider">
+            <thead className="corporate-table-head">
               <tr>
                 <th className="py-3.5 px-4 whitespace-nowrap">Medicine &amp; Generic Name</th>
                 <th className="py-3.5 px-4 whitespace-nowrap">Category</th>
@@ -266,9 +432,8 @@ export const PharmacyManagement: React.FC = () => {
 
       {/* Add Medicine Modal */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden">
-            <div className="h-1.5 w-full bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="w-full max-w-md rounded-xl bg-white border border-hospital-200 shadow-modal overflow-hidden">
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
                 <div className="flex items-center gap-2.5">
@@ -291,7 +456,7 @@ export const PharmacyManagement: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Augmentin 625 Duo"
+                    
                     value={newMedForm.name}
                     onChange={e => setNewMedForm({ ...newMedForm, name: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -302,7 +467,7 @@ export const PharmacyManagement: React.FC = () => {
                   <label className="text-xs font-bold text-hospital-900 block mb-1">Generic Formula</label>
                   <input
                     type="text"
-                    placeholder="e.g. Amoxicillin 500mg + Clavulanic Acid 125mg"
+                    
                     value={newMedForm.genericName}
                     onChange={e => setNewMedForm({ ...newMedForm, genericName: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -330,7 +495,7 @@ export const PharmacyManagement: React.FC = () => {
                     <label className="text-xs font-bold text-hospital-900 block mb-1">Batch Number</label>
                     <input
                       type="text"
-                      placeholder="e.g. BAT-2026-09"
+                      
                       value={newMedForm.batchNo}
                       onChange={e => setNewMedForm({ ...newMedForm, batchNo: e.target.value })}
                       className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -381,9 +546,8 @@ export const PharmacyManagement: React.FC = () => {
 
       {/* Dispense Modal */}
       {dispenseModalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden">
-            <div className="h-1.5 w-full bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="w-full max-w-md rounded-xl bg-white border border-hospital-200 shadow-modal overflow-hidden">
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
                 <div className="flex items-center gap-2.5">
@@ -414,7 +578,7 @@ export const PharmacyManagement: React.FC = () => {
                   />
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300 text-xs space-y-1.5">
+                <div className="p-3.5 rounded-lg bg-hospital-50/70 border border-hospital-200 text-xs space-y-1.5">
                   <div className="flex justify-between text-hospital-900 font-semibold">
                     <span>Unit Price:</span>
                     <span className="font-mono text-hospital-950">₹{dispenseModalItem.unitPrice.toFixed(2)}</span>

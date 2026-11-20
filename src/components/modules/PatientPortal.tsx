@@ -247,7 +247,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
   return (
     <div className="min-h-screen bg-[#E7F0E9] text-[#10221F] flex flex-col justify-between">
       {/* 1. Patient Portal Top Navigation Bar */}
-      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-[#B7D3C6] shadow-[0_4px_20px_-10px_rgba(16,34,31,0.1)]">
+      <header className="sticky top-0 z-40 w-full bg-white/95  border-b border-[#B7D3C6] shadow-[0_4px_20px_-10px_rgba(16,34,31,0.1)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Logo & Facility */}
           <div className="flex items-center gap-3">
@@ -270,7 +270,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
           {/* User Badge & Sign Out */}
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-hospital-50 border border-hospital-300 text-xs">
-              <div className="w-6 h-6 rounded-md bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white flex items-center justify-center font-bold text-xs">
+              <div className="w-6 h-6 rounded-md bg-[#1D4840] text-white flex items-center justify-center font-bold text-xs">
                 {currentUser.name[0] || 'P'}
               </div>
               <div className="text-left">
@@ -399,7 +399,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display text-lg font-bold text-hospital-950 flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-md bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white flex items-center justify-center text-xs font-bold shadow-xs">1</span>
+                    <span className="w-6 h-6 rounded-md bg-[#1D4840] text-white flex items-center justify-center text-xs font-bold shadow-xs">1</span>
                     <span>Select Hospital Facility</span>
                   </h3>
                   <p className="text-xs text-hospital-800">
@@ -452,7 +452,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex items-center gap-2.5 truncate">
-                            <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white font-display font-bold text-xs flex items-center justify-center flex-shrink-0">
+                            <span className="w-9 h-9 rounded-lg bg-[#1D4840] text-white font-display font-bold text-xs flex items-center justify-center flex-shrink-0">
                               {t.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                             </span>
                             <div className="truncate">
@@ -559,9 +559,9 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {paginatedDoctors.map((doc, idx) => {
                   const badgeThemes = [
-                    'from-[#1D4840] to-[#39786B] shadow-hospital-800/25',
-                    'from-[#39786B] to-[#39786B] shadow-hospital-500/25',
-                    'from-[#39786B] to-[#39786B] shadow-hospital-800/25'
+                    'bg-[#1D4840]',
+                    'bg-[#39786B]',
+                    'bg-hospital-700'
                   ];
                   const badgeTheme = badgeThemes[idx % badgeThemes.length];
                   return (
@@ -571,7 +571,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                     >
                       <div className="flex items-start gap-3.5">
                         <div className="relative flex-shrink-0">
-                          <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${badgeTheme} text-white flex items-center justify-center font-display font-bold text-sm shadow-sm`}>
+                          <div className={`w-11 h-11 rounded-lg ${badgeTheme} text-white flex items-center justify-center font-display font-bold text-sm shadow-card`}>
                             {getPortalInitials(doc.name)}
                           </div>
                           <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-hospital-500 border-2 border-white" />
@@ -593,7 +593,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                         </div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300/75 space-y-1.5 text-xs">
+                      <div className="p-3.5 rounded-lg bg-hospital-50/70 border border-hospital-200/90 space-y-1.5 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="text-hospital-800 font-semibold">OPD Timing</span>
                           <span className="font-bold text-hospital-950">{doc.timing}</span>
@@ -720,7 +720,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                             </p>
                           </div>
 
-                          <div className="p-3 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300/75 text-xs space-y-1.5">
+                          <div className="p-3 rounded-lg bg-hospital-50/70 border border-hospital-200/90 text-xs space-y-1.5 tabular-nums">
                             <div className="flex items-center justify-between">
                               <span className="text-hospital-800 font-semibold">Consultation Date</span>
                               <span className="font-mono font-bold text-hospital-950">{inv.invoiceDate}</span>
@@ -736,7 +736,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                           {!isPaid && (
                             <button
                               onClick={() => payInvoice(inv.id, 'UPI')}
-                              className="w-full py-2 rounded-xl bg-gradient-to-r from-hospital-600 to-hospital-600 hover:brightness-105 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-[0.98]"
+                              className="w-full py-2 rounded-lg bg-hospital-600 hover:bg-hospital-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-button transition active:scale-[0.98]"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Pay Now via UPI (₹{inv.totalAmount})</span>
@@ -799,7 +799,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
             )}
 
             {/* Digital Health Record Banner */}
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-[#10221F] via-[#1D4840] to-[#39786B] text-white shadow-lg space-y-4 border border-white/10">
+            <div className="p-6 rounded-xl bg-gradient-to-br from-[#10221F] via-[#1D4840] to-[#132C28] text-white shadow-elevated space-y-4 border border-[#39786B]/30">
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-[11px] uppercase font-bold tracking-widest text-hospital-200 block">
@@ -807,7 +807,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                   </span>
                   <h3 className="font-display text-xl font-bold mt-0.5 text-white">{profileForm.name}</h3>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs flex items-center justify-center text-hospital-300 border border-white/20">
+                <div className="w-10 h-10 rounded-xl bg-white/15  flex items-center justify-center text-hospital-300 border border-white/20">
                   <ShieldCheck className="w-6 h-6" />
                 </div>
               </div>
@@ -993,13 +993,12 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
 
       {/* Booking Modal */}
       {isBookingModalOpen && selectedDoctorForBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="h-1.5 w-full bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="w-full max-w-lg rounded-xl bg-white border border-hospital-200 shadow-modal overflow-hidden max-h-[90vh] flex flex-col">
             <div className="p-6 space-y-4 overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
+              <div className="flex items-center justify-between pb-3 border-b border-hospital-100">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-hospital-50 text-[#39786B] border border-hospital-200/80">
+                  <div className="p-2 rounded-lg bg-hospital-50 text-[#39786B] border border-hospital-200/80">
                     <Calendar className="w-5 h-5" />
                   </div>
                   <div>
@@ -1016,8 +1015,8 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
               </div>
 
               {/* Doctor Info Chip */}
-              <div className="p-3.5 rounded-xl bg-gradient-to-r from-hospital-50 to-hospital-50/50 border border-hospital-300/80 flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white font-display font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-xs">
+              <div className="p-3.5 rounded-lg bg-hospital-50/75 border border-hospital-200 flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-lg bg-[#1D4840] text-white font-display font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-xs">
                   {getPortalInitials(selectedDoctorForBooking.name)}
                 </div>
                 <div>
@@ -1128,13 +1127,12 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
 
       {/* Digital Pass & Receipt Modal */}
       {viewPassInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden">
-            <div className="h-1.5 w-full bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="w-full max-w-md rounded-xl bg-white border border-hospital-200 shadow-modal overflow-hidden">
             <div className="p-6 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
+              <div className="flex items-center justify-between pb-3 border-b border-hospital-100">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                  <div className="w-9 h-9 rounded-lg bg-[#1D4840] text-white flex items-center justify-center font-bold text-xs shadow-xs">
                     <Activity className="w-4 h-4" />
                   </div>
                   <div>
@@ -1150,7 +1148,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                 </button>
               </div>
 
-              <div className="p-4 rounded-xl bg-gradient-to-br from-hospital-50 to-hospital-50/40 border border-hospital-300 space-y-3 font-mono text-xs">
+              <div className="p-4 rounded-lg bg-hospital-50/70 border border-hospital-200 space-y-3 font-mono text-xs tabular-nums">
                 <div className="flex items-center justify-between pb-2 border-b border-hospital-300">
                   <span className="text-hospital-800 font-sans font-semibold">Token / Invoice:</span>
                   <span className="font-bold text-[#39786B]">{viewPassInvoice.id}</span>

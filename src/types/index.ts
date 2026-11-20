@@ -20,6 +20,9 @@ export interface Tenant {
   abdmFacilityId: string;
   nabhAccredited: boolean;
   themeColor: string;
+  subscriptionPlan?: SubscriptionPlan;
+  status?: TenantAccountStatus;
+  releaseChannel?: ReleaseChannel;
 }
 
 export type UserRole = 
@@ -31,7 +34,67 @@ export type UserRole =
   | 'pharmacist'
   | 'hr_manager'
   | 'accountant'
+  | 'super_admin'
   | 'patient';
+
+export type SubscriptionPlan = 'Starter' | 'Pro' | 'Enterprise';
+export type TenantAccountStatus = 'Active' | 'Suspended';
+export type ReleaseChannel = 'Production' | 'Staging' | 'Development';
+
+export interface TenantGovernanceMeta {
+  plan: SubscriptionPlan;
+  status: TenantAccountStatus;
+  releaseChannel?: ReleaseChannel;
+  createdAt?: string;
+}
+
+export interface HospitalMember {
+  id: string;
+  tenantId: string;
+  userId: string;
+  email: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  tenantId: string;
+  actorUserId?: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  resourceTable: string;
+  resourceId?: string;
+  metadata?: Record<string, any>;
+  createdAt: string;
+}
+
+export interface DeletedRecordEntry {
+  id: string;
+  tenantId: string;
+  resourceType: 'invoice' | 'patient' | 'pharmacy' | 'injection' | 'bed' | 'staff' | 'equipment';
+  resourceId: string;
+  deletedAt: string;
+  deletedByEmail: string;
+  deletedByRole: string;
+  deletedByName: string;
+  title: string;
+  financialAmount?: number;
+  paymentMethod?: string;
+  isCashRisk?: boolean;
+  status: 'Deleted' | 'Restored' | 'Flagged';
+  snapshot: any;
+  notes?: string;
+}
+
+export interface DesktopUpdateState {
+  status: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error' | 'dev-mode';
+  version?: string;
+  progress?: number;
+  message?: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -52,6 +115,17 @@ export interface PatientVital {
   respiratoryRate: number;
   bmi: string;
   recordedAt: string;
+}
+
+export interface WardTransferRecord {
+  id: string;
+  transferredAt: string; // e.g., "2026-11-15 14:30"
+  fromBedNumber: string;
+  fromWard: string;
+  toBedNumber: string;
+  toWard: string;
+  reason?: string;
+  transferredBy?: string;
 }
 
 export interface Patient {
@@ -76,6 +150,9 @@ export interface Patient {
   assignedDoctorName: string;
   assignedBed?: string;
   ward?: string;
+  admissionDate?: string; // Date patient was admitted (e.g. "2026-11-12 10:30")
+  lastBed?: string; // Preserved last bed occupied prior to discharge
+  lastWard?: string; // Preserved last ward occupied prior to discharge
   vitals: PatientVital;
   registrationDate: string;
   recentDiagnosis?: string;
@@ -85,6 +162,7 @@ export interface Patient {
   pendingBalance: number;
   dischargeDate?: string;
   dischargeSummary?: string;
+  transferHistory?: WardTransferRecord[]; // History of ward and bed transfers
 }
 
 export interface Doctor {
@@ -187,6 +265,52 @@ export interface PharmacyItem {
   requiresPrescription: boolean;
 }
 
+export type InjectionRoute = 'IV' | 'IM' | 'SC' | 'ID' | 'IV Infusion' | 'Subcutaneous' | 'Multi-Route';
+export type InjectionPackaging = 'Vial' | 'Ampoule' | 'Pre-filled Syringe' | 'Infusion Bottle' | 'Cartridge';
+export type InjectionStorage = 'Room Temp (15-25°C)' | 'Cold Storage 2-8°C (Refrigerator)' | 'Deep Freeze (-20°C)' | 'Protect from Light';
+
+export interface InjectionItem {
+  id: string;
+  name: string;
+  genericName: string;
+  brandName?: string;
+  route: InjectionRoute;
+  packaging: InjectionPackaging;
+  strength: string;
+  batchNo: string;
+  stockQty: number;
+  reorderLevel: number;
+  unitCost: number;
+  mrp: number;
+  expiryDate: string;
+  manufacturer: string;
+  storageCondition: InjectionStorage;
+  reconstitutionNotes?: string;
+  isHighAlert?: boolean;
+  scheduleDrug?: 'Schedule H' | 'Schedule H1' | 'Schedule X' | 'General Rx' | 'High Alert';
+  rackLocation?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InjectionAdministrationRecord {
+  id: string;
+  injectionId: string;
+  injectionName: string;
+  batchNo: string;
+  quantity: number;
+  patientId?: string;
+  patientName: string;
+  bedNumber?: string;
+  ward?: string;
+  administeredBy: string;
+  administeredAt: string;
+  routeUsed: string;
+  diluentUsed?: string;
+  doseGiven?: string;
+  notes?: string;
+}
+
 export interface Bed {
   id: string;
   bedNumber: string;
@@ -257,6 +381,8 @@ export interface StaffEmployee {
   lastDisbursedDate?: string;
   bonusReason?: string;
   deductionReason?: string;
+  leavesTaken?: number;
+  leaveAllowance?: number;
 }
 
 export interface OperationalMetrics {
@@ -273,4 +399,132 @@ export interface OperationalMetrics {
   pendingPrescriptions: number;
   activeOtSurgeries: number;
 }
+
+export interface EquipmentExpense {
+  id: string;
+  equipmentName: string;
+  category: 'Diagnostic' | 'Surgical & OT' | 'ICU & Life Support' | 'Ward & Furniture' | 'IT & Infrastructure' | 'Maintenance & Repair';
+  department: string;
+  vendor: string;
+  quantity: number;
+  amount: number;
+  purchaseDate: string;
+  paymentMethod: 'Bank Transfer' | 'UPI' | 'Card' | 'Cash' | 'Cheque';
+  status: 'Paid' | 'Pending';
+  notes?: string;
+}
+
+export type MultiCloudEngineMode = 'hybrid_auto' | 'aws_primary' | 'oracle_primary' | 'supabase_primary' | 'local_offline';
+
+export interface AwsCloudConfig {
+  region: string;
+  accessKeyId: string;
+  secretAccessKeyMasked: string;
+  ec2InstanceId: string;
+  ec2PublicIp: string;
+  ec2Status: 'running' | 'stopped' | 'pending' | 'rebooting';
+  ec2InstanceType: string;
+  ec2ApiGatewayUrl: string;
+  s3BucketName: string;
+  s3StorageClass: string;
+  s3TotalObjects: number;
+  s3UsedBytes: number;
+  rdsEndpoint: string;
+  rdsStatus: 'available' | 'backing-up' | 'modifying';
+  rdsMultiAz: boolean;
+  cloudWatchCpuPercent: number;
+  cloudWatchMemoryPercent: number;
+  lastPingLatencyMs: number;
+  connected: boolean;
+  lastSyncTime?: string;
+}
+
+export interface OracleCloudConfig {
+  tenancyOcid: string;
+  compartmentOcid: string;
+  userOcid: string;
+  region: string;
+  armK3sClusterName: string;
+  armK3sNodeStatus: 'active' | 'degraded' | 'syncing';
+  armAllocatedOcpu: number;
+  armAllocatedRamGb: number;
+  autonomousDbName: string;
+  autonomousDbTnsString: string;
+  autonomousDbStatus: 'AVAILABLE' | 'STOPPED' | 'SCALING';
+  goldenGateStreamId: string;
+  goldenGateStatus: 'RUNNING' | 'PAUSED' | 'LAGGING';
+  goldenGateLagMs: number;
+  lastReplicationTimestamp?: string;
+  connected: boolean;
+}
+
+export interface HospitalDailyBackupSnapshot {
+  id: string;
+  timestamp: string;
+  dateKey: string; // YYYY-MM-DD
+  tenantId: string;
+  tenantName: string;
+  totalRecordsCount: number;
+  stats: {
+    patientsCount: number;
+    invoicesCount: number;
+    totalRevenue: number;
+    bedsCount: number;
+    pharmacyCount: number;
+    injectionsCount: number;
+    staffCount: number;
+    labTestsCount: number;
+  };
+  payload: {
+    patients: Patient[];
+    invoices: BillingInvoice[];
+    beds: Bed[];
+    pharmacyItems: PharmacyItem[];
+    injections: InjectionItem[];
+    injectionLogs: InjectionAdministrationRecord[];
+    staff: StaffEmployee[];
+    labTests: LabTestOrder[];
+    equipmentExpenses: EquipmentExpense[];
+    deletedRecords: DeletedRecordEntry[];
+  };
+  note?: string;
+  isAutoDaily?: boolean;
+}
+
+export interface HospitalFieldConfig {
+  id: string;
+  section: 'patient' | 'billing' | 'doctor' | 'pharmacy';
+  fieldName: string;
+  label: string;
+  isCompulsory: boolean;
+  isVisible: boolean;
+  description?: string;
+}
+
+export type NavigationModule =
+  | 'doctors'
+  | 'patients'
+  | 'operations'
+  | 'lims'
+  | 'pharmacy'
+  | 'injections'
+  | 'narcotics_register'
+  | 'drug_safety'
+  | 'expiry_tracker'
+  | 'billing'
+  | 'daily_transactions'
+  | 'deletion_audit'
+  | 'admin_payroll'
+  | 'insurance'
+  | 'salaries'
+  | 'super_admin'
+  | 'architecture'
+  | 'governance_customizer'
+  | 'patient_portal'
+  | 'medication_schedule'
+  | 'shift_handover';
+
+export type RoleModuleMap = Record<UserRole, NavigationModule[]>;
+
+
 

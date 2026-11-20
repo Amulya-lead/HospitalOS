@@ -57,7 +57,7 @@ export const OverviewDashboard: React.FC = () => {
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-white/15 backdrop-blur-sm border border-white/25 text-white flex items-center gap-1.5">
+              <span className="px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-white/15  border border-white/25 text-white flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-hospital-300 animate-ping" />
                 HospitalOS Command Active
               </span>
@@ -68,7 +68,7 @@ export const OverviewDashboard: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3 pt-0.5">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center font-display font-extrabold text-base text-white shadow-sm flex-shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-white/15  border border-white/25 flex items-center justify-center font-display font-extrabold text-base text-white shadow-sm flex-shrink-0">
                 {getInitials(currentTenant.name)}
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-white tracking-tight">
@@ -88,13 +88,13 @@ export const OverviewDashboard: React.FC = () => {
             <button
               onClick={startSimulation}
               disabled={isSimulating}
-              className={`px-5 py-2.5 rounded-xl text-xs font-extrabold tracking-wide flex items-center gap-2 shadow-lg transition active:scale-[0.98] ${
+              className={`px-5 py-2.5 rounded-lg text-xs font-semibold tracking-wide flex items-center gap-2 shadow-card transition active:scale-[0.98] ${
                 isSimulating 
-                  ? 'bg-hospital-400/20 text-hospital-100 cursor-not-allowed animate-pulse border border-hospital-300/40'
-                  : 'bg-white text-hospital-950 hover:bg-hospital-50 shadow-black/20'
+                  ? 'bg-hospital-400/20 text-hospital-100 cursor-not-allowed border border-hospital-300/40'
+                  : 'bg-white text-hospital-950 hover:bg-hospital-50'
               }`}
             >
-              <Radio className={`w-4 h-4 text-[#39786B] ${isSimulating ? 'animate-spin' : ''}`} />
+              <Radio className="w-4 h-4 text-[#39786B]" />
               <span>{isSimulating ? 'Cascading Flow...' : 'Simulate Connected Flow'}</span>
             </button>
           </div>
@@ -125,25 +125,25 @@ export const OverviewDashboard: React.FC = () => {
         {/* Metric 1 */}
         <div 
           onClick={() => setActiveModule('patients')}
-          className="lavish-card lavish-card-hover stagger-item rounded-2xl p-5 space-y-3 cursor-pointer group border-t-4 border-t-sky-500"
+          className="lavish-card lavish-card-hover stagger-item rounded-xl p-5 space-y-3 cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-hospital-800 uppercase tracking-wider">Total Patients Today</span>
-            <div className="p-2 rounded-xl bg-hospital-50 text-[#39786B] group-hover:scale-110 transition border border-hospital-200">
+            <div className="p-2 rounded-lg bg-hospital-50 text-[#39786B] border border-hospital-200">
               <Users className="w-4 h-4" />
             </div>
           </div>
 
           <div className="flex items-baseline justify-between">
-            <p className="text-3xl font-extrabold font-display text-hospital-950 tracking-tight">
+            <p className="text-3xl font-bold font-display text-hospital-950 tracking-tight tabular-nums">
               {metrics.totalPatientsToday}
             </p>
-            <span className="text-xs font-bold text-hospital-700 bg-hospital-50 px-2 py-0.5 rounded-full border border-hospital-200 flex items-center gap-0.5 font-mono">
+            <span className="text-xs font-semibold text-hospital-700 bg-hospital-50 px-2 py-0.5 rounded-full border border-hospital-200 flex items-center gap-0.5 font-mono tabular-nums">
               <TrendingUp className="w-3 h-3" /> +14.2%
             </span>
           </div>
 
-          <div className="pt-2.5 border-t border-hospital-50 flex items-center justify-between text-xs text-hospital-800 font-mono">
+          <div className="pt-2.5 border-t border-hospital-100 flex items-center justify-between text-xs text-hospital-800 font-mono tabular-nums">
             <span>OPD: <strong className="text-hospital-950">{metrics.opdCount}</strong></span>
             <span>IPD: <strong className="text-[#39786B]">{metrics.ipdAdmissions}</strong></span>
           </div>
@@ -152,27 +152,27 @@ export const OverviewDashboard: React.FC = () => {
         {/* Metric 2 */}
         <div 
           onClick={() => setActiveModule('operations')}
-          className="lavish-card lavish-card-hover stagger-item rounded-2xl p-5 space-y-3 cursor-pointer group border-t-4 border-t-emerald-500"
+          className="lavish-card lavish-card-hover stagger-item rounded-xl p-5 space-y-3 cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-hospital-800 uppercase tracking-wider">Bed Occupancy Rate</span>
-            <div className="p-2 rounded-xl bg-hospital-50 text-hospital-600 group-hover:scale-110 transition border border-hospital-200">
+            <div className="p-2 rounded-lg bg-hospital-50 text-hospital-600 border border-hospital-200">
               <BedDouble className="w-4 h-4" />
             </div>
           </div>
 
           <div className="flex items-baseline justify-between">
-            <p className="text-3xl font-extrabold font-display text-hospital-950 tracking-tight">
+            <p className="text-3xl font-bold font-display text-hospital-950 tracking-tight tabular-nums">
               {metrics.bedOccupancyRate}%
             </p>
-            <span className="text-xs font-mono text-hospital-700 font-bold">
+            <span className="text-xs font-mono text-hospital-700 font-bold tabular-nums">
               {metrics.availableBeds} Vacant
             </span>
           </div>
 
-          <div className="w-full bg-hospital-50 h-2 rounded-full overflow-hidden border border-hospital-300/80">
+          <div className="w-full bg-hospital-50 h-2 rounded-full overflow-hidden border border-hospital-200">
             <div 
-              className="bg-gradient-to-r from-hospital-500 to-hospital-500 h-full rounded-full transition-all duration-700"
+              className="bg-hospital-600 h-full rounded-full transition-all duration-700"
               style={{ width: `${metrics.bedOccupancyRate}%` }}
             />
           </div>
@@ -186,25 +186,25 @@ export const OverviewDashboard: React.FC = () => {
         {/* Metric 3 */}
         <div 
           onClick={() => setActiveModule('billing')}
-          className="lavish-card lavish-card-hover stagger-item rounded-2xl p-5 space-y-3 cursor-pointer group border-t-4 border-t-amber-500"
+          className="lavish-card lavish-card-hover stagger-item rounded-xl p-5 space-y-3 cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-hospital-800 uppercase tracking-wider">Realized Revenue</span>
-            <div className="p-2 rounded-xl bg-hospital-50 text-hospital-600 group-hover:scale-110 transition border border-hospital-200">
+            <div className="p-2 rounded-lg bg-hospital-50 text-hospital-600 border border-hospital-200">
               <CreditCard className="w-4 h-4" />
             </div>
           </div>
 
           <div className="flex items-baseline justify-between">
-            <p className="text-3xl font-extrabold font-display text-hospital-950 tracking-tight">
+            <p className="text-3xl font-bold font-display text-hospital-950 tracking-tight tabular-nums">
               ₹{metrics.totalRevenueToday.toLocaleString('en-IN')}
             </p>
-            <span className="text-xs font-bold text-hospital-700 bg-hospital-50 px-2 py-0.5 rounded-full border border-hospital-200 flex items-center gap-0.5 font-mono">
+            <span className="text-xs font-semibold text-hospital-700 bg-hospital-50 px-2 py-0.5 rounded-full border border-hospital-200 flex items-center gap-0.5 font-mono tabular-nums">
               <TrendingUp className="w-3 h-3" /> +8.9%
             </span>
           </div>
 
-          <div className="pt-2.5 border-t border-hospital-50 flex items-center justify-between text-[11px] text-hospital-800 font-mono">
+          <div className="pt-2.5 border-t border-hospital-100 flex items-center justify-between text-[11px] text-hospital-800 font-mono tabular-nums">
             <span>Pending TPA: ₹{metrics.pendingClaimsAmount.toLocaleString('en-IN')}</span>
             <span className="text-hospital-700 font-bold">Cashless 82%</span>
           </div>
@@ -213,17 +213,17 @@ export const OverviewDashboard: React.FC = () => {
         {/* Metric 4 */}
         <div 
           onClick={() => setActiveModule('lims')}
-          className="lavish-card lavish-card-hover stagger-item rounded-2xl p-5 space-y-3 cursor-pointer group border-t-4 border-t-rose-500"
+          className="lavish-card lavish-card-hover stagger-item rounded-xl p-5 space-y-3 cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-hospital-800 uppercase tracking-wider">Critical Lab Alerts</span>
-            <div className="p-2 rounded-xl bg-hospital-50 text-hospital-600 group-hover:scale-110 transition border border-hospital-200">
+            <div className="p-2 rounded-lg bg-hospital-50 text-hospital-600 border border-hospital-200">
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
 
           <div className="flex items-baseline justify-between">
-            <p className="text-3xl font-extrabold font-display text-hospital-600 tracking-tight">
+            <p className="text-3xl font-bold font-display text-hospital-600 tracking-tight tabular-nums">
               {metrics.criticalLabAlerts}
             </p>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-hospital-50 text-hospital-700 border border-hospital-200">
@@ -231,7 +231,7 @@ export const OverviewDashboard: React.FC = () => {
             </span>
           </div>
 
-          <div className="pt-2.5 border-t border-hospital-50 flex items-center justify-between text-xs text-hospital-800 font-semibold">
+          <div className="pt-2.5 border-t border-hospital-100 flex items-center justify-between text-xs text-hospital-800 font-semibold">
             <span>LIMS Panic Values</span>
             <span className="text-[#39786B] group-hover:translate-x-0.5 transition inline-flex items-center gap-0.5">
               Review <ChevronRight className="w-3.5 h-3.5" />
@@ -353,11 +353,11 @@ export const OverviewDashboard: React.FC = () => {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white font-display font-extrabold text-xs flex items-center justify-center flex-shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#1D4840] text-white font-display font-bold text-xs flex items-center justify-center flex-shrink-0">
                         {getInitials(doc.name)}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-extrabold text-hospital-950 truncate">{doc.name}</p>
+                        <p className="font-bold text-hospital-950 truncate">{doc.name}</p>
                         <p className="text-[11px] text-hospital-800 truncate">{doc.specialization}</p>
                       </div>
                     </div>

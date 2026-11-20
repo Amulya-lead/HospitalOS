@@ -116,18 +116,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-hospital-950/55 backdrop-blur-md p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white border border-hospital-300 shadow-2xl overflow-hidden glide-enter max-h-[90vh] flex flex-col">
-        <div className="h-1.5 bg-gradient-to-r from-[#1D4840] via-[#39786B] to-[#39786B]" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/15 p-4 overflow-y-auto">
+      <div className="w-full max-w-lg rounded-xl bg-white border border-hospital-200/90 shadow-modal overflow-hidden glide-enter max-h-[90vh] flex flex-col">
         <div className="p-6 space-y-4 overflow-y-auto">
           {/* Modal Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-hospital-50">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-xl bg-hospital-50 text-[#39786B] border border-hospital-200">
+          <div className="flex items-center justify-between pb-3.5 border-b border-hospital-100">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-hospital-50 text-[#39786B] border border-hospital-200">
                 <Calendar className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-extrabold font-display text-hospital-950 text-base">Book Doctor Consultation</h3>
+                <h3 className="font-bold font-display text-hospital-950 text-base">Book Doctor Consultation</h3>
                 <p className="text-xs text-hospital-800">Schedules appointment and automatically generates billing invoice</p>
               </div>
             </div>

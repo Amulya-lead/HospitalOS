@@ -26,9 +26,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   className = '',
 }) => {
   const s = SIZE_MAP[size];
-  const topPlate = variant === 'dark' ? '#39786B' : '#1D4840';
-  const midPlate = variant === 'dark' ? '#79A99A' : '#39786B';
-  const bottomPlate = variant === 'dark' ? '#E7F0E9' : '#B7D3C6';
+  const topPlate = variant === 'dark' ? '#E5E8CE' : '#1D3B23';
+  const midPlate = '#789575';
+  const bottomPlate = variant === 'dark' ? '#3B6040' : '#A3B89E';
 
   return (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
@@ -66,17 +66,17 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         <div className="flex items-baseline gap-2.5">
           <span
             className={`font-display font-extrabold tracking-tight leading-none ${s.text} ${
-              variant === 'dark' ? 'text-white' : 'text-[#10221F]'
+              variant === 'dark' ? 'text-white' : 'text-[#111D12]'
             }`}
           >
-            Hospital<span className={variant === 'dark' ? 'text-[#B7D3C6]' : 'text-[#39786B]'}>OS</span>
+            Hospital<span className={variant === 'dark' ? 'text-[#E5E8CE]' : 'text-[#1D3B23]'}>OS</span>
           </span>
           {subtitle && (
             <span
               className={`hidden sm:inline-block font-semibold border-l pl-2.5 ${s.sub} ${
                 variant === 'dark'
-                  ? 'text-[#B7D3C6]/85 border-[#79A99A]/30'
-                  : 'text-[#1D4840]/75 border-[#B7D3C6]'
+                  ? 'text-[#CBD6BA] border-[#789575]/40'
+                  : 'text-[#2D4530] border-[#CBD6BA]'
               }`}
             >
               {subtitle}

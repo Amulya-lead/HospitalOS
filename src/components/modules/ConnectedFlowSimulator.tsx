@@ -62,7 +62,7 @@ export const ConnectedFlowSimulator: React.FC = () => {
       <div className="workspace-banner rounded-2xl p-6 sm:p-8 text-white shadow-xl space-y-5">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 text-white text-[11px] font-bold uppercase tracking-widest mb-2.5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15  border border-white/25 text-white text-[11px] font-bold uppercase tracking-widest mb-2.5">
               <Radio className="w-3.5 h-3.5 text-hospital-200 animate-pulse" />
               <span>Real-Time Event Cascading Engine</span>
             </div>
@@ -78,7 +78,7 @@ export const ConnectedFlowSimulator: React.FC = () => {
             <button
               onClick={resetSimulation}
               disabled={isSimulating}
-              className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/25 backdrop-blur-sm flex items-center gap-2 transition disabled:opacity-40"
+              className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/25  flex items-center gap-2 transition disabled:opacity-40"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Flow</span>
@@ -87,13 +87,13 @@ export const ConnectedFlowSimulator: React.FC = () => {
             <button
               onClick={startSimulation}
               disabled={isSimulating}
-              className={`px-5 py-2.5 rounded-xl text-xs font-extrabold tracking-wide flex items-center gap-2 shadow-lg transition active:scale-[0.98] ${
+              className={`px-5 py-2.5 rounded-lg text-xs font-semibold tracking-wide flex items-center gap-2 shadow-card transition active:scale-[0.98] ${
                 isSimulating
-                  ? 'bg-hospital-400/20 text-hospital-100 cursor-not-allowed animate-pulse border border-hospital-300/40'
-                  : 'bg-white text-hospital-950 hover:bg-hospital-50 shadow-black/20'
+                  ? 'bg-hospital-400/20 text-hospital-100 cursor-not-allowed border border-hospital-300/40'
+                  : 'bg-white text-hospital-950 hover:bg-hospital-50'
               }`}
             >
-              <Play className={`w-4 h-4 fill-current ${isSimulating ? 'animate-spin' : 'text-[#39786B]'}`} />
+              <Play className="w-4 h-4 fill-current text-[#39786B]" />
               <span>{isSimulating ? 'Cascading in Progress...' : 'Launch Live Cascade'}</span>
             </button>
           </div>
@@ -105,14 +105,14 @@ export const ConnectedFlowSimulator: React.FC = () => {
             <span>
               Patient: <strong className="text-white font-display">Priya Sundaram (PT-2026-0895)</strong>
             </span>
-            <span className="font-mono text-hospital-100 font-bold bg-white/15 px-2.5 py-0.5 rounded-full border border-white/20">
+            <span className="font-mono text-hospital-100 font-bold bg-white/15 px-2.5 py-0.5 rounded-full border border-white/20 tabular-nums">
               Stage {Math.min(currentSimulationStep, 7)} of 7 Completed
             </span>
           </div>
 
-          <div className="w-full bg-hospital-950/35 h-2.5 rounded-full overflow-hidden p-0.5 border border-white/20">
+          <div className="w-full bg-hospital-950/35 h-2 rounded-full overflow-hidden p-0.5 border border-white/20">
             <div 
-              className="bg-gradient-to-r from-hospital-300 via-hospital-300 to-hospital-300 h-full rounded-full transition-all duration-700 ease-out"
+              className="bg-hospital-300 h-full rounded-full transition-all duration-700 ease-out"
               style={{ width: `${(Math.min(currentSimulationStep, 7) / 7) * 100}%` }}
             />
           </div>
@@ -130,22 +130,22 @@ export const ConnectedFlowSimulator: React.FC = () => {
           return (
             <div
               key={step.step}
-              className={`lavish-card stagger-item p-5 rounded-2xl border transition-all duration-300 ${
+              className={`lavish-card stagger-item p-5 rounded-xl border transition-all duration-300 ${
                 isInProgress
-                  ? 'border-[#39786B] bg-gradient-to-r from-hospital-50/90 via-white to-hospital-50/70 shadow-lg shadow-hospital-800/15 scale-[1.01]'
+                  ? 'border-[#39786B] bg-hospital-50/75 shadow-card'
                   : isCompleted
                   ? 'border-hospital-200 bg-white'
-                  : 'border-hospital-300/80 bg-white/85 opacity-80'
+                  : 'border-hospital-200/80 bg-white/90 opacity-85'
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-4">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base shadow-sm transition flex-shrink-0 ${
+                  <div className={`w-11 h-11 rounded-lg flex items-center justify-center font-bold text-base shadow-card transition flex-shrink-0 ${
                     isCompleted
-                      ? 'bg-gradient-to-br from-hospital-500 to-hospital-600 text-white'
+                      ? 'bg-hospital-600 text-white'
                       : isInProgress
-                      ? 'bg-gradient-to-br from-[#1D4840] to-[#39786B] text-white animate-pulse'
-                      : 'bg-hospital-50 text-hospital-700 border border-hospital-300'
+                      ? 'bg-[#1D4840] text-white'
+                      : 'bg-hospital-50 text-hospital-700 border border-hospital-200'
                   }`}>
                     {isCompleted ? <CheckCircle2 className="w-6 h-6" /> : <Icon className="w-6 h-6" />}
                   </div>
