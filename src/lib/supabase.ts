@@ -305,7 +305,13 @@ class BatchWriteBuffer {
         if (!client) return;
         const { error } = await client.from(table).upsert(chunk);
         if (error) {
-          // Re-insert uncommitted rows back into memory and persistent storage
+          // If error is Row Level Security violation (42501) or 401/403, do not loop infinitely
+          if (error.code === '42501' || (error as any).status === 401 || (error as any).status === 403) {
+            console.warn(`[Supabase RLS Policy Alert] Table "${table}" blocked mutation (Code ${error.code || '401/403'}: ${error.message}). Removing from outbox to prevent failing request loop. Execute supabase-fix-rls-and-mock-data.sql in Supabase SQL editor to grant permissions.`);
+            removeFromPersistedOutbox(table, chunk.map(r => r.id));
+            return;
+          }
+          // Re-insert uncommitted rows back into memory and persistent storage for transient network/server drops
           let reTable = this.buffers.get(table);
           if (!reTable) {
             reTable = new Map<string, any>();

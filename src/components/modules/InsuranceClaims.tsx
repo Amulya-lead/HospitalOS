@@ -134,7 +134,13 @@ const DEFAULT_SCHEMES = [
 ];
 
 export const InsuranceClaims: React.FC = () => {
-  const { patients, addSystemEvent, currentTenant } = useHospitalOS();
+  const { patients, addSystemEvent, currentTenant, dynamicFormFields, getFieldsForForm } = useHospitalOS();
+
+  // Dynamic Custom Form Fields (Configured in Dynamic Form Studio)
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('insurance_claim').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
   const tenantClaimsKey = `${STORAGE_KEY}__${currentTenant.id || 'default'}`;
 
   // 1. Storage persistence (strictly scoped by active hospital tenant)
@@ -211,10 +217,10 @@ export const InsuranceClaims: React.FC = () => {
   const [viewVoucherClaim, setViewVoucherClaim] = useState<InsuranceClaimItem | null>(null);
 
   // Form state
-  const [patientName, setPatientName] = useState(patients[0]?.name || '');
-  const [provider, setProvider] = useState('Star Health & Allied Insurance');
+  const [patientName, setPatientName] = useState('');
+  const [provider, setProvider] = useState('');
   const [policyNo, setPolicyNo] = useState('');
-  const [amount, setAmount] = useState('25000');
+  const [amount, setAmount] = useState('');
   const [claimType, setClaimType] = useState('Inpatient Hospitalization');
 
   // Document attachments state
@@ -324,6 +330,15 @@ export const InsuranceClaims: React.FC = () => {
 
   const handleCreateClaim = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Enforce any institutional compulsory fields
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && !customFieldValues[cf.fieldName]) {
+        alert(`"${cf.label}" is required by institutional insurance policy.`);
+        return;
+      }
+    }
+
     const reqAmt = parseFloat(amount) || 15000;
     // Approves 85-95% by default for instant cashless pre-authorization
     const appAmt = Math.round(reqAmt * 0.90);
@@ -345,6 +360,7 @@ export const InsuranceClaims: React.FC = () => {
     setNewClaimModal(false);
     setPolicyNo('');
     setStagedDocs([]);
+    setCustomFieldValues({});
 
     addSystemEvent({
       module: 'BILLING',
@@ -479,7 +495,6 @@ export const InsuranceClaims: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-[#1D4840]/60 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search patient, policy or ID..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#E7F0E9]/60 border border-[#B7D3C6] text-xs font-medium text-[#10221F] placeholder-[#1D4840]/50 focus:outline-none focus:bg-white focus:border-[#39786B] transition-all duration-150"
@@ -864,7 +879,6 @@ export const InsuranceClaims: React.FC = () => {
                     <input
                       type="text"
                       required
-                      placeholder="Patient Name"
                       value={patientName}
                       onChange={e => setPatientName(e.target.value)}
                       className="w-full px-3.5 py-2 rounded-xl bg-[#E7F0E9]/60 border border-[#B7D3C6] font-medium text-[#10221F] focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -925,12 +939,65 @@ export const InsuranceClaims: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. SH-POL-2026-99238"
                     value={policyNo}
                     onChange={e => setPolicyNo(e.target.value)}
                     className="w-full px-3.5 py-2 rounded-xl bg-[#E7F0E9]/60 border border-[#B7D3C6] font-medium text-[#10221F] focus:outline-none focus:border-[#39786B] focus:bg-white transition"
                   />
                 </div>
+
+                {/* Custom Form Fields Added by Admin */}
+                {activeCustomFields.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {activeCustomFields.map(field => (
+                      <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                        <label className="font-bold text-[#10221F] block mb-1">
+                          {field.label} {field.isCompulsory && <span className="text-rose-500 font-bold">*</span>}
+                        </label>
+                        {field.fieldType === 'select' ? (
+                          <select
+                            value={customFieldValues[field.fieldName] || ''}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            required={field.isCompulsory}
+                            className="w-full px-3.5 py-2 rounded-xl bg-[#E7F0E9]/60 border border-[#B7D3C6] font-medium text-[#10221F] focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          >
+                            <option value="">Select option</option>
+                            {field.options?.map(opt => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : field.fieldType === 'textarea' ? (
+                          <textarea
+                            value={customFieldValues[field.fieldName] || ''}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            placeholder={field.placeholder || ''}
+                            required={field.isCompulsory}
+                            rows={2}
+                            className="w-full px-3.5 py-2 rounded-xl bg-[#E7F0E9]/60 border border-[#B7D3C6] font-medium text-[#10221F] focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          />
+                        ) : field.fieldType === 'checkbox' ? (
+                          <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!customFieldValues[field.fieldName]}
+                              onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                              className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span className="font-semibold text-[#10221F]">{field.label}</span>
+                          </label>
+                        ) : (
+                          <input
+                            type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                            value={customFieldValues[field.fieldName] || ''}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            placeholder={field.placeholder || ''}
+                            required={field.isCompulsory}
+                            className="w-full px-3.5 py-2 rounded-xl bg-[#E7F0E9]/60 border border-[#B7D3C6] font-medium text-[#10221F] focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Supporting Claim Documents Upload Area */}
                 <div className="pt-2 border-t border-[#E7F0E9] space-y-2.5">
@@ -1155,7 +1222,6 @@ export const InsuranceClaims: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Tata AIG Medicare or State Police Welfare Scheme"
                   value={newSchemeName}
                   onChange={e => setNewSchemeName(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-hospital-300 text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white"
@@ -1166,7 +1232,6 @@ export const InsuranceClaims: React.FC = () => {
                 <label className="text-xs font-bold text-[#111D12] block mb-1">TPA / Payer Identifier Code</label>
                 <input
                   type="text"
-                  placeholder="e.g. TPA-MD-INDIA-991"
                   value={newSchemeTpa}
                   onChange={e => setNewSchemeTpa(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-hospital-300 text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white font-mono"

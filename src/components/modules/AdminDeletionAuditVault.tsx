@@ -273,7 +273,6 @@ export const AdminDeletionAuditVault: React.FC = () => {
           <Search className="w-3.5 h-3.5 text-hospital-700 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search record title, ID, staff email, actor name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-hospital-50 border border-hospital-300 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
@@ -554,12 +553,28 @@ export const AdminDeletionAuditVault: React.FC = () => {
                 )}
               </div>
 
-              {/* JSON Payload Inspector */}
-              <div>
-                <span className="text-[11px] font-bold text-hospital-900 block mb-1">Raw Database Snapshot Payload:</span>
-                <pre className="p-3 rounded-xl bg-gray-900 text-emerald-400 font-mono text-[10px] overflow-x-auto max-h-56 leading-relaxed">
-                  {JSON.stringify(selectedEntry.snapshot, null, 2)}
-                </pre>
+              {/* Clinical Archive Snapshot Details */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-black uppercase text-[#2D4530] tracking-wider block">Archived Record Details:</span>
+                <div className="rounded-xl border border-[#CBD6BA] bg-[#F8FAF5] max-h-56 overflow-y-auto divide-y divide-[#CBD6BA]/60">
+                  {selectedEntry.snapshot && typeof selectedEntry.snapshot === 'object' ? (
+                    Object.entries(selectedEntry.snapshot).map(([key, val]) => {
+                      if (val === null || val === undefined) return null;
+                      const formattedVal = typeof val === 'object' 
+                        ? (Array.isArray(val) ? `${val.length} item(s)` : 'Detailed record') 
+                        : String(val);
+                      const humanKey = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+                      return (
+                        <div key={key} className="px-3.5 py-2 flex items-center justify-between text-xs gap-3">
+                          <span className="font-bold text-[#2D4530] capitalize">{humanKey}</span>
+                          <span className="font-semibold text-[#111D12] text-right break-all">{formattedVal}</span>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="p-3 text-xs text-[#2D4530]">Complete record archived safely.</div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -610,7 +625,6 @@ export const AdminDeletionAuditVault: React.FC = () => {
                   rows={3}
                   value={flagNotes}
                   onChange={(e) => setFlagNotes(e.target.value)}
-                  placeholder="e.g. Counter #1 physical drawer has missing cash corresponding to this deleted invoice..."
                   className="w-full bg-hospital-50 border border-hospital-300 rounded-xl p-3 text-xs focus:outline-none focus:border-[#1D3B23] focus:bg-white"
                   required
                 />

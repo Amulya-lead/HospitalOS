@@ -772,10 +772,10 @@ export const ArchitectureCloudDesk: React.FC = () => {
                   accent: 'border-red-600'
                 },
                 {
-                  id: 'supabase_primary',
-                  title: 'Supabase PostgreSQL Central',
-                  desc: 'Direct central sync to Supabase Cloud PostgreSQL with row-level security and cross-device sync.',
-                  badge: 'Supabase',
+                  id: 'hospital_primary_cloud',
+                  title: 'Hospital Enterprise Cloud Central',
+                  desc: 'Direct central sync to Hospital Cloud Data Network with institutional patient security and cross-device sync.',
+                  badge: 'Enterprise Cloud',
                   accent: 'border-emerald-600'
                 },
                 {
@@ -841,9 +841,9 @@ export const ArchitectureCloudDesk: React.FC = () => {
                   <span className="text-[10px] text-emerald-700 font-bold">Ultra Low &bull; mTLS</span>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white border border-[#CBD6BA]">
-                  <span className="text-[10px] font-black text-[#2D4530] uppercase">Supabase PostgreSQL</span>
+                  <span className="text-[10px] font-black text-[#2D4530] uppercase">Hospital Cloud Core</span>
                   <p className="font-display font-black text-base text-[#111D12] mt-0.5">32 ms</p>
-                  <span className="text-[10px] text-emerald-700 font-bold">Normal &bull; Kernel RLS</span>
+                  <span className="text-[10px] text-emerald-700 font-bold">Encrypted &bull; Clinical RLS</span>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white border border-[#CBD6BA]">
                   <span className="text-[10px] font-black text-[#2D4530] uppercase">Local Machine Cache</span>
@@ -871,11 +871,11 @@ export const ArchitectureCloudDesk: React.FC = () => {
                     </span>
                     <Laptop className="w-4 h-4 text-[#1D3B23]" />
                   </div>
-                  <h3 className="font-display font-black text-base text-[#111D12]">Desktop App</h3>
-                  <p className="text-xs text-[#2D4530] font-semibold">Electron &bull; React &bull; TypeScript</p>
+                  <h3 className="font-display font-black text-base text-[#111D12]">Clinical Workstation</h3>
+                  <p className="text-xs text-[#2D4530] font-semibold">Clinical Core Terminal Engine</p>
                   <div className="pt-2 flex items-center justify-between text-[11px] text-[#2D4530] border-t-2 border-[#CBD6BA]">
-                    <span>Windows Executable (.exe)</span>
-                    <span className="font-black text-[#1D3B23]">ACTIVE CLIENT</span>
+                    <span>HospitalOS Dedicated Terminal</span>
+                    <span className="font-black text-[#1D3B23]">ACTIVE CLINICAL DESK</span>
                   </div>
                 </div>
 
@@ -1016,7 +1016,7 @@ export const ArchitectureCloudDesk: React.FC = () => {
               <p className="text-[11px] font-black text-[#111D12] uppercase tracking-wider mb-3">Database Isolation &amp; Caching</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="p-3.5 rounded-xl bg-white border-2 border-[#CBD6BA] space-y-1 glidable shadow-xs">
-                  <span className="text-[11px] font-black text-[#111D12]">PostgreSQL Kernel RLS</span>
+                  <span className="text-[11px] font-black text-[#111D12]">Hospital Core Isolation RLS</span>
                   <p className="text-[10px] text-[#2D4530] font-medium">Hardware-level tenant isolation (zero cross-hospital leakage)</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white border-2 border-[#CBD6BA] space-y-1 glidable shadow-xs">
@@ -1044,7 +1044,7 @@ export const ArchitectureCloudDesk: React.FC = () => {
             <div>
               <h3 className="font-display text-lg font-black text-[#111D12] flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-[#1D3B23]" />
-                <span>PostgreSQL &amp; Oracle Kernel Row-Level Security (RLS) Verification</span>
+                <span>Institutional Patient Data Isolation (RLS) Verification</span>
               </h3>
               <p className="text-xs text-[#2D4530] font-medium">
                 Hardware &amp; kernel-level policy audit confirming that Hospital A cannot query or read records belonging to Hospital B across all connected clouds.

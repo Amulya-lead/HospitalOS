@@ -1,8 +1,16 @@
-import { Tenant, UserRole, TenantAccountStatus, SubscriptionPlan } from '../types';
+import { Tenant, UserRole, TenantAccountStatus, SubscriptionPlan, DynamicFormField } from '../types';
+import {
+  loadStoredFormFields,
+  saveStoredFormFields,
+  STORAGE_KEY_DELETED_DYNAMIC_FIELDS,
+  getDeletedDynamicFieldKeys,
+  isDynamicFieldDeleted
+} from './dynamicForms';
 
 export interface LocalCredential {
   email: string;
   passwordHash: string;
+  plainPassword?: string;
   role: UserRole;
   tenantId: string;
   name: string;
@@ -35,18 +43,33 @@ export function hashLocalPassword(password: string, salt?: string): string {
   return `v1$${s}$${hex}`;
 }
 
-export function verifyLocalPassword(password: string, storedHashOrPlain: string): boolean {
-  if (!storedHashOrPlain) return false;
-  const cleanStored = storedHashOrPlain.trim();
+export function verifyLocalPassword(
+  password: string, 
+  storedHashOrPlain: string, 
+  storedPlain?: string
+): boolean {
+  if (!storedHashOrPlain && !storedPlain) return false;
+  const cleanStored = (storedHashOrPlain || '').trim();
   const cleanPass = (password || '').trim();
+
+  // 1. Exact match with stored plain password (if available)
+  if (storedPlain && cleanPass === storedPlain.trim()) return true;
+
+  // 2. Direct match with stored hash or raw password string (e.g. copied from admin portal)
+  if (cleanStored === cleanPass) return true;
+
+  // 3. Salted hash verification (standard password verification)
   if (cleanStored.startsWith('v1$')) {
     const parts = cleanStored.split('$');
     if (parts.length === 3) {
       const salt = parts[1];
-      return hashLocalPassword(cleanPass, salt) === cleanStored;
+      if (hashLocalPassword(cleanPass, salt) === cleanStored) {
+        return true;
+      }
     }
   }
-  // Backwards compatibility for legacy accounts
+
+  // 4. Fallback direct match for legacy plaintext accounts
   return cleanStored === cleanPass;
 }
 
@@ -76,7 +99,64 @@ export function markHospitalAsDeleted(tenantId: string): void {
   } catch {}
 }
 
-// Default initial hospital facility
+export interface NetworkReleaseInfo {
+  version: string;
+  releaseDate: string;
+  releaseNotes: string;
+  updatedModules: string[];
+  dynamicFormFields?: DynamicFormField[];
+  publishedBy: string;
+  autoApply: boolean;
+  targetHospitals: string;
+}
+
+const STORAGE_KEY_NETWORK_RELEASE = 'hospital_network_release_v2';
+
+export const DEFAULT_NETWORK_RELEASE: NetworkReleaseInfo = {
+  version: '1.1.0',
+  releaseDate: '2026-11-25T12:00:00.000Z',
+  releaseNotes: 'Continuous Real-Time Auto-Backups, Dynamic Forms Studio v2, Injection Formulary, Pharmacy Schemes & Multi-Hospital Fleet Over-The-Air Sync.',
+  updatedModules: ['governance_customizer', 'dynamic_forms', 'pharmacy', 'injections', 'super_admin'],
+  publishedBy: 'Platform Super Admin',
+  autoApply: true,
+  targetHospitals: 'ALL (10 Hospitals)'
+};
+
+export function getNetworkRelease(): NetworkReleaseInfo {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NETWORK_RELEASE);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.version) return parsed;
+    }
+  } catch {}
+  return DEFAULT_NETWORK_RELEASE;
+}
+
+export async function publishNetworkRelease(
+  releaseUpdate: Partial<NetworkReleaseInfo>
+): Promise<NetworkReleaseInfo> {
+  const current = getNetworkRelease();
+  const next: NetworkReleaseInfo = {
+    ...current,
+    ...releaseUpdate,
+    releaseDate: new Date().toISOString(),
+    publishedBy: releaseUpdate.publishedBy || 'Platform Super Admin'
+  };
+
+  try {
+    localStorage.setItem(STORAGE_KEY_NETWORK_RELEASE, JSON.stringify(next));
+  } catch {}
+
+  // Broadcast to shared db and live windows
+  await pushSharedDb(next.dynamicFormFields);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('hospitalos:network-update-received', { detail: next }));
+  }
+  return next;
+}
+
+// Single Real Initial Hospital Facility (Zero Mock Hospitals)
 export const DEFAULT_LOCAL_HOSPITALS: Tenant[] = [
   {
     id: 'hosp-city-care',
@@ -97,6 +177,18 @@ export const DEFAULT_LOCAL_HOSPITALS: Tenant[] = [
     releaseChannel: 'Production'
   }
 ];
+
+export const PURGE_MOCK_HOSPITAL_IDS = new Set([
+  'hosp-metro-health',
+  'hosp-apex-heart',
+  'hosp-fortis-care',
+  'hosp-apollo-reg',
+  'hosp-carewell',
+  'hosp-sunshine',
+  'hosp-lifeline',
+  'hosp-prime-health',
+  'hosp-global-med'
+]);
 
 // Default initial Primary Admin for the hospital (Only default admin; zero mock sector staff)
 export const DEFAULT_LOCAL_CREDENTIALS: LocalCredential[] = [
@@ -127,7 +219,11 @@ export function getLocalCredentials(): LocalCredential[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        list = parsed.filter(c => c && typeof c === 'object' && c.email && !PURGE_MOCK_EMAILS.has(String(c.email).toLowerCase()));
+        list = parsed.filter(
+          c => c && typeof c === 'object' && c.email &&
+          !PURGE_MOCK_EMAILS.has(String(c.email).toLowerCase()) &&
+          (!c.tenantId || !PURGE_MOCK_HOSPITAL_IDS.has(String(c.tenantId).toLowerCase()))
+        );
       }
     }
   } catch { }
@@ -137,7 +233,10 @@ export function getLocalCredentials(): LocalCredential[] {
     saveLocalCredentials(list);
   }
 
-  return list.filter(c => !PURGE_MOCK_EMAILS.has(String(c.email).toLowerCase()));
+  return list.filter(
+    c => !PURGE_MOCK_EMAILS.has(String(c.email).toLowerCase()) &&
+    (!c.tenantId || !PURGE_MOCK_HOSPITAL_IDS.has(String(c.tenantId).toLowerCase()))
+  );
 }
 
 export function saveLocalCredentials(creds: LocalCredential[]): void {
@@ -153,7 +252,14 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
   if (isSyncing) return { synced: false };
   isSyncing = true;
   try {
-    let remoteData: { hospitals?: Tenant[]; credentials?: LocalCredential[]; deletedHospitalIds?: string[] } | null = null;
+    let remoteData: {
+      hospitals?: Tenant[];
+      credentials?: LocalCredential[];
+      deletedHospitalIds?: string[];
+      deletedDynamicFieldKeys?: string[];
+      dynamicFormFields?: DynamicFormField[];
+      networkRelease?: NetworkReleaseInfo;
+    } | null = null;
 
     // 1. If running inside Electron desktop app
     if (typeof window !== 'undefined' && window.hospitalDesktop?.readSharedDb) {
@@ -164,7 +270,7 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
         const res = await fetch('/api/shared-db');
         if (res.ok) {
           const json = await res.json();
-          if (json && (json.hospitals || json.credentials || json.deletedHospitalIds)) {
+          if (json && (json.hospitals || json.credentials || json.deletedHospitalIds || json.dynamicFormFields || json.deletedDynamicFieldKeys)) {
             remoteData = json;
           }
         }
@@ -175,6 +281,13 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
       if (Array.isArray(remoteData.deletedHospitalIds)) {
         try { localStorage.setItem(DELETED_HOSPITALS_KEY, JSON.stringify(remoteData.deletedHospitalIds)); } catch {}
       }
+      if (Array.isArray(remoteData.deletedDynamicFieldKeys)) {
+        try {
+          const localDeleted = getDeletedDynamicFieldKeys();
+          remoteData.deletedDynamicFieldKeys.forEach(k => localDeleted.add(String(k).toLowerCase().trim()));
+          localStorage.setItem(STORAGE_KEY_DELETED_DYNAMIC_FIELDS, JSON.stringify(Array.from(localDeleted)));
+        } catch {}
+      }
       if (Array.isArray(remoteData.hospitals)) {
         try {
           localStorage.setItem(LOCAL_HOSPITALS_KEY, JSON.stringify(remoteData.hospitals));
@@ -183,6 +296,23 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
       }
       if (Array.isArray(remoteData.credentials)) {
         try { localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(remoteData.credentials)); } catch {}
+      }
+      if (Array.isArray(remoteData.dynamicFormFields)) {
+        try {
+          const cleanFields = remoteData.dynamicFormFields.filter(f => f.isSystemDefault || !isDynamicFieldDeleted(f));
+          saveStoredFormFields(cleanFields);
+        } catch {}
+      }
+      if (remoteData.networkRelease && remoteData.networkRelease.version) {
+        try {
+          const localRel = getNetworkRelease();
+          if (remoteData.networkRelease.version !== localRel.version || remoteData.networkRelease.releaseDate > localRel.releaseDate) {
+            localStorage.setItem(STORAGE_KEY_NETWORK_RELEASE, JSON.stringify(remoteData.networkRelease));
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('hospitalos:network-update-received', { detail: remoteData.networkRelease }));
+            }
+          }
+        } catch {}
       }
       return { synced: true, source: typeof window !== 'undefined' && window.hospitalDesktop ? 'desktop-ipc' : 'web-api' };
     }
@@ -194,12 +324,33 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
   return { synced: false };
 }
 
-export async function pushSharedDb(): Promise<void> {
+export async function pushSharedDb(overrideFields?: DynamicFormField[]): Promise<void> {
   try {
     const hospitals = getLocalHospitals();
     const credentials = getLocalCredentials();
     const deletedHospitalIds = Array.from(getDeletedHospitalIds());
-    const payload = { hospitals, credentials, deletedHospitalIds };
+    const deletedDynamicFieldKeys = Array.from(getDeletedDynamicFieldKeys());
+
+    let dynamicFormFields: DynamicFormField[] = [];
+    if (overrideFields && Array.isArray(overrideFields)) {
+      dynamicFormFields = overrideFields;
+    } else {
+      try {
+        dynamicFormFields = loadStoredFormFields();
+      } catch {}
+    }
+    // Filter out deleted dynamic fields before sending payload
+    dynamicFormFields = dynamicFormFields.filter(f => f.isSystemDefault || !isDynamicFieldDeleted(f));
+
+    const networkRelease = getNetworkRelease();
+    const payload = {
+      hospitals,
+      credentials,
+      deletedHospitalIds,
+      deletedDynamicFieldKeys,
+      dynamicFormFields,
+      networkRelease
+    };
 
     if (typeof window !== 'undefined' && window.hospitalDesktop?.writeSharedDb) {
       await window.hospitalDesktop.writeSharedDb(payload);
@@ -220,27 +371,34 @@ export async function pushSharedDb(): Promise<void> {
 export function getLocalHospitals(): Tenant[] {
   const deletedIds = getDeletedHospitalIds();
   let list: Tenant[] = [];
-  const isInitialized = localStorage.getItem(LOCAL_HOSPITALS_INIT_KEY) === 'true';
 
   try {
     const raw = localStorage.getItem(LOCAL_HOSPITALS_KEY);
     if (raw !== null) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        list = parsed.filter(h => h && typeof h === 'object' && h.id && !deletedIds.has(String(h.id).trim().toLowerCase()));
+        list = parsed.filter(
+          h => h && typeof h === 'object' && h.id &&
+          !deletedIds.has(String(h.id).trim().toLowerCase()) &&
+          !PURGE_MOCK_HOSPITAL_IDS.has(String(h.id).trim().toLowerCase())
+        );
       }
     }
   } catch { }
 
-  if (!isInitialized && list.length === 0) {
-    list = DEFAULT_LOCAL_HOSPITALS.filter(h => !deletedIds.has(String(h.id).trim().toLowerCase()));
-    saveLocalHospitals(list);
-    try {
-      localStorage.setItem(LOCAL_HOSPITALS_INIT_KEY, 'true');
-    } catch {}
+  if (list.length === 0) {
+    list = DEFAULT_LOCAL_HOSPITALS.filter(
+      h => !deletedIds.has(String(h.id).trim().toLowerCase()) &&
+      !PURGE_MOCK_HOSPITAL_IDS.has(String(h.id).trim().toLowerCase())
+    );
   }
 
-  return list.filter(h => !deletedIds.has(String(h.id).trim().toLowerCase()));
+  try {
+    localStorage.setItem(LOCAL_HOSPITALS_KEY, JSON.stringify(list));
+    localStorage.setItem(LOCAL_HOSPITALS_INIT_KEY, 'true');
+  } catch {}
+
+  return list;
 }
 
 export function saveLocalHospitals(hospitals: Tenant[]): void {
@@ -276,11 +434,71 @@ export function addLocalHospital(hospital: Partial<Tenant>): Tenant {
   return newTenant;
 }
 
+export function updateLocalHospital(
+  tenantId: string,
+  updates: Partial<Tenant>,
+  adminUpdates?: { email?: string; name?: string; password?: string }
+): Tenant | null {
+  const current = getLocalHospitals();
+  const idx = current.findIndex(h => h.id === tenantId);
+  if (idx === -1) return null;
+
+  const existing = current[idx];
+  const updatedBranches = updates.branches
+    ? updates.branches
+    : existing.branches;
+
+  const updatedTenant: Tenant = {
+    ...existing,
+    ...updates,
+    id: existing.id, // Immutable ID
+    branches: updatedBranches
+  };
+
+  current[idx] = updatedTenant;
+  saveLocalHospitals(current);
+
+  // If Primary Administrator credentials need updating
+  if (adminUpdates && (adminUpdates.email || adminUpdates.name || adminUpdates.password)) {
+    const creds = getLocalCredentials();
+    const adminCred = creds.find(c => c.tenantId === tenantId && c.role === 'admin');
+
+    if (adminCred) {
+      if (adminUpdates.name?.trim()) {
+        adminCred.name = adminUpdates.name.trim();
+      }
+      if (adminUpdates.email?.trim()) {
+        adminCred.email = adminUpdates.email.trim().toLowerCase();
+      }
+      if (adminUpdates.password?.trim()) {
+        adminCred.plainPassword = adminUpdates.password.trim();
+        adminCred.passwordHash = hashLocalPassword(adminUpdates.password.trim());
+      }
+      saveLocalCredentials(creds);
+    } else if (adminUpdates.email?.trim()) {
+      const newAdmin: LocalCredential = {
+        email: adminUpdates.email.trim().toLowerCase(),
+        name: adminUpdates.name?.trim() || `${updatedTenant.name} Administrator`,
+        role: 'admin',
+        tenantId,
+        department: 'Hospital Administration & Governance',
+        plainPassword: adminUpdates.password?.trim() || 'admin@123',
+        passwordHash: hashLocalPassword(adminUpdates.password?.trim() || 'admin@123')
+      };
+      addLocalCredential(newAdmin);
+    }
+  }
+
+  return updatedTenant;
+}
+
 export function addLocalCredential(cred: LocalCredential): void {
   const current = getLocalCredentials();
   const filtered = current.filter(c => c.email.toLowerCase() !== cred.email.toLowerCase());
+  const rawPlain = cred.plainPassword || (!cred.passwordHash.startsWith('v1$') ? cred.passwordHash : undefined);
   const toSave: LocalCredential = {
     ...cred,
+    plainPassword: rawPlain,
     passwordHash: (cred.passwordHash || '').startsWith('v1$')
       ? cred.passwordHash
       : hashLocalPassword(cred.passwordHash || '')
@@ -297,6 +515,7 @@ export function updateLocalCredential(
   const found = creds.find(c => c.email.toLowerCase() === email.trim().toLowerCase());
   if (found) {
     if (updates.passwordHash && !updates.passwordHash.startsWith('v1$')) {
+      found.plainPassword = updates.passwordHash;
       updates.passwordHash = hashLocalPassword(updates.passwordHash);
     }
     Object.assign(found, updates);
@@ -321,6 +540,7 @@ export function resetLocalUserPassword(email: string, newPassword: string): bool
   const creds = getLocalCredentials();
   const found = creds.find(c => c.email.toLowerCase() === email.trim().toLowerCase());
   if (found) {
+    found.plainPassword = newPassword.trim();
     found.passwordHash = hashLocalPassword(newPassword);
     saveLocalCredentials(creds);
     return true;
@@ -373,7 +593,7 @@ export function authenticateLocalUser(
     };
   }
 
-  const isHashMatch = verifyLocalPassword(cleanPass, found.passwordHash || '');
+  const isHashMatch = verifyLocalPassword(cleanPass, found.passwordHash || '', found.plainPassword);
   const isAdminMatch = cleanEmail === 'admin@hospital.com' && (
     cleanPass === 'admin@123' || cleanPass === 'admin123' || cleanPass === 'admin'
   );

@@ -65,11 +65,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       {showWordmark && (
         <div className="flex items-baseline gap-2.5">
           <span
-            className={`font-display font-extrabold tracking-tight leading-none ${s.text} ${
-              variant === 'dark' ? 'text-white' : 'text-[#111D12]'
+            className={`font-display font-black tracking-tight leading-none ${s.text} ${
+              variant === 'dark' ? 'text-white' : 'text-[#062319]'
             }`}
           >
-            Hospital<span className={variant === 'dark' ? 'text-[#E5E8CE]' : 'text-[#1D3B23]'}>OS</span>
+            Hospital<span className={variant === 'dark' ? 'text-[#E5E8CE]' : 'text-[#059669]'}>OS</span>
           </span>
           {subtitle && (
             <span

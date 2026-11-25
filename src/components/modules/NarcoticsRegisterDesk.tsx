@@ -45,8 +45,29 @@ export interface NarcoticDispenseRecord {
 }
 
 export const NarcoticsRegisterDesk: React.FC = () => {
-  const { currentTenant, currentUser, patients } = useHospitalOS();
+  const { currentTenant, currentUser, patients, dynamicFormFields, getFieldsForForm } = useHospitalOS();
   const tenantId = currentTenant?.id || 'default';
+
+  // Dynamic Custom Form Fields (Configured in Dynamic Form Studio)
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('narcotics_dispense').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
+
+  // Synchronized field policy helpers from Admin Dynamic Form Studio
+  const isFieldMandatory = (fieldName: string): boolean => {
+    const f = dynamicFormFields?.find(
+      field => field.formId === 'narcotics_dispense' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isCompulsory : false;
+  };
+
+  const isFieldVisible = (fieldName: string): boolean => {
+    const f = dynamicFormFields?.find(
+      field => field.formId === 'narcotics_dispense' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isVisible : true;
+  };
 
   // Persistent Controlled Drugs in Safe Vault
   const [controlledDrugs, setControlledDrugs] = useState<ControlledDrug[]>(() => {
@@ -154,6 +175,14 @@ export const NarcoticsRegisterDesk: React.FC = () => {
     e.preventDefault();
     if (!selectedDrug) return;
 
+    // Validate any compulsory custom fields configured by Admin
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && !customFieldValues[cf.fieldName]) {
+        alert(`"${cf.label}" is required by institutional narcotics policy.`);
+        return;
+      }
+    }
+
     if (!dispenseData.witnessNurse.trim()) {
       alert('DUAL SIGNATORY REQUIRED: Please enter the verifying witness nurse or doctor signature before dispensing.');
       return;
@@ -190,6 +219,7 @@ export const NarcoticsRegisterDesk: React.FC = () => {
     );
 
     triggerToast(`Dispensed ${dispenseData.quantity} of ${selectedDrug.name} (Witnessed by ${dispenseData.witnessNurse})`);
+    setCustomFieldValues({});
     setIsDispenseOpen(false);
     setSelectedDrug(null);
   };
@@ -436,7 +466,7 @@ export const NarcoticsRegisterDesk: React.FC = () => {
 
       {/* Modal: Dual-Signatory Dispense */}
       {isDispenseOpen && selectedDrug && (
-        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 flex items-center justify-center p-4">
           <div className="relative w-full max-w-lg bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
               <div>
@@ -472,67 +502,139 @@ export const NarcoticsRegisterDesk: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">Patient Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={dispenseData.patientName}
-                    onChange={e => setDispenseData({ ...dispenseData, patientName: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
-                  />
-                </div>
+                {isFieldVisible('patientName') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Patient Full Name {isFieldMandatory('patientName') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('patientName')}
+                      value={dispenseData.patientName}
+                      onChange={e => setDispenseData({ ...dispenseData, patientName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
+                    />
+                  </div>
+                )}
 
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">Quantity *</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max={selectedDrug.stockQty}
-                    required
-                    value={dispenseData.quantity}
-                    onChange={e => setDispenseData({ ...dispenseData, quantity: parseInt(e.target.value) || 1 })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-black text-[#111D12]"
-                  />
-                </div>
+                {isFieldVisible('quantity') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Quantity {isFieldMandatory('quantity') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={selectedDrug.stockQty}
+                      required={isFieldMandatory('quantity')}
+                      value={dispenseData.quantity}
+                      onChange={e => setDispenseData({ ...dispenseData, quantity: parseInt(e.target.value) || 1 })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-black text-[#111D12]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">Prescribing Doctor *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Dr. Ramesh Gupta (Anesthesia)"
-                    value={dispenseData.prescribingDoctor}
-                    onChange={e => setDispenseData({ ...dispenseData, prescribingDoctor: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-semibold text-[#111D12]"
-                  />
-                </div>
+                {isFieldVisible('prescribingDoctor') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Prescribing Doctor {isFieldMandatory('prescribingDoctor') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('prescribingDoctor')}
+                      value={dispenseData.prescribingDoctor}
+                      onChange={e => setDispenseData({ ...dispenseData, prescribingDoctor: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-semibold text-[#111D12]"
+                    />
+                  </div>
+                )}
 
-                <div>
-                  <label className="block text-[11px] font-bold text-rose-800 mb-1">Witness Staff Nurse (Dual Sign) *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Nurse Sunita Roy, RN"
-                    value={dispenseData.witnessNurse}
-                    onChange={e => setDispenseData({ ...dispenseData, witnessNurse: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border-2 border-rose-300 bg-rose-50/50 font-bold text-[#111D12]"
-                  />
-                </div>
+                {isFieldVisible('witnessNurse') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-rose-800 mb-1">
+                      Witness Staff Nurse (Dual Sign) {isFieldMandatory('witnessNurse') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('witnessNurse')}
+                      value={dispenseData.witnessNurse}
+                      onChange={e => setDispenseData({ ...dispenseData, witnessNurse: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border-2 border-rose-300 bg-rose-50/50 font-bold text-[#111D12]"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-[#111D12] mb-1">Clinical Indication / Procedure</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Laparoscopic cholecystectomy analgesia"
-                  value={dispenseData.clinicalReason}
-                  onChange={e => setDispenseData({ ...dispenseData, clinicalReason: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-medium text-[#111D12]"
-                />
-              </div>
+              {isFieldVisible('clinicalReason') && (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                    Clinical Indication / Procedure {isFieldMandatory('clinicalReason') && <span className="text-rose-500 font-bold">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    required={isFieldMandatory('clinicalReason')}
+                    value={dispenseData.clinicalReason}
+                    onChange={e => setDispenseData({ ...dispenseData, clinicalReason: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-medium text-[#111D12]"
+                  />
+                </div>
+              )}
+
+              {/* Custom Form Fields Added by Admin */}
+              {activeCustomFields.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {activeCustomFields.map(field => (
+                    <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                      <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                        {field.label} {field.isCompulsory && <span className="text-rose-500 font-bold">*</span>}
+                      </label>
+                      {field.fieldType === 'select' ? (
+                        <select
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          required={field.isCompulsory}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-xs font-semibold text-[#111D12]"
+                        >
+                          <option value="">Select option</option>
+                          {field.options?.map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.fieldType === 'textarea' ? (
+                        <textarea
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          rows={2}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-xs font-semibold text-[#111D12]"
+                        />
+                      ) : field.fieldType === 'checkbox' ? (
+                        <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={!!customFieldValues[field.fieldName]}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                            className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className="font-semibold text-[#111D12]">{field.label}</span>
+                        </label>
+                      ) : (
+                        <input
+                          type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-xs font-semibold text-[#111D12]"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-snug">
                 <strong>Statutory Notice:</strong> This release will be permanently logged in the digital Schedule X Narcotic Register with your name ({currentUser.name}) and witness ({dispenseData.witnessNurse || 'Pending'}).
@@ -560,7 +662,7 @@ export const NarcoticsRegisterDesk: React.FC = () => {
 
       {/* Modal: Add Controlled Drug */}
       {isAddDrugOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 flex items-center justify-center p-4">
           <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
               <h3 className="font-display font-extrabold text-base text-[#111D12]">Register Controlled Substance</h3>
@@ -575,7 +677,6 @@ export const NarcoticsRegisterDesk: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Inj. Ketamine HCl 50mg/ml"
                   value={newDrugForm.name}
                   onChange={e => setNewDrugForm({ ...newDrugForm, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
@@ -628,7 +729,6 @@ export const NarcoticsRegisterDesk: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. KTM-2026-01"
                     value={newDrugForm.batchNo}
                     onChange={e => setNewDrugForm({ ...newDrugForm, batchNo: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-mono font-bold text-[#111D12]"
@@ -641,7 +741,6 @@ export const NarcoticsRegisterDesk: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Double-Lock Safe Vault Tier B"
                   value={newDrugForm.safeVaultLocation}
                   onChange={e => setNewDrugForm({ ...newDrugForm, safeVaultLocation: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-semibold text-[#111D12]"

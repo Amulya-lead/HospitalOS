@@ -25,7 +25,8 @@ export interface Tenant {
   releaseChannel?: ReleaseChannel;
 }
 
-export type UserRole = 
+export type UserRole =
+  | 'owner'
   | 'admin'
   | 'doctor'
   | 'nurse'
@@ -35,7 +36,20 @@ export type UserRole =
   | 'hr_manager'
   | 'accountant'
   | 'super_admin'
-  | 'patient';
+  | 'patient'
+  | (string & {});
+
+export interface CustomRoleDefinition {
+  id: string;
+  label: string;
+  code: string;
+  description?: string;
+  department?: string;
+  baseSalary?: number;
+  allowedModules: NavigationModule[];
+  isBuiltIn?: boolean;
+  createdAt?: string;
+}
 
 export type SubscriptionPlan = 'Starter' | 'Pro' | 'Enterprise';
 export type TenantAccountStatus = 'Active' | 'Suspended';
@@ -148,6 +162,7 @@ export interface Patient {
   status: 'Outpatient' | 'Admitted' | 'Discharged' | 'In Emergency' | 'Consulting';
   assignedDoctorId: string;
   assignedDoctorName: string;
+  department?: string;
   assignedBed?: string;
   ward?: string;
   admissionDate?: string; // Date patient was admitted (e.g. "2026-11-12 10:30")
@@ -163,6 +178,8 @@ export interface Patient {
   dischargeDate?: string;
   dischargeSummary?: string;
   transferHistory?: WardTransferRecord[]; // History of ward and bed transfers
+  address?: string; // Residential Domicile Address
+  customFields?: Record<string, any>; // Dynamic custom fields configured by Admin
 }
 
 export interface Doctor {
@@ -229,7 +246,7 @@ export interface LabTestOrder {
   patientAge: number;
   patientGender: string;
   testName: string;
-  category: 'Hematology' | 'Biochemistry' | 'Radiology' | 'Microbiology' | 'Cardiology';
+  category: string;
   orderedByDoctor: string;
   orderedAt: string;
   sampleType: string; // Blood, Urine, Serum, Swab, Sputum
@@ -247,6 +264,7 @@ export interface LabTestOrder {
   approvedBy?: string;
   reportUrl?: string;
   cost: number;
+  customFields?: Record<string, any>;
 }
 
 export interface PharmacyItem {
@@ -263,6 +281,11 @@ export interface PharmacyItem {
   supplier: string;
   rackLocation: string;
   requiresPrescription: boolean;
+  purchasePrice?: number;
+  scheme?: string;
+  discountPercentage?: number;
+  schemeRemarks?: string;
+  customFields?: Record<string, any>;
 }
 
 export type InjectionRoute = 'IV' | 'IM' | 'SC' | 'ID' | 'IV Infusion' | 'Subcutaneous' | 'Multi-Route';
@@ -290,6 +313,7 @@ export interface InjectionItem {
   scheduleDrug?: 'Schedule H' | 'Schedule H1' | 'Schedule X' | 'General Rx' | 'High Alert';
   rackLocation?: string;
   createdAt?: string;
+  customFields?: Record<string, any>;
   updatedAt?: string;
 }
 
@@ -491,6 +515,39 @@ export interface HospitalDailyBackupSnapshot {
   isAutoDaily?: boolean;
 }
 
+export type FormIdentifier =
+  | 'patient_registration'
+  | 'doctor_prescription'
+  | 'doctor_consultation'
+  | 'nurse_inpatient'
+  | 'nurse_shift_handover'
+  | 'nurse_medication_schedule'
+  | 'lab_test_order'
+  | 'pharmacy_dispense'
+  | 'billing_invoice'
+  | 'insurance_claim'
+  | 'injection_administration'
+  | 'narcotics_dispense'
+  | 'drug_allergy_record'
+  | 'rtv_vendor_memo';
+
+export type CustomFieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'checkbox';
+
+export interface DynamicFormField {
+  id: string;
+  formId: FormIdentifier;
+  fieldName: string;
+  label: string;
+  fieldType: CustomFieldType;
+  options?: string[];
+  placeholder?: string;
+  defaultValue?: any;
+  isCompulsory: boolean;
+  isVisible: boolean;
+  isSystemDefault?: boolean;
+  helpText?: string;
+}
+
 export interface HospitalFieldConfig {
   id: string;
   section: 'patient' | 'billing' | 'doctor' | 'pharmacy';
@@ -508,7 +565,6 @@ export type NavigationModule =
   | 'lims'
   | 'pharmacy'
   | 'injections'
-  | 'narcotics_register'
   | 'drug_safety'
   | 'expiry_tracker'
   | 'billing'
@@ -522,7 +578,8 @@ export type NavigationModule =
   | 'governance_customizer'
   | 'patient_portal'
   | 'medication_schedule'
-  | 'shift_handover';
+  | 'shift_handover'
+  | 'form_builder';
 
 export type RoleModuleMap = Record<UserRole, NavigationModule[]>;
 

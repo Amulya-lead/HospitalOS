@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Users, 
   Stethoscope, 
@@ -18,7 +18,16 @@ import {
   AlertOctagon,
   Hourglass,
   Receipt,
-  Sliders
+  Sliders,
+  Database,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronRight,
+  LayoutGrid,
+  Sun,
+  MapPin,
+  Activity,
+  Heart
 } from 'lucide-react';
 import { useHospitalOS, NavigationModule } from '../../context/HospitalOSContext';
 
@@ -39,103 +48,121 @@ interface SidebarProps {
 const DESK_ICON_ACCENTS: Partial<Record<NavigationModule, { active: string; idle: string; card: string }>> = {
   admin_payroll: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
+  },
+  form_builder: {
+    active: 'bg-[#1D3B23] text-white',
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   doctors: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   patients: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   operations: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   pharmacy: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   injections: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  narcotics_register: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   drug_safety: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   expiry_tracker: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   lims: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   billing: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   daily_transactions: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   insurance: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   salaries: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   medication_schedule: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   shift_handover: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  architecture: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   super_admin: {
     active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-    card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   },
   deletion_audit: {
     active: 'bg-rose-900 text-white',
-    idle: 'bg-[#E5E8CE] text-rose-900 border border-rose-300 group-hover:bg-rose-100',
-    card: 'bg-[#E5E8CE] border-2 border-rose-900 text-[#111D12]'
+    idle: 'bg-rose-50 text-rose-900 border border-rose-200 group-hover:bg-rose-100',
+    card: 'bg-white border-2 border-rose-900 text-[#111D12]'
+  },
+  governance_customizer: {
+    active: 'bg-[#1D3B23] text-white',
+    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
+    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
   }
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { activeModule, setActiveModule, metrics, currentRole, getAllowedModulesForRole, injections } = useHospitalOS();
+
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('hospital_os_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleCollapse = () => {
+    setIsCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('hospital_os_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const allowedModules = getAllowedModulesForRole(currentRole);
 
@@ -146,6 +173,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       sublabel: 'Issue Sector Credentials',
       icon: ShieldCheck,
       badge: 'Admin Desk',
+      badgeColor: 'bg-[#1D3B23] text-white'
+    },
+    {
+      id: 'form_builder',
+      label: 'Dynamic Forms Studio',
+      sublabel: 'Customize Patient, Rx & Role Forms',
+      icon: Sliders,
+      badge: 'Admin Studio',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
@@ -198,42 +233,34 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     },
     {
       id: 'pharmacy',
-      label: 'Pharmacy & Formulary',
-      sublabel: 'Stock, Dispense & Medicines',
+      label: 'Pharmacy & Medicines',
+      sublabel: 'Stock, Issue & Medicine List',
       icon: Pill,
       badge: `${metrics.pendingPrescriptions > 0 ? `${metrics.pendingPrescriptions} Reorder` : 'Normal'}`,
       badgeColor: metrics.pendingPrescriptions > 0 ? 'bg-[#CBD6BA] text-[#111D12]' : 'bg-[#E5E8CE] text-[#111D12]'
     },
     {
       id: 'injections',
-      label: 'Injections & Infusions',
-      sublabel: 'Vials, Ampoules & Cold Chain',
+      label: 'Injections & IV Drips',
+      sublabel: 'Vials, Injections & Drips',
       icon: Syringe,
-      badge: `${injections && injections.length > 0 ? `${injections.length} Vials` : 'Formulary'}`,
+      badge: `${injections && injections.length > 0 ? `${injections.length} Vials` : 'In Stock'}`,
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
-      id: 'narcotics_register',
-      label: 'Narcotics & Controlled Rx',
-      sublabel: 'Dual-Signatory Schedule X Register',
-      icon: ShieldAlert,
-      badge: 'Dual Sign-off',
-      badgeColor: 'bg-rose-100 text-rose-900 border border-rose-300'
-    },
-    {
       id: 'drug_safety',
-      label: 'Drug Allergy & Interaction',
-      sublabel: 'Contraindication & Safety Check',
+      label: 'Drug Allergy & Safety Check',
+      sublabel: 'Patient Allergy & Safety Check',
       icon: AlertOctagon,
-      badge: 'Safety Scan',
+      badge: 'Safety Check',
       badgeColor: 'bg-amber-100 text-amber-900 border border-amber-300'
     },
     {
       id: 'expiry_tracker',
-      label: 'Near-Expiry & Vendor Return',
-      sublabel: 'Expiry Watchlist & RTV Credits',
+      label: 'Near-Expiry & Returns',
+      sublabel: 'Expiring Medicines & Returns',
       icon: Hourglass,
-      badge: 'RTV Memos',
+      badge: 'Return Slips',
       badgeColor: 'bg-[#E5E8CE] text-[#111D12]'
     },
     {
@@ -253,7 +280,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       label: 'Daily Cashier & Ledger',
       sublabel: 'Day-by-Day Revenue & Cash/Card',
       icon: Receipt,
-      badge: 'Admin Only',
+      badge: 'Owner Only',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
@@ -269,28 +296,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       icon: ShieldCheck
     },
     {
-      id: 'architecture',
-      label: 'AWS & Oracle Cloud Hub',
-      sublabel: 'EC2, S3, OCI & Multi-Cloud',
-      icon: Cloud,
-      badge: 'Multi-Cloud',
-      badgeColor: 'bg-[#1D3B23] text-white'
-    },
-    {
-      id: 'governance_customizer',
-      label: 'Tabs, Fields & Daily Backups',
-      sublabel: 'Dynamic Hospital Customizer',
-      icon: Sliders,
-      badge: 'Admin Only',
-      badgeColor: 'bg-[#1D3B23] text-white'
-    },
-    {
       id: 'deletion_audit',
       label: 'Deleted Records Vault',
       sublabel: 'Anti-Fraud & Cash Audit Surveillance',
       icon: ShieldAlert,
       badge: 'Admin Only',
       badgeColor: 'bg-rose-700 text-white'
+    },
+    {
+      id: 'governance_customizer',
+      label: 'Daily Patient Backups',
+      sublabel: 'Day-to-Day Backup & Restore',
+      icon: Database,
+      badge: 'Admin Only',
+      badgeColor: 'bg-[#1D3B23] text-white'
     }
   ];
 
@@ -303,41 +322,66 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       {mobileOpen && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 z-40 bg-[#0E190F]/40  md:hidden animate-in fade-in"
+          className="fixed inset-0 z-40 bg-[#0E190F]/50 md:hidden animate-in fade-in"
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed md:sticky top-0 md:top-16 left-0 z-50 md:z-30 h-full md:h-[calc(100vh-4rem)] w-72 md:w-64 flex-shrink-0 border-r-2 border-[#CBD6BA] bg-white/95 md:bg-white/95  flex flex-col justify-between shadow-lg md:shadow-none transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`fixed md:sticky top-0 md:top-15 left-0 z-50 md:z-30 h-full md:h-[calc(100vh-3.75rem)] ${
+          isCollapsed ? 'w-20 md:w-20' : 'w-80 md:w-80 lg:w-84'
+        } flex-shrink-0 border-r border-[#E2E8DC] bg-white/95 backdrop-blur-2xl flex flex-col justify-between shadow-sm transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         {/* Top Nav Modules */}
-        <div className="p-3.5 space-y-3 overflow-y-auto">
-          {/* Mobile Header inside Drawer */}
-          <div className="flex items-center justify-between md:hidden pb-2 border-b border-[#CBD6BA]">
-            <span className="text-xs font-black uppercase tracking-wider text-[#111D12]">
-              Clinical Desks
-            </span>
-            <button
-              onClick={onCloseMobile}
-              className="p-1.5 rounded-lg text-[#2D4530] hover:text-[#111D12] hover:bg-[#E5E8CE]/60 transition"
-              aria-label="Close Menu"
-            >
-              <X className="w-4 h-4" />
-            </button>
+        <div className="p-3 space-y-3 overflow-y-auto">
+          {/* Header Row: Label & Collapse Toggle */}
+          <div className="flex items-center justify-between pb-2 border-b border-[#E2E8DC] px-1">
+            {!isCollapsed ? (
+              <div className="flex items-center justify-between w-full">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530] flex items-center gap-1.5">
+                  Clinical Workspaces
+                </span>
+                <div className="flex items-center gap-1">
+                  <div className="p-1 rounded-md text-[#2D4530]/60">
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </div>
+                  <button
+                    onClick={toggleCollapse}
+                    className="hidden md:flex p-1.5 rounded-lg text-[#2D4530] hover:text-[#111D12] hover:bg-stone-100 transition cursor-pointer"
+                    title="Collapse Sidebar"
+                    aria-label="Collapse Sidebar"
+                  >
+                    <PanelLeftClose className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={onCloseMobile}
+                    className="md:hidden p-1.5 rounded-lg text-[#2D4530] hover:text-[#111D12] hover:bg-stone-100 transition"
+                    aria-label="Close Menu"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="w-full flex justify-center">
+                <button
+                  onClick={toggleCollapse}
+                  className="hidden md:flex p-1.5 rounded-lg text-[#2D4530] hover:text-[#111D12] hover:bg-stone-100 transition cursor-pointer"
+                  title="Expand Sidebar"
+                  aria-label="Expand Sidebar"
+                >
+                  <PanelLeftOpen className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
-          <nav className="space-y-1">
+          <nav className="space-y-1.5">
             {visibleNavItems.map(item => {
               const Icon = item.icon;
               const isActive = activeModule === item.id;
-              const accent = DESK_ICON_ACCENTS[item.id] || {
-                active: 'bg-[#1D3B23] text-white',
-                idle: 'bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] group-hover:bg-[#CBD6BA]',
-                card: 'bg-[#E5E8CE] border-2 border-[#1D3B23] text-[#111D12]'
-              };
 
               return (
                 <button
@@ -346,34 +390,64 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
                     setActiveModule(item.id);
                     onCloseMobile?.();
                   }}
-                  className={`group w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-all duration-200 text-xs glidable glidable-pill ${
+                  title={isCollapsed ? `${item.label} — ${item.sublabel}` : undefined}
+                  className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer ${
+                    isCollapsed ? 'justify-center p-2.5' : 'px-3 py-2.5 justify-between'
+                  } ${
                     isActive
-                      ? `${accent.card} font-extrabold border-2 shadow-xs`
-                      : 'text-[#243D28] hover:text-[#0E190F] hover:bg-[#E5E8CE]/60 border border-transparent'
+                      ? 'bg-white text-[#111D12] font-black border-2 border-[#1D3B23] shadow-md'
+                      : 'bg-white/70 hover:bg-white text-[#2D4530] hover:text-[#111D12] border border-[#DCE4D6]/80 hover:border-[#CBD6BA] shadow-2xs hover:shadow-xs'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  {/* Active Left Indicator Pill */}
+                  {isActive && !isCollapsed && (
+                    <span className="absolute -left-[3px] top-1/2 -translate-y-1/2 w-1.5 h-6 rounded-r-full bg-[#1D3B23]" />
+                  )}
+
+                  <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
                     <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-all duration-200 shadow-xs ${
-                        isActive ? `${accent.active}` : accent.idle
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                        isActive
+                          ? 'bg-[#1D3B23] text-white shadow-xs'
+                          : 'bg-[#F4F7EE] text-[#1D3B23] group-hover:bg-[#E8EFE3] border border-[#CBD6BA]/50'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className="w-4 h-4" />
                     </div>
-                    <div className="truncate">
-                      <p className="truncate leading-tight text-[#111D12] font-bold">{item.label}</p>
-                      <p className="text-[10px] text-[#2D4530] truncate leading-tight font-medium mt-0.5">
-                        {item.sublabel}
-                      </p>
-                    </div>
+
+                    {!isCollapsed && (
+                      <div className="min-w-0 pr-1 text-left">
+                        <p className={`truncate leading-snug text-xs tracking-tight ${
+                          isActive ? 'font-extrabold text-[#111D12]' : 'font-semibold text-[#111D12]'
+                        }`}>
+                          {item.label}
+                        </p>
+                        <p className={`text-[10px] truncate leading-tight font-medium mt-0.5 ${
+                          isActive ? 'text-[#1D3B23] font-bold' : 'text-[#2D4530]/75'
+                        }`}>
+                          {item.sublabel}
+                        </p>
+                      </div>
+                    )}
                   </div>
 
-                  {item.badge && (
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap ml-1.5 tabular-nums ${
-                      item.badgeColor || 'bg-[#E5E8CE] text-[#111D12] border border-[#CBD6BA]'
-                    }`}>
-                      {item.badge}
-                    </span>
+                  {!isCollapsed && (
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {item.badge && (
+                        <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold whitespace-nowrap tabular-nums shadow-2xs transition-colors ${
+                          isActive
+                            ? 'bg-[#1D3B23] text-white'
+                            : item.badgeColor?.includes('rose')
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        }`}>
+                          {item.badge}
+                        </span>
+                      )}
+                      <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        isActive ? 'text-[#1D3B23] translate-x-0.5' : 'text-[#2D4530]/40 group-hover:text-[#111D12]'
+                      }`} />
+                    </div>
                   )}
                 </button>
               );
@@ -381,23 +455,67 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           </nav>
         </div>
 
-        {/* Bottom Role Info */}
-        <div className="p-3.5 border-t-2 border-[#CBD6BA] bg-[#F4F7EA]">
-          <div className="flex items-center gap-2 text-xs text-[#111D12]">
-            <ShieldCheck className="w-4 h-4 text-[#1D3B23] flex-shrink-0" />
-            <span className="font-extrabold text-[#111D12] text-[11px]">Hospital Governance & Security</span>
+        {/* Bottom Healthcare Promotional Card, Role Governance & Weather Footer */}
+        {!isCollapsed ? (
+          <div className="p-3 space-y-2.5">
+            {/* Promotional Healthcare Card - Matches Reference Image */}
+            <div className="rounded-2xl overflow-hidden border border-[#DCE4D6] bg-gradient-to-b from-[#F4F7EE] to-white shadow-xs transition-all duration-300 hover:shadow-md group">
+              <div className="relative h-28 w-full overflow-hidden bg-emerald-950/5">
+                <img
+                  src="/images/healthcare-card.webp"
+                  alt="Healthcare"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-white via-white/70 to-transparent" />
+                <div className="absolute top-2.5 left-3">
+                  <div className="w-7 h-7 rounded-lg bg-[#1D3B23] text-white flex items-center justify-center shadow-xs">
+                    <Heart className="w-3.5 h-3.5 text-emerald-200 fill-emerald-200/40" />
+                  </div>
+                </div>
+                <div className="absolute bottom-2.5 left-3 right-3 text-left">
+                  <h4 className="font-display font-black text-xs text-[#111D12] leading-tight">
+                    Better Care. Healthier Tomorrow.
+                  </h4>
+                  <p className="text-[10px] text-[#2D4530] font-semibold italic mt-0.5">
+                    Together for a healthier community.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Role Governance Capsule */}
+            <div className="p-2.5 rounded-2xl bg-white border border-[#DCE4D6] shadow-2xs flex items-center justify-between cursor-pointer hover:border-[#1D3B23]/40 transition">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                </span>
+                <ShieldCheck className="w-3.5 h-3.5 text-[#1D3B23] flex-shrink-0" />
+                <div className="text-left">
+                  <span className="font-black text-[#111D12] text-[10px] uppercase tracking-wider block">Role Governance</span>
+                  <span className="text-[9.5px] text-[#2D4530] font-medium block">Pharmacy: formulary dispensing &amp; ledger</span>
+                </div>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-[#2D4530]/50" />
+            </div>
+
+            {/* Weather & Location Footer */}
+            <div className="px-3 py-1.5 rounded-xl bg-[#F8FAF6] border border-[#DCE4D6] flex items-center justify-between text-[11px] text-[#2D4530]">
+              <span className="flex items-center gap-1.5 font-bold text-[#111D12]">
+                <Sun className="w-3.5 h-3.5 text-amber-500" /> 30°C <span className="font-normal text-[#2D4530]">Sunny</span>
+              </span>
+              <span className="flex items-center gap-1 font-semibold text-[#2D4530]">
+                <MapPin className="w-3 h-3 text-emerald-700" /> Hyderabad
+              </span>
+            </div>
           </div>
-          <p className="text-[10px] text-[#2D4530] mt-1 leading-snug font-medium">
-            {currentRole === 'doctor' && 'Doctor OPD desk: add physicians, manage chambers & schedules.'}
-            {currentRole === 'nurse' && 'Nurse authority over all ward charts & beds.'}
-            {currentRole === 'admin' && 'Primary Administrator: provision and govern hospital sector credentials.'}
-            {currentRole === 'pharmacist' && 'Formulary dispensing & medicine management.'}
-            {currentRole === 'lab_tech' && 'Specimen tests & diagnostic report approval.'}
-            {currentRole === 'accountant' && 'Billing invoices, claims, staff/doctor salaries & equipment.'}
-            {currentRole === 'receptionist' && 'Patient registration, EMR & OPD check-in.'}
-            {currentRole === 'patient' && 'Personal health records & prescriptions.'}
-          </p>
-        </div>
+        ) : (
+          <div className="p-2 mb-2 flex flex-col items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-white border border-[#DCE4D6] flex items-center justify-center text-[#1D3B23] shadow-xs cursor-pointer hover:bg-emerald-50 transition" title="HospitalOS Clinical Governance">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+        )}
       </aside>
     </>
   );

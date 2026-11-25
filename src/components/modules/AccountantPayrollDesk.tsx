@@ -86,20 +86,20 @@ export const AccountantPayrollDesk: React.FC = () => {
 
   // Bonus Modal State
   const [bonusModalEmp, setBonusModalEmp] = useState<StaffEmployee | null>(null);
-  const [bonusAmount, setBonusAmount] = useState('5000');
-  const [bonusReason, setBonusReason] = useState('Performance & Clinical Overtime');
+  const [bonusAmount, setBonusAmount] = useState('');
+  const [bonusReason, setBonusReason] = useState('');
 
   // Deduction Modal State
   const [deductModalEmp, setDeductModalEmp] = useState<StaffEmployee | null>(null);
-  const [deductAmount, setDeductAmount] = useState('2000');
-  const [deductReason, setDeductReason] = useState('Unpaid Leaves & Roster Adjustment');
+  const [deductAmount, setDeductAmount] = useState('');
+  const [deductReason, setDeductReason] = useState('');
 
   // Leave Management Modal State
   const [leaveModalEmp, setLeaveModalEmp] = useState<StaffEmployee | null>(null);
-  const [leaveDaysInput, setLeaveDaysInput] = useState('1');
+  const [leaveDaysInput, setLeaveDaysInput] = useState('');
   const [leaveAllowanceInput, setLeaveAllowanceInput] = useState('18');
   const [leaveType, setLeaveType] = useState<'Casual Leave' | 'Sick Leave' | 'Earned Leave' | 'Emergency Leave'>('Casual Leave');
-  const [leaveReason, setLeaveReason] = useState('Personal & Medical Leave');
+  const [leaveReason, setLeaveReason] = useState('');
   const [leaveAttendanceStatus, setLeaveAttendanceStatus] = useState<StaffEmployee['attendanceStatus']>('On Leave');
 
   // Payslip Voucher Modal State
@@ -415,7 +415,6 @@ export const AccountantPayrollDesk: React.FC = () => {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#1D3B23]" />
           <input
             type="text"
-            placeholder="Search staff by name, email, department..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border-2 border-[#CBD6BA] text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
@@ -781,7 +780,6 @@ export const AccountantPayrollDesk: React.FC = () => {
                 <label className="font-bold text-[#111D12] block">Leave Reason &amp; Clinical Notes</label>
                 <input
                   type="text"
-                  placeholder="e.g. Medical examination leave approved by HOD"
                   value={leaveReason}
                   onChange={e => setLeaveReason(e.target.value)}
                   className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -866,7 +864,6 @@ export const AccountantPayrollDesk: React.FC = () => {
                   required
                   value={bonusReason}
                   onChange={e => setBonusReason(e.target.value)}
-                  placeholder="e.g. Critical Care Night Shift OT Incentive"
                   className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
                 />
               </div>
@@ -971,7 +968,6 @@ export const AccountantPayrollDesk: React.FC = () => {
                   required
                   value={deductReason}
                   onChange={e => setDeductReason(e.target.value)}
-                  placeholder="e.g. Unpaid Leave Adjustment / Advance"
                   className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
                 />
               </div>

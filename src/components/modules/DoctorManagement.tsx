@@ -23,11 +23,13 @@ import {
   ChevronRight,
   ChevronDown,
   AlertTriangle,
-  FlaskConical
+  FlaskConical,
+  Sliders
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { StaffEmployee, Patient } from '../../types';
 import { STANDARD_DEPARTMENTS } from '../../data/hospitalConstants';
+import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
 
 const DOC_CARD_THEMES = [
   'bg-[#1D4840]',
@@ -60,6 +62,7 @@ export interface PrescriptionSlip {
   medicines: PrescribedDrugItem[];
   dietaryAdvice: string;
   followUp: string;
+  customFields?: Record<string, any>;
 }
 
 const STORAGE_KEY_PRESCRIPTIONS = 'hospital_os_doctor_prescriptions';
@@ -69,14 +72,39 @@ export const DoctorManagement: React.FC = () => {
     staff, 
     patients, 
     removeStaffMember, 
+    updatePatient,
     currentTenant,
     setActiveModule, 
     currentUser, 
     currentRole, 
     getAllowedModulesForRole,
-    addLabTest
+    addLabTest,
+    getFieldsForForm,
+    dynamicFormFields
   } = useHospitalOS();
   const allowedModules = getAllowedModulesForRole(currentRole);
+
+  // Dynamic Custom Form Fields for Prescription (Configured via Admin Studio)
+  const [rxCustomFieldValues, setRxCustomFieldValues] = useState<Record<string, any>>({});
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+  const activeRxCustomFields = useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('doctor_prescription').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
+
+  // Synchronized field policy helpers from Admin Dynamic Form Studio
+  const isRxFieldMandatory = (fieldName: string): boolean => {
+    const f = dynamicFormFields.find(
+      field => field.formId === 'doctor_prescription' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isCompulsory : false;
+  };
+
+  const isRxFieldVisible = (fieldName: string): boolean => {
+    const f = dynamicFormFields.find(
+      field => field.formId === 'doctor_prescription' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isVisible : true;
+  };
 
   const [expandedRxIds, setExpandedRxIds] = useState<Record<string, boolean>>({});
   const [showPhysiciansDirectory, setShowPhysiciansDirectory] = useState(false);
@@ -124,6 +152,7 @@ export const DoctorManagement: React.FC = () => {
   // Form State for Writing Prescription (Starts clean with zero autofill)
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [rxDiagnosis, setRxDiagnosis] = useState('');
+  const [rxDepartment, setRxDepartment] = useState('Cardiology');
   const [rxDietAdvice, setRxDietAdvice] = useState('');
   const [rxFollowUp, setRxFollowUp] = useState('');
   const [rxMedicines, setRxMedicines] = useState<PrescribedDrugItem[]>([
@@ -147,10 +176,70 @@ export const DoctorManagement: React.FC = () => {
     [staff]
   );
 
-  const departments = useMemo(
-    () => ['ALL', ...Array.from(new Set(doctorList.map(d => d.department)))],
-    [doctorList]
-  );
+  const activeDoctorStaff = useMemo(() => {
+    return doctorList.find(d => d.name === currentUser.name || d.id === currentUser.id);
+  }, [doctorList, currentUser]);
+
+  const defaultDoctorDept = useMemo(() => {
+    if (currentUser.department && currentUser.department !== 'Hospital Administration & Governance' && currentUser.department !== 'General') {
+      return currentUser.department;
+    }
+    return activeDoctorStaff?.department || 'Cardiology';
+  }, [currentUser, activeDoctorStaff]);
+
+  // Set default rxDepartment whenever doctor identity or department initializes
+  useEffect(() => {
+    if (defaultDoctorDept) {
+      setRxDepartment(defaultDoctorDept);
+    }
+  }, [defaultDoctorDept]);
+
+  const departments = useMemo(() => {
+    const fromDocs = doctorList.map(d => d.department).filter(Boolean);
+    const set = new Set(['ALL', ...STANDARD_DEPARTMENTS, ...fromDocs]);
+    return Array.from(set);
+  }, [doctorList]);
+
+  // Department Isolation:
+  // If logged in as Doctor or a department filter chip is chosen, isolate view to that department.
+  // For example, a Cardiology doctor only sees Cardiology patients and Cardiology prescriptions.
+  const effectiveDoctorDept = useMemo(() => {
+    if (selectedDept !== 'ALL') return selectedDept;
+    if (currentRole === 'doctor' || currentUser.role === 'doctor') {
+      return defaultDoctorDept;
+    }
+    return 'ALL';
+  }, [selectedDept, currentRole, currentUser.role, defaultDoctorDept]);
+
+  // Patients eligible for prescription under this doctor/department:
+  // If a patient was previously filled or registered under Cardiology, only Cardiology doctor sees them.
+  // Unassigned new patients without any department history can also be diagnosed.
+  const eligiblePatientsForRx = useMemo(() => {
+    if (effectiveDoctorDept === 'ALL') return patients;
+    const targetDept = effectiveDoctorDept.toLowerCase();
+
+    return patients.filter(p => {
+      // 1. Patient directly assigned to this department
+      if (p.department) {
+        return p.department.toLowerCase().includes(targetDept);
+      }
+      // 2. Patient has prescription filled under this department
+      const hasRxInDept = prescriptions.some(
+        rx => rx.patientId === p.id && (rx.department || '').toLowerCase().includes(targetDept)
+      );
+      if (hasRxInDept) return true;
+      // 3. Patient assigned to a doctor of this department
+      if (p.assignedDoctorName) {
+        const doc = doctorList.find(d => d.name.toLowerCase() === p.assignedDoctorName.toLowerCase());
+        if (doc && doc.department.toLowerCase().includes(targetDept)) return true;
+      }
+      // 4. Fresh unassigned patient with no prior departmental history
+      const hasAnyDepartmentHistory = Boolean(
+        p.department || prescriptions.some(rx => rx.patientId === p.id)
+      );
+      return !hasAnyDepartmentHistory;
+    });
+  }, [patients, effectiveDoctorDept, prescriptions, doctorList]);
 
   const assignedCountByDocId = useMemo(() => {
     const counts = new Map<string, number>();
@@ -188,15 +277,25 @@ export const DoctorManagement: React.FC = () => {
   const filteredPrescriptions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return prescriptions.filter(rx => {
+      // Department Isolation: Only show prescriptions belonging to the doctor's department (e.g. Cardiology)
+      if (effectiveDoctorDept !== 'ALL') {
+        const rxDept = (rx.department || '').toLowerCase();
+        const targetDept = effectiveDoctorDept.toLowerCase();
+        if (!rxDept.includes(targetDept) && !targetDept.includes(rxDept)) {
+          return false;
+        }
+      }
+
       if (!q) return true;
       return (
         rx.id.toLowerCase().includes(q) ||
         rx.patientName.toLowerCase().includes(q) ||
         rx.diagnosis.toLowerCase().includes(q) ||
-        rx.doctorName.toLowerCase().includes(q)
+        rx.doctorName.toLowerCase().includes(q) ||
+        (rx.department && rx.department.toLowerCase().includes(q))
       );
     });
-  }, [prescriptions, search]);
+  }, [prescriptions, search, effectiveDoctorDept]);
 
   // Handle adding another medicine row
   const handleAddMedicineRow = () => {
@@ -232,7 +331,7 @@ export const DoctorManagement: React.FC = () => {
   // Submit Prescription
   const handleCreatePrescriptionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetPatient = patients.find(p => p.id === selectedPatientId) || patients[0];
+    const targetPatient = eligiblePatientsForRx.find(p => p.id === selectedPatientId) || patients.find(p => p.id === selectedPatientId) || eligiblePatientsForRx[0] || patients[0];
     if (!targetPatient) {
       showToast('Please select a registered patient.');
       return;
@@ -249,12 +348,32 @@ export const DoctorManagement: React.FC = () => {
       return;
     }
 
+    // Dynamic Form Mandatory System Field Validations
+    if (isRxFieldMandatory('dietAdvice') && !rxDietAdvice.trim()) {
+      showToast('Dietary & Lifestyle Advice is required by prescription policy.');
+      return;
+    }
+    if (isRxFieldMandatory('followUp') && !rxFollowUp.trim()) {
+      showToast('Follow-Up Schedule is required by prescription policy.');
+      return;
+    }
+
+    // Validate any custom compulsory prescription fields configured by Admin
+    for (const cf of activeRxCustomFields) {
+      if (cf.isCompulsory && (!rxCustomFieldValues[cf.fieldName] || String(rxCustomFieldValues[cf.fieldName]).trim() === '')) {
+        showToast(`"${cf.label}" is required by institutional prescription policy.`);
+        return;
+      }
+    }
+
     const activeDoctor = doctorList.find(d => d.name === currentUser.name) || doctorList[0] || {
       id: 'DOC-101',
       name: currentUser.name || 'Duty Medical Officer',
       designation: 'Consultant Physician',
-      department: 'General Medicine'
+      department: rxDepartment || 'Cardiology'
     };
+
+    const finalDepartment = rxDepartment.trim() || activeDoctor.department || 'Cardiology';
 
     const newRx: PrescriptionSlip = {
       id: 'RX-' + Math.floor(10000 + Math.random() * 90000),
@@ -265,14 +384,23 @@ export const DoctorManagement: React.FC = () => {
       doctorId: activeDoctor.id,
       doctorName: activeDoctor.name,
       doctorDesignation: activeDoctor.designation,
-      department: activeDoctor.department,
+      department: finalDepartment,
       date: new Date().toISOString().slice(0, 10),
       diagnosis: rxDiagnosis.trim(),
       vitalsSummary: `Temp: ${targetPatient.vitals.temperature} • BP: ${targetPatient.vitals.bloodPressure} • Pulse: ${targetPatient.vitals.pulseRate} bpm • SpO2: ${targetPatient.vitals.spO2}%`,
       medicines: validMedicines,
       dietaryAdvice: rxDietAdvice.trim(),
-      followUp: rxFollowUp.trim()
+      followUp: rxFollowUp.trim(),
+      customFields: Object.keys(rxCustomFieldValues).length > 0 ? { ...rxCustomFieldValues } : undefined
     };
+
+    // Update the patient so they are bound under this department (e.g. Cardiology doctor isolation)
+    updatePatient(targetPatient.id, {
+      department: finalDepartment,
+      recentDiagnosis: rxDiagnosis.trim(),
+      assignedDoctorName: activeDoctor.name,
+      assignedDoctorId: activeDoctor.id
+    });
 
     const updatedPrescriptions = [newRx, ...prescriptions];
     setPrescriptions(updatedPrescriptions);
@@ -290,7 +418,7 @@ export const DoctorManagement: React.FC = () => {
         patientGender: targetPatient.gender,
         testName: selectedLabPanel,
         category: 'Biochemistry',
-        sampleType: 'Serum (Gold / SST)',
+        sampleType: 'Clinical Sample',
         cost: 650,
         orderedByDoctor: activeDoctor.name,
         status: 'Ordered'
@@ -307,6 +435,7 @@ export const DoctorManagement: React.FC = () => {
     setRxDiagnosis('');
     setRxDietAdvice('');
     setRxFollowUp('');
+    setRxCustomFieldValues({});
     setOrderLabTestWithRx(false);
     setRxMedicines([
       {
@@ -332,34 +461,167 @@ export const DoctorManagement: React.FC = () => {
         </div>
       )}
 
-      {/* Architectural Photographic Banner */}
-      <div className="workspace-banner p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
-            <span>Clinical OPD &bull; {doctorList.length} Active Physicians &bull; {prescriptions.length} Prescriptions Issued</span>
+      {/* Architectural Photographic Banner — Lavish Clinical Composition */}
+      <div className="relative w-full rounded-3xl overflow-hidden bg-gradient-to-r from-[#062319] via-[#0B3A2B] to-[#124B39] border border-emerald-500/25 shadow-2xl min-h-[200px] flex flex-col md:flex-row md:items-center justify-between p-6 sm:p-8 gap-6">
+        {/* Right Hospital Building Exterior Blended Seamlessly with Full Color */}
+        <div className="absolute right-0 top-0 bottom-0 w-1/2 lg:w-[50%] pointer-events-none select-none overflow-hidden">
+          <img
+            src="/images/hospital-hero.webp"
+            alt="Hospital Architecture"
+            className="w-full h-full object-cover object-left opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062319] via-[#062319]/75 to-transparent" />
+        </div>
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-5 max-w-2xl">
+          {/* Glowing Stethoscope Orb */}
+          <div className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-gradient-to-br from-teal-400/40 via-emerald-600/30 to-emerald-950/80 p-1 flex items-center justify-center shadow-[0_0_35px_rgba(20,184,166,0.3)] border border-teal-300/40 shrink-0">
+            <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-white via-emerald-50 to-teal-50 flex items-center justify-center shadow-inner border border-white/60">
+              <Stethoscope className="w-8 h-8 text-emerald-700" />
+            </div>
           </div>
-          <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
-            <Stethoscope className="w-6 h-6 text-hospital-300" />
-            <span>Doctor Clinical Desk &amp; Prescriptions</span>
-          </h2>
-          <p className="text-xs sm:text-sm text-hospital-50 max-w-2xl">
-            Write digital medical prescriptions (Rx), review patient diagnoses, prescribe pharmacological regimens, and view OPD chamber schedules.
-          </p>
+
+          <div className="space-y-2 text-white">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-[11px] font-black uppercase tracking-wider text-emerald-300 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>CLINICAL OPD &bull; {doctorList.length} PHYSICIANS &bull; {prescriptions.length} PRESCRIPTIONS</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+              Doctor Clinical Desk &amp; Prescriptions
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-100/85 max-w-xl font-medium leading-relaxed">
+              Write digital medical prescriptions (Rx), review patient diagnoses, prescribe pharmacological regimens, and view OPD chamber schedules.
+            </p>
+          </div>
         </div>
 
         {/* Primary Action Button: Write Prescription */}
-        <button
-          onClick={() => {
-            if (patients.length > 0 && !selectedPatientId) {
-              setSelectedPatientId(patients[0].id);
-            }
-            setIsWritePrescriptionOpen(true);
-          }}
-          className="px-5 py-3 rounded-xl bg-white hover:bg-[#F8FAF4] text-[#111D12] font-extrabold text-xs inline-flex items-center gap-2 shadow-xl hover:shadow-2xl transition active:scale-[0.98] flex-shrink-0 cursor-pointer border border-[#CBD6BA]"
-        >
-          <FileText className="w-4 h-4 text-[#1D3B23]" />
-          <span>Write Prescription (Rx)</span>
-        </button>
+        <div className="relative z-10 flex items-center gap-3 flex-wrap flex-shrink-0">
+          <button
+            onClick={() => {
+              if (patients.length > 0 && !selectedPatientId) {
+                setSelectedPatientId(patients[0].id);
+              }
+              setIsWritePrescriptionOpen(true);
+            }}
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+          >
+            <FileText className="w-4 h-4 text-white" />
+            <span>+ Write Prescription (Rx)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Lavish Doctor OPD KPI Metric Tiles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Prescriptions Written */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F6F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Digital Prescriptions</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 transition-transform">
+              <FileText className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-[#111D12] mt-2.5 tabular-nums tracking-tight">
+            {prescriptions.length} <span className="text-base font-bold text-[#2D4530]">Slips</span>
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Digitally signed OPD medical charts</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-500/5 blur-xl" />
+        </div>
+
+        {/* Patients Queue */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F8F6] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-teal-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900">Patients in System</span>
+            <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-800 group-hover:scale-110 transition-transform">
+              <UserCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-teal-950 mt-2.5 tabular-nums tracking-tight">
+            {patients.length} <span className="text-base font-bold text-teal-800">Patients</span>
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-teal-500" />
+            <span>OPD &amp; Inpatient clinical charts</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-teal-500/5 blur-xl" />
+        </div>
+
+        {/* Consultant Doctors */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F7F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Active Doctors</span>
+            <div className="w-8 h-8 rounded-xl bg-[#1D3B23]/10 border border-[#1D3B23]/20 flex items-center justify-center text-[#1D3B23] group-hover:scale-110 transition-transform">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-[#1D3B23] mt-2.5 tabular-nums tracking-tight">
+            {doctorList.length} <span className="text-base font-bold text-[#2D4530]">Physicians</span>
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span>Multi-speciality OPD chamber coverage</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
+        </div>
+
+        {/* LIMS Lab Requisitions */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F7F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-emerald-800/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#064e3b]">Laboratory LIMS</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-600/10 border border-emerald-600/20 flex items-center justify-center text-[#064e3b] group-hover:scale-110 transition-transform">
+              <FlaskConical className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-[#064e3b] mt-2.5 tabular-nums tracking-tight">
+            Biochemistry Synced
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-600" />
+            <span>Instant test requisition pipeline</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-600/5 blur-xl" />
+        </div>
+      </div>
+
+      {/* Department Isolation Filter & Scope Badge */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white border border-[#CBD6BA] shadow-2xs">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] text-xs font-black">
+            <Building2 className="w-3.5 h-3.5 text-[#1D3B23]" />
+            <span>
+              {effectiveDoctorDept !== 'ALL'
+                ? `Department Scoped: ${effectiveDoctorDept}`
+                : 'All Hospital Departments'}
+            </span>
+          </div>
+          {effectiveDoctorDept !== 'ALL' && (
+            <span className="text-xs font-semibold text-[#2D4530]">
+              &bull; Only <strong>{effectiveDoctorDept}</strong> doctor sees these patients and prescriptions
+            </span>
+          )}
+        </div>
+
+        {/* Quick Department Filter Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          {departments.slice(0, 8).map(dept => (
+            <button
+              key={dept}
+              type="button"
+              onClick={() => setSelectedDept(dept)}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                (selectedDept === dept || (selectedDept === 'ALL' && dept === effectiveDoctorDept))
+                  ? 'bg-[#1D3B23] text-white shadow-xs'
+                  : 'bg-[#F7F9F4] hover:bg-[#E5E8CE] text-[#2D4530] border border-[#CBD6BA]'
+              }`}
+            >
+              {dept}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Single Unified Header Bar: Prescriptions Count, Optional Physicians Drawer & Search */}
@@ -367,7 +629,7 @@ export const DoctorManagement: React.FC = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#E5E8CE]/80 border border-[#CBD6BA] text-[#1D3B23] font-extrabold text-xs shadow-2xs">
             <FileText className="w-3.5 h-3.5 text-[#1D3B23]" />
-            <span>Digital Prescriptions ({prescriptions.length})</span>
+            <span>Digital Prescriptions ({filteredPrescriptions.length}{effectiveDoctorDept !== 'ALL' ? ` in ${effectiveDoctorDept}` : ''})</span>
           </div>
 
           <button
@@ -380,7 +642,7 @@ export const DoctorManagement: React.FC = () => {
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>{showPhysiciansDirectory ? 'Hide Physicians' : 'OPD Chamber Roster'} ({doctorList.length})</span>
+            <span>{showPhysiciansDirectory ? 'Hide Doctors' : 'OPD Doctors List'} ({doctorList.length})</span>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showPhysiciansDirectory ? 'rotate-180' : ''}`} />
           </button>
         </div>
@@ -392,8 +654,7 @@ export const DoctorManagement: React.FC = () => {
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search prescriptions by patient name, Rx ID, diagnosis..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 placeholder:text-hospital-700 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
           />
         </div>
       </div>
@@ -427,28 +688,29 @@ export const DoctorManagement: React.FC = () => {
               return (
                 <div
                   key={rx.id}
-                  className="rounded-2xl border-2 border-[#CBD6BA] bg-white overflow-hidden shadow-2xs hover:border-[#1D3B23]/40 transition duration-150"
+                  className="rounded-3xl border border-[#CBD6BA] bg-gradient-to-r from-white via-[#FAFBF8] to-[#F5F8F0] overflow-hidden shadow-xs hover:shadow-lg hover:border-[#1D3B23]/40 transition-all duration-300 hover:-translate-y-0.5 group"
                 >
-                  {/* Single Box Main Row */}
+                  {/* Single Box Main Row — Lavish Doctor Rx Card */}
                   <div
                     onClick={() => toggleRxDropdown(rx.id)}
-                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer hover:bg-[#F8FAF4] transition"
+                    className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 cursor-pointer hover:bg-white/60 transition"
                   >
                     {/* Left: Icon & Prescription Identity */}
                     <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-[#1D3B23] text-white font-serif font-bold text-lg flex items-center justify-center flex-shrink-0 shadow-xs">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1D3B23] via-[#122818] to-[#0A180E] text-white font-serif font-black text-xl flex items-center justify-center flex-shrink-0 shadow-md shadow-[#1D3B23]/25 border border-emerald-400/20 group-hover:scale-105 transition-transform">
                         ℞
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="font-display font-extrabold text-base text-hospital-950">
+                          <h4 className="font-display font-black text-base text-hospital-950 capitalize">
                             {rx.patientName}
                           </h4>
                           <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA]">
                             {rx.id}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            {rx.medicines.length} {rx.medicines.length === 1 ? 'Medicine' : 'Medicines Prescribed'}
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
+                            <Pill className="w-3 h-3 text-emerald-700" />
+                            <span>{rx.medicines.length} {rx.medicines.length === 1 ? 'Medicine' : 'Medicines Prescribed'}</span>
                           </span>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap text-xs text-[#2D4530] font-medium mt-1">
@@ -456,7 +718,10 @@ export const DoctorManagement: React.FC = () => {
                           <span className="text-hospital-300">&bull;</span>
                           <span>Prescribed: <strong className="text-hospital-900">{rx.date}</strong></span>
                           <span className="text-hospital-300">&bull;</span>
-                          <span>Physician: <strong className="text-hospital-900">{rx.doctorName}</strong></span>
+                          <span className="flex items-center gap-1 font-semibold text-hospital-900">
+                            <Stethoscope className="w-3.5 h-3.5 text-[#1D3B23]" />
+                            {rx.doctorName}
+                          </span>
                         </div>
                         <p className="text-xs text-hospital-700 mt-1 line-clamp-1">
                           <span className="font-bold text-hospital-900">Diagnosis:</span> {rx.diagnosis}
@@ -465,7 +730,7 @@ export const DoctorManagement: React.FC = () => {
                     </div>
 
                     {/* Right: Actions */}
-                    <div className="flex items-center gap-2 flex-shrink-0 self-end lg:self-auto" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center gap-2 flex-shrink-0 self-end xl:self-auto" onClick={(e) => e.stopPropagation()}>
                       <button
                         title="Delete Prescription"
                         onClick={() => {
@@ -474,24 +739,28 @@ export const DoctorManagement: React.FC = () => {
                             showToast(`Deleted prescription ${rx.id}.`);
                           }
                         }}
-                        className="p-2 rounded-xl text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition cursor-pointer"
+                        className="p-2 rounded-xl text-hospital-700 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
 
                       <button
                         onClick={() => setViewingPrescription(rx)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#E5E8CE] text-[#1D3B23] text-xs font-bold border border-[#CBD6BA] shadow-2xs transition active:scale-95 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F2F5EB] text-[#1D3B23] text-xs font-bold border border-[#CBD6BA] shadow-2xs hover:shadow-xs transition active:scale-95 cursor-pointer"
                       >
-                        <Printer className="w-3.5 h-3.5" />
+                        <Printer className="w-3.5 h-3.5 text-[#1D3B23]" />
                         <span>View &amp; Print Rx Slip</span>
                       </button>
 
                       <button
                         onClick={() => toggleRxDropdown(rx.id)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#111D12] text-white text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer"
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer ${
+                          isExpanded
+                            ? 'bg-stone-200 hover:bg-stone-300 text-stone-800'
+                            : 'bg-[#1D3B23] hover:bg-[#122818] text-white'
+                        }`}
                       >
-                        <span>{isExpanded ? 'Close' : 'View Dropdown'}</span>
+                        <span>{isExpanded ? 'Close Details' : 'View Details'}</span>
                         <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                       </button>
                     </div>
@@ -581,6 +850,23 @@ export const DoctorManagement: React.FC = () => {
                             Dietary &amp; General Clinical Advice:
                           </span>
                           <p className="text-amber-950 font-medium">{rx.dietaryAdvice}</p>
+                        </div>
+                      )}
+
+                      {/* Dynamic Custom Clinical Fields (Form Studio) */}
+                      {rx.customFields && Object.keys(rx.customFields).length > 0 && (
+                        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-1.5">
+                          <span className="font-extrabold text-emerald-950 uppercase text-[10px] tracking-wider block">
+                            Additional Clinical Fields (Form Studio):
+                          </span>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {Object.entries(rx.customFields).map(([k, v]) => (
+                              <div key={k} className="bg-white p-2 rounded-lg border border-emerald-200/60">
+                                <span className="text-[10px] text-emerald-800 font-bold block uppercase">{k.replace(/_/g, ' ')}</span>
+                                <span className="font-bold text-[#111D12] text-xs">{String(v)}</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -767,31 +1053,62 @@ export const DoctorManagement: React.FC = () => {
                   <p className="text-[11px] text-[#2D4530] font-medium">Issue digital prescription with doctor sign-off &amp; pharmacy routing</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsWritePrescriptionOpen(false)}
-                className="text-[#2D4530] hover:text-[#111D12] p-1.5 rounded-lg hover:bg-[#E5E8CE]/60 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {currentRole === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomizerOpen(!isCustomizerOpen)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E5E8CE] hover:bg-[#d8dcba] text-[#1D3B23] border border-[#CBD6BA] text-xs font-bold transition cursor-pointer shadow-xs"
+                    title="Edit form format - add or delete fields"
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-[#1D3B23]" />
+                    <span>{isCustomizerOpen ? 'Close Format Editor' : '⚙️ Edit Form Format / Add Field'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsWritePrescriptionOpen(false)}
+                  className="text-[#2D4530] hover:text-[#111D12] p-1.5 rounded-lg hover:bg-[#E5E8CE]/60 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
+
+            {/* Inline Form Customizer: Only accessible in Admin portal */}
+            {currentRole === 'admin' && isCustomizerOpen && (
+              <div className="px-5 pt-3">
+                <InlineFormCustomizer
+                  formId="doctor_prescription"
+                  isOpen={isCustomizerOpen}
+                  onClose={() => setIsCustomizerOpen(false)}
+                  accentTitle="Doctor Prescription Form Format"
+                />
+              </div>
+            )}
 
             {/* Scrollable Form Body */}
             <form onSubmit={handleCreatePrescriptionSubmit} className="flex-1 overflow-y-auto flex flex-col">
               <div className="p-5 sm:p-6 space-y-4 flex-1 overflow-y-auto">
-                {/* Patient Selection & Consulting Doctor Info */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Patient Selection, Consulting Doctor & Clinical Department */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-xs font-bold text-[#111D12] block mb-1">Select Patient *</label>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">
+                      Select Patient *
+                      {effectiveDoctorDept !== 'ALL' && (
+                        <span className="text-[10px] text-emerald-800 font-bold ml-1">({effectiveDoctorDept})</span>
+                      )}
+                    </label>
                     <select
                       value={selectedPatientId}
                       onChange={e => setSelectedPatientId(e.target.value)}
                       required
                       className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition cursor-pointer"
                     >
-                      {patients.map(p => (
+                      <option value="">-- Choose Patient --</option>
+                      {eligiblePatientsForRx.map(p => (
                         <option key={p.id} value={p.id}>
-                          {p.name} ({p.id}) &bull; {p.gender}, {p.age}y
+                          {p.name} ({p.id}) &bull; {p.gender}, {p.age}y {p.department ? `[${p.department}]` : ''}
                         </option>
                       ))}
                     </select>
@@ -802,9 +1119,23 @@ export const DoctorManagement: React.FC = () => {
                     <input
                       type="text"
                       disabled
-                      value={currentUser.name || 'Dr. Arjun Mehta, MD'}
+                      value={currentUser.name || activeDoctorStaff?.name || 'Consultant Physician'}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-100/70 border border-[#CBD6BA] text-xs font-bold text-hospital-900"
                     />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Clinical Department *</label>
+                    <select
+                      value={rxDepartment}
+                      onChange={e => setRxDepartment(e.target.value)}
+                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-bold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition cursor-pointer"
+                    >
+                      {STANDARD_DEPARTMENTS.map(dept => (
+                        <option key={dept} value={dept}>{dept}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -817,7 +1148,6 @@ export const DoctorManagement: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="Enter clinical diagnosis or medical condition..."
                     value={rxDiagnosis}
                     onChange={e => setRxDiagnosis(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition"
@@ -871,7 +1201,6 @@ export const DoctorManagement: React.FC = () => {
                             <input
                               type="text"
                               required
-                              placeholder="Enter medicine name..."
                               value={med.medicineName}
                               onChange={e => handleUpdateMedicine(med.id, 'medicineName', e.target.value)}
                               className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-semibold text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
@@ -921,7 +1250,6 @@ export const DoctorManagement: React.FC = () => {
                             <label className="text-[10px] font-bold text-[#111D12] block mb-0.5">Special Advice</label>
                             <input
                               type="text"
-                              placeholder="e.g. With warm water"
                               value={med.instructions}
                               onChange={e => handleUpdateMedicine(med.id, 'instructions', e.target.value)}
                               className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
@@ -935,28 +1263,92 @@ export const DoctorManagement: React.FC = () => {
 
                 {/* Dietary Advice & Follow-up */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div>
-                    <label className="text-xs font-bold text-[#111D12] block mb-1">Dietary &amp; Lifestyle Advice</label>
-                    <textarea
-                      rows={2}
-                      
-                      value={rxDietAdvice}
-                      onChange={e => setRxDietAdvice(e.target.value)}
-                      className="w-full p-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
-                    />
-                  </div>
+                  {isRxFieldVisible('dietAdvice') && (
+                    <div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">
+                        Dietary &amp; Lifestyle Advice {isRxFieldMandatory('dietAdvice') && <span className="text-rose-500 font-bold">*</span>}
+                      </label>
+                      <textarea
+                        rows={2}
+                        required={isRxFieldMandatory('dietAdvice')}
+                        placeholder="e.g. Low sodium, high protein, avoid oily foods..."
+                        value={rxDietAdvice}
+                        onChange={e => setRxDietAdvice(e.target.value)}
+                        className="w-full p-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                      />
+                    </div>
+                  )}
 
-                  <div>
-                    <label className="text-xs font-bold text-[#111D12] block mb-1">Follow-Up Schedule</label>
-                    <textarea
-                      rows={2}
-                      
-                      value={rxFollowUp}
-                      onChange={e => setRxFollowUp(e.target.value)}
-                      className="w-full p-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
-                    />
-                  </div>
+                  {isRxFieldVisible('followUp') && (
+                    <div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">
+                        Follow-Up Schedule {isRxFieldMandatory('followUp') && <span className="text-rose-500 font-bold">*</span>}
+                      </label>
+                      <textarea
+                        rows={2}
+                        required={isRxFieldMandatory('followUp')}
+                        placeholder="e.g. Review after 5 days with repeat blood sugar"
+                        value={rxFollowUp}
+                        onChange={e => setRxFollowUp(e.target.value)}
+                        className="w-full p-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                      />
+                    </div>
+                  )}
                 </div>
+
+                {/* Custom Prescription Fields Added by Admin */}
+                {activeRxCustomFields.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {activeRxCustomFields.map(field => (
+                      <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                        <label className="text-xs font-bold text-[#111D12] block mb-1">
+                          {field.label} {field.isCompulsory && <span className="text-rose-500 font-bold">*</span>}
+                        </label>
+                        {field.fieldType === 'select' ? (
+                          <select
+                            value={rxCustomFieldValues[field.fieldName] || ''}
+                            onChange={e => setRxCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            required={field.isCompulsory}
+                            className="w-full px-3 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                          >
+                            <option value="">Select option</option>
+                            {field.options?.map(opt => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : field.fieldType === 'textarea' ? (
+                          <textarea
+                            value={rxCustomFieldValues[field.fieldName] || ''}
+                            onChange={e => setRxCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            placeholder={field.placeholder || ''}
+                            required={field.isCompulsory}
+                            rows={2}
+                            className="w-full px-3 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                          />
+                        ) : field.fieldType === 'checkbox' ? (
+                          <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!rxCustomFieldValues[field.fieldName]}
+                              onChange={e => setRxCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                              className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span className="text-xs font-semibold text-[#111D12]">{field.label}</span>
+                          </label>
+                        ) : (
+                          <input
+                            type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                            value={rxCustomFieldValues[field.fieldName] || ''}
+                            onChange={e => setRxCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            placeholder={field.placeholder || ''}
+                            required={field.isCompulsory}
+                            className="w-full px-3 py-2.5 rounded-xl bg-hospital-50 border border-[#CBD6BA] text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#1D3B23]"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Connected Lab Diagnostics Requisition */}
                 <div className="p-3.5 rounded-xl bg-[#E5E8CE]/60 border border-[#CBD6BA] space-y-2">
@@ -988,8 +1380,8 @@ export const DoctorManagement: React.FC = () => {
                         <option value="Thyroid Stimulating Hormone (TSH)">Thyroid Stimulating Hormone (TSH)</option>
                         <option value="Serum Electrolytes">Serum Electrolytes (Na/K/Cl)</option>
                       </select>
-                      <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                        ₹650 • Vacutainer SST
+                      <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 font-bold">
+                        Clinical Requisition
                       </span>
                     </div>
                   )}
@@ -1165,6 +1557,24 @@ export const DoctorManagement: React.FC = () => {
                   <p className="text-gray-800 leading-relaxed">{viewingPrescription.followUp}</p>
                 </div>
               </div>
+
+              {/* Institutional Custom Fields */}
+              {viewingPrescription.customFields && Object.keys(viewingPrescription.customFields).length > 0 && (
+                <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block mb-1 flex items-center gap-1.5">
+                    <Sliders className="w-3.5 h-3.5 text-emerald-700" />
+                    Additional Institutional Notes &amp; Observations
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1.5">
+                    {Object.entries(viewingPrescription.customFields).map(([key, val]) => (
+                      <div key={key} className="bg-white p-2 rounded-lg border border-emerald-100">
+                        <span className="text-[10px] text-gray-500 font-bold block capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="font-semibold text-gray-900">{String(val || 'N/A')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Signature Block */}
               <div className="pt-6 border-t border-gray-200 flex items-end justify-between text-xs">

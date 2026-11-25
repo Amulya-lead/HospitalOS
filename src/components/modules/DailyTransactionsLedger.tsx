@@ -26,9 +26,17 @@ import { BillingInvoice } from '../../types';
 export const DailyTransactionsLedger: React.FC = () => {
   const { invoices, currentTenant } = useHospitalOS();
 
-  // Selected date defaults to today in YYYY-MM-DD
+  // Date range defaults to today (From Date to To Date)
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const yesterdayStr = useMemo(() => {
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    return y.toISOString().slice(0, 10);
+  }, []);
+
+  const [startDate, setStartDate] = useState<string>(todayStr);
+  const [endDate, setEndDate] = useState<string>(todayStr);
+  const [rangePickingMode, setRangePickingMode] = useState<'from' | 'to'>('from');
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
   const [viewReceiptInv, setViewReceiptInv] = useState<BillingInvoice | null>(null);
 
@@ -56,13 +64,14 @@ export const DailyTransactionsLedger: React.FC = () => {
     return map;
   }, [invoices]);
 
-  // Selected Date breakdown
+  // Selected Date Range breakdown (From startDate to endDate inclusive)
   const selectedDateInvoices = useMemo(() => {
     return invoices.filter(inv => {
       const d = (inv.invoiceDate || '').slice(0, 10);
-      return d === selectedDate;
+      if (!d) return false;
+      return d >= startDate && d <= endDate;
     });
-  }, [invoices, selectedDate]);
+  }, [invoices, startDate, endDate]);
 
   // Filtered by search & payment method
   const filteredDateInvoices = useMemo(() => {
@@ -90,7 +99,7 @@ export const DailyTransactionsLedger: React.FC = () => {
     });
   }, [selectedDateInvoices, search, selectedMethod]);
 
-  // Breakdown by payment method for selected date
+  // Breakdown by payment method for selected date range
   const dayStats = useMemo(() => {
     let cash = 0, cashCount = 0;
     let card = 0, cardCount = 0;
@@ -140,8 +149,8 @@ export const DailyTransactionsLedger: React.FC = () => {
   }, [selectedDateInvoices]);
 
   // Multi-horizon Revenue Calculations (Daily, Monthly, Yearly)
-  const currentMonthPrefix = selectedDate ? selectedDate.slice(0, 7) : todayStr.slice(0, 7);
-  const currentYearPrefix = selectedDate ? selectedDate.slice(0, 4) : todayStr.slice(0, 4);
+  const currentMonthPrefix = endDate ? endDate.slice(0, 7) : todayStr.slice(0, 7);
+  const currentYearPrefix = endDate ? endDate.slice(0, 4) : todayStr.slice(0, 4);
 
   const horizonStats = useMemo(() => {
     let monthTotal = 0, monthBills = 0;
@@ -216,24 +225,14 @@ export const DailyTransactionsLedger: React.FC = () => {
     window.print();
   };
 
-  const formattedSelectedDate = useMemo(() => {
-    if (!selectedDate) return 'No Date Selected';
-    try {
-      const parts = selectedDate.split('-');
-      if (parts.length === 3) {
-        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-        return d.toLocaleDateString('en-IN', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-      }
-    } catch {
-      // fallback
+  const formattedRangeDate = useMemo(() => {
+    if (startDate === endDate) {
+      if (startDate === todayStr) return `Today (${startDate})`;
+      if (startDate === yesterdayStr) return `Yesterday (${startDate})`;
+      return startDate;
     }
-    return selectedDate;
-  }, [selectedDate]);
+    return `${startDate} to ${endDate}`;
+  }, [startDate, endDate, todayStr, yesterdayStr]);
 
   return (
     <div className="space-y-6">
@@ -249,26 +248,16 @@ export const DailyTransactionsLedger: React.FC = () => {
             <span>Daily Transactions &amp; Revenue Ledger</span>
           </h2>
           <p className="text-xs sm:text-sm text-hospital-50 max-w-2xl">
-            Live day-by-day transaction audit with Card vs Cash breakdown, interactive calendar date navigation, and daily, monthly, and yearly revenue tracking.
+            Live transaction audit with Card vs Cash breakdown, custom From-To date range filtering, and daily, monthly, and yearly revenue tracking.
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Calendar Popup Launcher Button */}
-          <button
-            onClick={() => setCalendarModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-extrabold text-xs flex items-center gap-2 shadow-md transition active:scale-[0.98] flex-shrink-0 cursor-pointer border border-[#CBD6BA]"
-            title="Open visual calendar to select any date"
-          >
-            <Calendar className="w-4 h-4 text-[#1D3B23]" />
-            <span>Calendar Date Picker</span>
-          </button>
-
           {/* Print Reconciliation Sheet */}
           <button
             onClick={handlePrintDaySummary}
             className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-2 shadow-lg transition active:scale-[0.98] flex-shrink-0 cursor-pointer"
-            title="Print daily transaction reconciliation sheet"
+            title="Print transaction reconciliation sheet"
           >
             <Printer className="w-4 h-4 text-[#39786B]" />
             <span>Print Ledger</span>
@@ -276,13 +265,15 @@ export const DailyTransactionsLedger: React.FC = () => {
         </div>
       </div>
 
-      {/* ================= TIME-HORIZON REVENUE METRICS (Daily, Monthly, Yearly) ================= */}
+      {/* ================= TIME-HORIZON REVENUE METRICS (Range, Monthly, Yearly) ================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono tabular-nums">
-        {/* 1. Daily Transacted */}
+        {/* 1. Range Transacted */}
         <div className="p-4 rounded-2xl bg-white border-2 border-[#1D3B23] shadow-md relative overflow-hidden">
           <div className="flex items-center justify-between pb-1">
             <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">
-              Daily Transacted ({selectedDate === todayStr ? 'Today' : selectedDate})
+              {startDate === endDate 
+                ? `Transacted (${startDate === todayStr ? 'Today' : startDate})` 
+                : `Period Transacted (${startDate} to ${endDate})`}
             </span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#E5E8CE] text-[#1D3B23]">
               {dayStats.totalBills} Bills
@@ -360,14 +351,14 @@ export const DailyTransactionsLedger: React.FC = () => {
           <div>
             <h3 className="font-display font-extrabold text-base text-[#111D12] flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-[#1D3B23]" />
-              <span>Payment Method Breakdown for {selectedDate}</span>
+              <span>Payment Method Breakdown for {formattedRangeDate}</span>
             </h3>
             <p className="text-xs text-hospital-800">
               Cash Drawer, Card swipe reconciliation, UPI online receipts, and TPA insurance settlements
             </p>
           </div>
           <div className="text-right">
-            <span className="text-xs font-bold text-hospital-700 block">Day's Total Settled</span>
+            <span className="text-xs font-bold text-hospital-700 block">Range Total Settled</span>
             <span className="text-lg font-black font-mono text-[#1D3B23]">₹{dayStats.totalSettled.toLocaleString('en-IN')}</span>
           </div>
         </div>
@@ -396,7 +387,7 @@ export const DailyTransactionsLedger: React.FC = () => {
               />
             </div>
             <span className="text-[10px] text-hospital-700 font-semibold mt-1">
-              {dayStats.totalSettled > 0 ? Math.round((dayStats.card / dayStats.totalSettled) * 100) : 0}% of day collections
+              {dayStats.totalSettled > 0 ? Math.round((dayStats.card / dayStats.totalSettled) * 100) : 0}% of range collections
             </span>
           </div>
 
@@ -422,7 +413,7 @@ export const DailyTransactionsLedger: React.FC = () => {
               />
             </div>
             <span className="text-[10px] text-hospital-700 font-semibold mt-1">
-              {dayStats.totalSettled > 0 ? Math.round((dayStats.cash / dayStats.totalSettled) * 100) : 0}% of day collections
+              {dayStats.totalSettled > 0 ? Math.round((dayStats.cash / dayStats.totalSettled) * 100) : 0}% of range collections
             </span>
           </div>
 
@@ -448,7 +439,7 @@ export const DailyTransactionsLedger: React.FC = () => {
               />
             </div>
             <span className="text-[10px] text-hospital-700 font-semibold mt-1">
-              {dayStats.totalSettled > 0 ? Math.round((dayStats.upi / dayStats.totalSettled) * 100) : 0}% of day collections
+              {dayStats.totalSettled > 0 ? Math.round((dayStats.upi / dayStats.totalSettled) * 100) : 0}% of range collections
             </span>
           </div>
 
@@ -474,40 +465,66 @@ export const DailyTransactionsLedger: React.FC = () => {
               />
             </div>
             <span className="text-[10px] text-hospital-700 font-semibold mt-1">
-              {dayStats.totalSettled > 0 ? Math.round((dayStats.insurance / dayStats.totalSettled) * 100) : 0}% of day collections
+              {dayStats.totalSettled > 0 ? Math.round((dayStats.insurance / dayStats.totalSettled) * 100) : 0}% of range collections
             </span>
           </div>
         </div>
       </div>
 
-      {/* ================= DATE SELECTOR & FILTER BAR ================= */}
+      {/* ================= DATE RANGE SELECTOR & FILTER BAR ================= */}
       <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Date Selector with Fast Preset Buttons */}
+        {/* Date Range: From particular date to other date */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 bg-[#E5E8CE] border border-[#CBD6BA] rounded-xl px-3 py-1.5 shadow-xs">
-            <Calendar className="w-4 h-4 text-[#1D3B23]" />
+          {/* From Date */}
+          <div className="flex items-center gap-1.5 bg-[#FAFBF6] border-2 border-[#CBD6BA] rounded-xl px-2.5 py-1.5 shadow-xs">
+            <span className="text-[10px] font-black uppercase text-[#2D4530]">From</span>
+            <Calendar className="w-3.5 h-3.5 text-[#1D3B23]" />
             <input
               type="date"
-              value={selectedDate}
+              value={startDate}
               onChange={(e) => {
                 if (e.target.value) {
-                  setSelectedDate(e.target.value);
-                  const p = e.target.value.split('-');
+                  const val = e.target.value;
+                  setStartDate(val);
+                  if (val > endDate) setEndDate(val);
+                  const p = val.split('-');
                   setCalendarMonth(new Date(Number(p[0]), Number(p[1]) - 1, 1));
                 }
               }}
               className="text-xs font-black bg-transparent text-[#111D12] focus:outline-none cursor-pointer"
-              title="Select date directly"
+              title="From date"
             />
           </div>
 
+          {/* To Date */}
+          <div className="flex items-center gap-1.5 bg-[#FAFBF6] border-2 border-[#CBD6BA] rounded-xl px-2.5 py-1.5 shadow-xs">
+            <span className="text-[10px] font-black uppercase text-[#2D4530]">To</span>
+            <Calendar className="w-3.5 h-3.5 text-[#1D3B23]" />
+            <input
+              type="date"
+              value={endDate}
+              min={startDate}
+              onChange={(e) => {
+                if (e.target.value) {
+                  const val = e.target.value;
+                  setEndDate(val);
+                  if (val < startDate) setStartDate(val);
+                }
+              }}
+              className="text-xs font-black bg-transparent text-[#111D12] focus:outline-none cursor-pointer"
+              title="To date"
+            />
+          </div>
+
+          {/* Fast Presets */}
           <button
             onClick={() => {
-              setSelectedDate(todayStr);
+              setStartDate(todayStr);
+              setEndDate(todayStr);
               setCalendarMonth(new Date());
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              selectedDate === todayStr
+              startDate === todayStr && endDate === todayStr
                 ? 'bg-[#1D3B23] text-white shadow-xs'
                 : 'bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA]'
             }`}
@@ -517,27 +534,55 @@ export const DailyTransactionsLedger: React.FC = () => {
 
           <button
             onClick={() => {
-              const yesterday = new Date();
-              yesterday.setDate(yesterday.getDate() - 1);
-              const yStr = yesterday.toISOString().slice(0, 10);
-              setSelectedDate(yStr);
-              setCalendarMonth(new Date(yesterday.getFullYear(), yesterday.getMonth(), 1));
+              setStartDate(yesterdayStr);
+              setEndDate(yesterdayStr);
+              const p = yesterdayStr.split('-');
+              setCalendarMonth(new Date(Number(p[0]), Number(p[1]) - 1, 1));
             }}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA] transition cursor-pointer"
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              startDate === yesterdayStr && endDate === yesterdayStr
+                ? 'bg-[#1D3B23] text-white shadow-xs'
+                : 'bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA]'
+            }`}
           >
             Yesterday
           </button>
 
           <button
+            onClick={() => {
+              const d7 = new Date();
+              d7.setDate(d7.getDate() - 6);
+              setStartDate(d7.toISOString().slice(0, 10));
+              setEndDate(todayStr);
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA] transition cursor-pointer"
+          >
+            Last 7 Days
+          </button>
+
+          <button
+            onClick={() => {
+              const firstDay = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+              setStartDate(firstDay);
+              setEndDate(todayStr);
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA] transition cursor-pointer"
+          >
+            This Month
+          </button>
+
+          {/* Single Calendar Range Button */}
+          <button
             onClick={() => setCalendarModalOpen(true)}
             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#1D3B23] text-white hover:bg-[#152a19] transition flex items-center gap-1 cursor-pointer"
+            title="Open interactive calendar range picker"
           >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Open Calendar Grid</span>
+            <Calendar className="w-3.5 h-3.5 text-[#E5E8CE]" />
+            <span>Calendar Range</span>
           </button>
 
           <div className="text-xs text-hospital-700 font-bold ml-1 hidden md:block">
-            Viewing: <span className="text-[#1D3B23]">{formattedSelectedDate}</span>
+            Range: <span className="text-[#1D3B23]">{formattedRangeDate}</span>
           </div>
         </div>
 
@@ -547,7 +592,6 @@ export const DailyTransactionsLedger: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-hospital-700 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search patient, invoice ID, service..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="bg-hospital-50 border border-hospital-300 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#1D3B23] focus:bg-white transition w-56 sm:w-64"
@@ -572,16 +616,16 @@ export const DailyTransactionsLedger: React.FC = () => {
         </div>
       </div>
 
-      {/* ================= ITEMIZED TRANSACTIONS TABLE FOR SELECTED DATE ================= */}
+      {/* ================= ITEMIZED TRANSACTIONS TABLE FOR SELECTED DATE RANGE ================= */}
       <div className="p-5 sm:p-6 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-md space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#CBD6BA]">
           <div>
             <h3 className="font-display font-extrabold text-base text-hospital-950 flex items-center gap-2">
               <Receipt className="w-5 h-5 text-[#1D3B23]" />
-              <span>All Transactions on {formattedSelectedDate}</span>
+              <span>All Transactions ({formattedRangeDate})</span>
             </h3>
             <p className="text-xs text-hospital-700">
-              Complete list of all bills issued, paid, or pending on this particular date ({filteredDateInvoices.length} transactions shown)
+              Complete list of all bills issued, paid, or pending in this date range ({filteredDateInvoices.length} transactions shown)
             </p>
           </div>
 
@@ -593,15 +637,18 @@ export const DailyTransactionsLedger: React.FC = () => {
         {filteredDateInvoices.length === 0 ? (
           <div className="p-12 text-center rounded-2xl bg-hospital-50/60 border border-dashed border-[#CBD6BA] space-y-3">
             <Receipt className="w-10 h-10 text-hospital-400 mx-auto" />
-            <h4 className="text-sm font-bold text-hospital-900">No Transactions Found for This Date</h4>
+            <h4 className="text-sm font-bold text-hospital-900">No Transactions Found for This Date Range</h4>
             <p className="text-xs text-hospital-700 max-w-md mx-auto">
-              There are no transactions matching your date ({selectedDate}) or search filter. Use the Calendar Date Picker above to select another day.
+              There are no transactions matching your date range ({formattedRangeDate}) or search filter.
             </p>
             <button
-              onClick={() => setSelectedDate(todayStr)}
+              onClick={() => {
+                setStartDate(todayStr);
+                setEndDate(todayStr);
+              }}
               className="px-4 py-2 rounded-xl bg-[#1D3B23] text-white font-bold text-xs hover:bg-[#152a19] transition cursor-pointer"
             >
-              Switch to Today ({todayStr})
+              Reset to Today ({todayStr})
             </button>
           </div>
         ) : (
@@ -699,15 +746,49 @@ export const DailyTransactionsLedger: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-[#1D3B23]" />
-                <h3 className="font-display font-black text-base text-[#111D12]">
-                  Select Ledger Date
-                </h3>
+                <div>
+                  <h3 className="font-display font-black text-base text-[#111D12]">
+                    Select Date Range (From - To)
+                  </h3>
+                  <p className="text-[11px] text-[#2D4530] font-medium">
+                    Pick a starting date and ending date to audit transactions
+                  </p>
+                </div>
               </div>
               <button
                 onClick={() => setCalendarModalOpen(false)}
                 className="p-1 rounded-lg text-gray-500 hover:text-black hover:bg-gray-100 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Range Selection Step Indicator Buttons */}
+            <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#F5F7EC] rounded-2xl border border-[#CBD6BA]">
+              <button
+                type="button"
+                onClick={() => setRangePickingMode('from')}
+                className={`py-2 px-3 rounded-xl text-left transition cursor-pointer ${
+                  rangePickingMode === 'from'
+                    ? 'bg-[#1D3B23] text-white shadow-sm ring-2 ring-[#1D3B23]/30'
+                    : 'bg-white hover:bg-white/80 text-[#111D12]'
+                }`}
+              >
+                <span className="text-[10px] uppercase font-bold tracking-wider block opacity-75">1. From Date</span>
+                <span className="font-mono font-black text-xs">{startDate}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRangePickingMode('to')}
+                className={`py-2 px-3 rounded-xl text-left transition cursor-pointer ${
+                  rangePickingMode === 'to'
+                    ? 'bg-[#1D3B23] text-white shadow-sm ring-2 ring-[#1D3B23]/30'
+                    : 'bg-white hover:bg-white/80 text-[#111D12]'
+                }`}
+              >
+                <span className="text-[10px] uppercase font-bold tracking-wider block opacity-75">2. To Date</span>
+                <span className="font-mono font-black text-xs">{endDate}</span>
               </button>
             </div>
 
@@ -757,21 +838,37 @@ export const DailyTransactionsLedger: React.FC = () => {
 
                 const dayData = transactionsByDate.get(cd.dateStr);
                 const hasTransactions = dayData && dayData.count > 0;
-                const isSelected = cd.dateStr === selectedDate;
+                const isStart = cd.dateStr === startDate;
+                const isEnd = cd.dateStr === endDate;
+                const isInRange = cd.dateStr > startDate && cd.dateStr < endDate;
                 const isToday = cd.dateStr === todayStr;
 
                 return (
                   <button
                     key={i}
                     onClick={() => {
-                      setSelectedDate(cd.dateStr);
-                      setCalendarModalOpen(false);
+                      if (rangePickingMode === 'from') {
+                        setStartDate(cd.dateStr);
+                        if (cd.dateStr > endDate) {
+                          setEndDate(cd.dateStr);
+                        }
+                        setRangePickingMode('to');
+                      } else {
+                        if (cd.dateStr < startDate) {
+                          setStartDate(cd.dateStr);
+                        } else {
+                          setEndDate(cd.dateStr);
+                        }
+                        setRangePickingMode('from');
+                      }
                     }}
                     className={`h-11 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#1D3B23] text-white shadow-md'
+                      isStart || isEnd
+                        ? 'bg-[#1D3B23] text-white shadow-md font-black'
+                        : isInRange
+                        ? 'bg-[#E5E8CE] text-[#1D3B23] font-bold'
                         : isToday
-                        ? 'bg-[#E5E8CE] text-[#1D3B23] border-2 border-[#1D3B23]'
+                        ? 'border-2 border-[#1D3B23] text-[#1D3B23] bg-white'
                         : hasTransactions
                         ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200'
                         : 'hover:bg-gray-100 text-gray-800'
@@ -779,7 +876,7 @@ export const DailyTransactionsLedger: React.FC = () => {
                   >
                     <span>{cd.dayNumber}</span>
                     {hasTransactions && (
-                      <span className={`text-[8px] font-mono leading-none ${isSelected ? 'text-emerald-200' : 'text-emerald-700 font-extrabold'}`}>
+                      <span className={`text-[8px] font-mono leading-none ${isStart || isEnd ? 'text-emerald-200' : 'text-emerald-700 font-extrabold'}`}>
                         {dayData.count}b
                       </span>
                     )}
@@ -791,20 +888,21 @@ export const DailyTransactionsLedger: React.FC = () => {
             <div className="flex items-center justify-between pt-3 border-t border-[#CBD6BA] text-xs">
               <button
                 onClick={() => {
-                  setSelectedDate(todayStr);
+                  setStartDate(todayStr);
+                  setEndDate(todayStr);
                   setCalendarMonth(new Date());
-                  setCalendarModalOpen(false);
+                  setRangePickingMode('from');
                 }}
                 className="font-bold text-[#1D3B23] hover:underline cursor-pointer"
               >
-                Jump to Today ({todayStr})
+                Reset to Today ({todayStr})
               </button>
 
               <button
                 onClick={() => setCalendarModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-[#1D3B23] text-white font-bold cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#1D3B23] text-white font-bold cursor-pointer hover:bg-[#122617] transition shadow-xs"
               >
-                Done
+                Apply Range
               </button>
             </div>
           </div>

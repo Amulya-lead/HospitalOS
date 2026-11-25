@@ -19,10 +19,12 @@ import {
   ChevronUp,
   X,
   Printer,
-  Sparkles
+  Sparkles,
+  Sliders
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { fetchMedicationSchedulesFromDb, upsertMedicationScheduleInDb } from '../../lib/supabase';
+import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
 
 export interface MedicationScheduleItem {
   id: string;
@@ -37,6 +39,7 @@ export interface MedicationScheduleItem {
   administeredBy?: string;
   administeredAt?: string;
   notes?: string;
+  customFields?: Record<string, any>;
 }
 
 const DEFAULT_SCHEDULE_ITEMS: MedicationScheduleItem[] = [
@@ -119,7 +122,15 @@ const DEFAULT_SCHEDULE_ITEMS: MedicationScheduleItem[] = [
 ];
 
 export const NurseMedicationSchedule: React.FC = () => {
-  const { currentRole, currentUser, patients, beds, currentTenant } = useHospitalOS();
+  const {
+    currentRole,
+    currentUser,
+    patients,
+    beds,
+    currentTenant,
+    getFieldsForForm,
+    dynamicFormFields
+  } = useHospitalOS();
   const currentTenantId = currentTenant?.id || 'hosp-default';
 
   // Load schedule records from localStorage
@@ -207,11 +218,26 @@ export const NurseMedicationSchedule: React.FC = () => {
 
   // Inline Add Dose Form State (No modal, no blur, natural scrolling)
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
-  const [newPatientId, setNewPatientId] = useState('PT-0634');
-  const [newPatientName, setNewPatientName] = useState('Uday');
-  const [newBedNumber, setNewBedNumber] = useState('ICU-102');
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+
+  // Dynamic Custom Form Fields
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = React.useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('nurse_medication_schedule').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
+
+  // Synchronized field policy helpers from Admin Dynamic Form Studio
+  const isScheduleFieldMandatory = (fieldName: string): boolean => {
+    const f = dynamicFormFields.find(
+      field => field.formId === 'nurse_medication_schedule' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isCompulsory : false;
+  };
+  const [newPatientId, setNewPatientId] = useState('');
+  const [newPatientName, setNewPatientName] = useState('');
+  const [newBedNumber, setNewBedNumber] = useState('');
   const [newMedicineName, setNewMedicineName] = useState('');
-  const [newDosage, setNewDosage] = useState('1 Tablet Oral');
+  const [newDosage, setNewDosage] = useState('');
   const [newRoute, setNewRoute] = useState('Oral Tablet');
   const [newTimeSlot, setNewTimeSlot] = useState('08:00 AM');
   const [newNotes, setNewNotes] = useState('');
@@ -255,6 +281,14 @@ export const NurseMedicationSchedule: React.FC = () => {
       return;
     }
 
+    // Validate any custom compulsory fields
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && (!customFieldValues[cf.fieldName] || String(customFieldValues[cf.fieldName]).trim() === '')) {
+        alert(`"${cf.label}" is required by institutional medication policy.`);
+        return;
+      }
+    }
+
     const patientName = newPatientName.trim() || 'Inpatient';
     const bed = newBedNumber.trim() || 'Bed Ward';
     const patientId = newPatientId.trim() || `PT-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -269,16 +303,21 @@ export const NurseMedicationSchedule: React.FC = () => {
       route: newRoute,
       timeSlot: newTimeSlot,
       status: 'Scheduled',
-      notes: newNotes.trim() || undefined
+      notes: newNotes.trim() || undefined,
+      customFields: Object.keys(customFieldValues).length > 0 ? { ...customFieldValues } : undefined
     };
 
     saveSchedule([...scheduleItems, newItem]);
     showToast(`✓ Scheduled dose added for ${patientName} (${newMedicineName})`);
 
     // Reset form
+    setNewPatientId('');
+    setNewPatientName('');
+    setNewBedNumber('');
     setNewMedicineName('');
-    setNewDosage('1 Tablet Oral');
+    setNewDosage('');
     setNewNotes('');
+    setCustomFieldValues({});
     setIsAddFormOpen(false);
   };
 
@@ -406,14 +445,37 @@ export const NurseMedicationSchedule: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsAddFormOpen(false)}
-              className="w-8 h-8 rounded-xl bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#111D12] flex items-center justify-center font-bold text-sm cursor-pointer transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              {currentRole === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => setIsCustomizerOpen(!isCustomizerOpen)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E5E8CE] hover:bg-[#d8dcba] text-[#1D3B23] border border-[#CBD6BA] text-xs font-bold transition cursor-pointer shadow-xs"
+                  title="Edit form format - add or delete fields"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-[#1D3B23]" />
+                  <span>{isCustomizerOpen ? 'Close Format Editor' : '⚙️ Edit Form Format / Add Field'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsAddFormOpen(false)}
+                className="w-8 h-8 rounded-xl bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#111D12] flex items-center justify-center font-bold text-sm cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {/* Inline Form Customizer: Only accessible in Admin portal */}
+          {currentRole === 'admin' && (
+            <InlineFormCustomizer
+              formId="nurse_medication_schedule"
+              isOpen={isCustomizerOpen}
+              onClose={() => setIsCustomizerOpen(false)}
+              accentTitle="Medication Schedule Form Format"
+            />
+          )}
 
           <form onSubmit={handleCreateDose} className="space-y-4 text-xs">
             {/* Select Inpatient Dropdown */}
@@ -471,7 +533,6 @@ export const NurseMedicationSchedule: React.FC = () => {
               <input
                 type="text"
                 required
-                placeholder="e.g. Inj. Ceftriaxone 1g IV or Tab. Paracetamol 650mg"
                 value={newMedicineName}
                 onChange={e => setNewMedicineName(e.target.value)}
                 className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 font-bold text-[#1D3B23] focus:outline-none focus:border-[#1D3B23]"
@@ -512,7 +573,6 @@ export const NurseMedicationSchedule: React.FC = () => {
                 <label className="font-bold text-[#111D12] block">Dosage</label>
                 <input
                   type="text"
-                  placeholder="e.g. 1 Tablet / 1 vial"
                   value={newDosage}
                   onChange={e => setNewDosage(e.target.value)}
                   className="w-full h-10 bg-white border border-[#CBD6BA] rounded-xl px-3 font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -556,12 +616,65 @@ export const NurseMedicationSchedule: React.FC = () => {
               <label className="font-bold text-[#111D12] block">Special Instructions / Doctor Notes</label>
               <input
                 type="text"
-                placeholder="e.g. Give 30 mins after food / Check blood pressure before injecting"
                 value={newNotes}
                 onChange={e => setNewNotes(e.target.value)}
                 className="w-full h-10 bg-white border border-[#CBD6BA] rounded-xl px-3 font-medium text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
               />
             </div>
+
+            {/* Custom Form Fields Added by Admin */}
+            {activeCustomFields.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {activeCustomFields.map(field => (
+                  <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                    <label className="text-[10px] font-bold text-[#111D12] block mb-1">
+                      {field.label} {field.isCompulsory && <span className="text-rose-500">*</span>}
+                    </label>
+                    {field.fieldType === 'select' ? (
+                      <select
+                        value={customFieldValues[field.fieldName] || ''}
+                        onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                        required={field.isCompulsory}
+                        className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                      >
+                        <option value="">-- Select option --</option>
+                        {field.options?.map(opt => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </select>
+                    ) : field.fieldType === 'textarea' ? (
+                      <textarea
+                        value={customFieldValues[field.fieldName] || ''}
+                        onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                        placeholder={field.placeholder || ''}
+                        required={field.isCompulsory}
+                        rows={2}
+                        className="w-full p-2.5 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                      />
+                    ) : field.fieldType === 'checkbox' ? (
+                      <label className="flex items-center gap-2 mt-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!customFieldValues[field.fieldName]}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                          className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <span className="text-xs text-[#2D4530]">{field.placeholder || 'Yes / Checked'}</span>
+                      </label>
+                    ) : (
+                      <input
+                        type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                        value={customFieldValues[field.fieldName] || ''}
+                        onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                        placeholder={field.placeholder || ''}
+                        required={field.isCompulsory}
+                        className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Buttons */}
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#CBD6BA]">
@@ -591,10 +704,9 @@ export const NurseMedicationSchedule: React.FC = () => {
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-[#2D4530]" />
           <input
             type="text"
-            placeholder="Search by patient name, bed number (e.g. ICU-102), or medicine name..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full h-9 bg-[#F5F7EC] rounded-xl pl-9 pr-3 text-xs font-semibold text-[#111D12] placeholder-[#2D4530]/60 focus:outline-none focus:border-[#1D3B23] border border-[#CBD6BA]"
+            className="w-full h-9 bg-[#F5F7EC] rounded-xl pl-9 pr-3 text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23] border border-[#CBD6BA]"
           />
         </div>
 
@@ -878,6 +990,23 @@ export const NurseMedicationSchedule: React.FC = () => {
                           </p>
                         )}
                       </div>
+
+                      {/* Custom Medication Administration Fields (Form Studio) */}
+                      {item.customFields && Object.keys(item.customFields).length > 0 && (
+                        <div className="bg-white p-3 rounded-xl border border-[#CBD6BA] sm:col-span-3">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530] block mb-1.5">
+                            Additional Medication Fields (Form Studio)
+                          </span>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {Object.entries(item.customFields).map(([k, v]) => (
+                              <div key={k} className="bg-[#F8FAF4] p-2 rounded-lg border border-[#CBD6BA]/50">
+                                <span className="text-[10px] text-[#2D4530] block uppercase font-bold">{k.replace(/_/g, ' ')}</span>
+                                <span className="font-bold text-[#111D12] text-xs">{String(v)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

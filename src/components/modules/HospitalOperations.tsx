@@ -582,7 +582,6 @@ export const HospitalOperations: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. ICU-01, Deluxe-204, Ward A-Bed 3"
                     value={bedForm.bedNumber}
                     onChange={e => setBedForm({ ...bedForm, bedNumber: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -611,7 +610,6 @@ export const HospitalOperations: React.FC = () => {
                     </label>
                     <input
                       type="text"
-                      placeholder="e.g. Floor 2, Room 204"
                       value={bedForm.floor}
                       onChange={e => setBedForm({ ...bedForm, floor: e.target.value })}
                       className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -628,7 +626,6 @@ export const HospitalOperations: React.FC = () => {
                     required
                     min="0"
                     step="100"
-                    placeholder="e.g. 2500"
                     value={bedForm.dailyRate}
                     onChange={e => setBedForm({ ...bedForm, dailyRate: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-mono font-bold text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -711,7 +708,6 @@ export const HospitalOperations: React.FC = () => {
                       <p className="text-[11px] font-medium text-hospital-800">or type a new patient name below:</p>
                       <input
                         type="text"
-                        placeholder="Type patient name..."
                         value={selectedPatientForBed}
                         onChange={e => setSelectedPatientForBed(e.target.value)}
                         className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -721,7 +717,6 @@ export const HospitalOperations: React.FC = () => {
                     <input
                       type="text"
                       required
-                      placeholder="Enter patient name for admission"
                       value={selectedPatientForBed}
                       onChange={e => setSelectedPatientForBed(e.target.value)}
                       className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -837,7 +832,6 @@ export const HospitalOperations: React.FC = () => {
                   required
                   value={transferReason}
                   onChange={e => setTransferReason(e.target.value)}
-                  placeholder="e.g. Step-down from ICU to General Ward"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD6BA] text-xs font-semibold focus:outline-none focus:border-[#1D3B23]"
                 />
                 <div className="flex items-center gap-1.5 flex-wrap pt-1.5">

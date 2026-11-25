@@ -270,7 +270,6 @@ export const AdminPayrollPortal: React.FC = () => {
           <Search className="w-4 h-4 text-hospital-700 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search staff by name, title, department, or ID..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="w-full pl-10 pr-8 py-2 rounded-xl bg-hospital-50/90 border border-hospital-300/80 text-xs font-medium text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -442,7 +441,6 @@ export const AdminPayrollPortal: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="Enter staff full name"
                   value={newStaffForm.name}
                   onChange={e => setNewStaffForm({ ...newStaffForm, name: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -468,7 +466,6 @@ export const AdminPayrollPortal: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Head Nurse"
                     value={newStaffForm.designation}
                     onChange={e => setNewStaffForm({ ...newStaffForm, designation: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -510,7 +507,6 @@ export const AdminPayrollPortal: React.FC = () => {
                   <input
                     type="email"
                     required
-                    placeholder="nurse@hospital.com"
                     value={newStaffForm.email}
                     onChange={e => setNewStaffForm({ ...newStaffForm, email: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -522,7 +518,6 @@ export const AdminPayrollPortal: React.FC = () => {
                     type="password"
                     required
                     minLength={6}
-                    placeholder="••••••••"
                     value={newStaffForm.password}
                     onChange={e => setNewStaffForm({ ...newStaffForm, password: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -549,7 +544,6 @@ export const AdminPayrollPortal: React.FC = () => {
                   <label className="text-xs font-bold text-hospital-900 block mb-1">Contact Phone</label>
                   <input
                     type="text"
-                    placeholder="Optional contact number"
                     value={newStaffForm.phone}
                     onChange={e => setNewStaffForm({ ...newStaffForm, phone: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"

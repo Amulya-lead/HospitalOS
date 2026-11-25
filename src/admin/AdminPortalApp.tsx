@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ShieldAlert,
   Building2,
@@ -23,13 +24,15 @@ import {
   ChevronRight,
   Check,
   X,
-  Radio
+  Radio,
+  Edit3
 } from 'lucide-react';
 import { Tenant, SubscriptionPlan, TenantAccountStatus, UserRole } from '../types';
 import {
   getLocalHospitals,
   saveLocalHospitals,
   addLocalHospital,
+  updateLocalHospital,
   deleteLocalHospital,
   updateHospitalStatus,
   updateHospitalPlan,
@@ -89,6 +92,22 @@ export const AdminPortalApp: React.FC = () => {
 
   // Hospital Delete Confirmation Modal
   const [hospToDelete, setHospToDelete] = useState<{ id: string; name: string } | null>(null);
+
+  // Edit Hospital & Primary Admin Modal
+  const [editingHospital, setEditingHospital] = useState<Tenant | null>(null);
+  const [editHospName, setEditHospName] = useState('');
+  const [editHospType, setEditHospType] = useState<Tenant['type']>('hospital');
+  const [editHospPlan, setEditHospPlan] = useState<SubscriptionPlan>('Enterprise');
+  const [editHospStatus, setEditHospStatus] = useState<TenantAccountStatus>('Active');
+  const [editHospCity, setEditHospCity] = useState('');
+  const [editHospLicense, setEditHospLicense] = useState('');
+  const [editHospTagline, setEditHospTagline] = useState('');
+  const [editHospLogo, setEditHospLogo] = useState('🏥');
+  const [editHospBeds, setEditHospBeds] = useState('50');
+  const [editAdminName, setEditAdminName] = useState('');
+  const [editAdminEmail, setEditAdminEmail] = useState('');
+  const [editAdminPassword, setEditAdminPassword] = useState('');
+  const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
 
   useEffect(() => {
     syncSharedDb().then(() => setRefreshKey(k => k + 1));
@@ -162,6 +181,85 @@ export const AdminPortalApp: React.FC = () => {
     setHospToDelete(null);
   };
 
+  const openEditHospitalModal = (hosp: Tenant) => {
+    const admin = credentials.find(c => c.tenantId === hosp.id && c.role === 'admin') || credentials.find(c => c.tenantId === hosp.id);
+    setEditingHospital(hosp);
+    setEditHospName(hosp.name);
+    setEditHospType(hosp.type || 'hospital');
+    setEditHospPlan(hosp.subscriptionPlan || 'Enterprise');
+    setEditHospStatus(hosp.status || 'Active');
+    setEditHospCity(hosp.branches?.[0]?.city || 'Metropolis');
+    setEditHospLicense(hosp.licenseNumber || '');
+    setEditHospTagline(hosp.tagline || '');
+    setEditHospLogo(hosp.logo || '🏥');
+    setEditHospBeds(String(hosp.branches?.[0]?.beds || 50));
+    setEditAdminName(admin?.name || `${hosp.name} Administrator`);
+    setEditAdminEmail(admin?.email || `admin@${hosp.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`);
+    setEditAdminPassword('');
+    setShowEditAdminPassword(false);
+  };
+
+  const handleGenerateEditPassword = () => {
+    const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%';
+    let res = '';
+    for (let i = 0; i < 9; i++) {
+      res += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setEditAdminPassword(`HospAdmin_${res}`);
+    setShowEditAdminPassword(true);
+  };
+
+  const handleEditHospitalSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingHospital) return;
+    if (!editHospName.trim() || !editAdminEmail.trim()) {
+      showToast('Hospital name and Admin login email are required.');
+      return;
+    }
+
+    const branches = editingHospital.branches && editingHospital.branches.length > 0
+      ? editingHospital.branches.map((b, idx) => {
+          if (idx === 0) {
+            return {
+              ...b,
+              city: editHospCity.trim() || b.city,
+              beds: parseInt(editHospBeds, 10) || b.beds
+            };
+          }
+          return b;
+        })
+      : [{
+          id: `br-${editingHospital.id}`,
+          name: `${editHospName} Main Wing`,
+          city: editHospCity.trim() || 'Metropolis',
+          beds: parseInt(editHospBeds, 10) || 50,
+          activeDoctors: 12
+        }];
+
+    updateLocalHospital(
+      editingHospital.id,
+      {
+        name: editHospName.trim(),
+        type: editHospType,
+        subscriptionPlan: editHospPlan,
+        status: editHospStatus,
+        licenseNumber: editHospLicense.trim() || editingHospital.licenseNumber,
+        tagline: editHospTagline.trim() || editingHospital.tagline,
+        logo: editHospLogo.trim() || '🏥',
+        branches
+      },
+      {
+        name: editAdminName.trim(),
+        email: editAdminEmail.trim().toLowerCase(),
+        password: editAdminPassword.trim() || undefined
+      }
+    );
+
+    setRefreshKey(k => k + 1);
+    setEditingHospital(null);
+    showToast(`Hospital "${editHospName}" and Primary Admin details successfully updated!`);
+  };
+
   // Generate randomized password
   const handleGeneratePassword = () => {
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%';
@@ -201,6 +299,7 @@ export const AdminPortalApp: React.FC = () => {
     // 2. Issue initial Primary Admin Credentials
     addLocalCredential({
       email: newAdminEmail.trim().toLowerCase(),
+      plainPassword: newAdminPassword.trim(),
       passwordHash: newAdminPassword.trim(),
       role: 'admin',
       tenantId: created.id,
@@ -220,7 +319,7 @@ export const AdminPortalApp: React.FC = () => {
     setNewAdminPassword('');
   };
 
-  // Issue Credential Submit
+  // Issue Primary Admin Credential Submit
   const handleIssueCredentialSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedHospitalId || !staffName.trim() || !staffEmail.trim() || !staffPassword.trim()) {
@@ -232,14 +331,15 @@ export const AdminPortalApp: React.FC = () => {
 
     addLocalCredential({
       email: staffEmail.trim().toLowerCase(),
+      plainPassword: staffPassword.trim(),
       passwordHash: staffPassword.trim(),
-      role: staffRole,
+      role: 'admin',
       tenantId: selectedHospitalId,
       name: staffName.trim(),
-      department: staffDept.trim() || `${staffRole.toUpperCase()} Department`,
-      baseSalary: parseFloat(staffSalary) || 45000,
+      department: 'Hospital Administration & Governance',
+      baseSalary: parseFloat(staffSalary) || 75000,
       leavesTaken: parseInt(staffLeavesTaken, 10) || 0,
-      leaveAllowance: parseInt(staffLeaveAllowance, 10) || 18,
+      leaveAllowance: parseInt(staffLeaveAllowance, 10) || 24,
       bonuses: parseFloat(staffBonus) || 0,
       deductions: parseFloat(staffDeductions) || 0,
       salaryStatus: 'Paid'
@@ -247,7 +347,7 @@ export const AdminPortalApp: React.FC = () => {
 
     setRefreshKey(k => k + 1);
     setIsCredModalOpen(false);
-    showToast(`Credential issued for ${staffName} (${targetHosp?.name || selectedHospitalId})!`);
+    showToast(`Primary Admin credential issued for ${staffName} (${targetHosp?.name || selectedHospitalId})!`);
 
     // Reset
     setStaffName('');
@@ -286,7 +386,7 @@ export const AdminPortalApp: React.FC = () => {
   // If Not Authenticated -> Show Master Login Screen
   if (!isAuthenticated) {
     return (
-      <div className="relative min-h-screen flex flex-col justify-between p-6 bg-[#E5E8CE] text-[#111D12] overflow-hidden select-none">
+      <div className="relative min-h-screen flex flex-col justify-between p-6 bg-[#F7F9F4] text-[#111D12] overflow-hidden select-none">
         {/* Subtle Vignette Background */}
         <div 
           aria-hidden="true" 
@@ -342,7 +442,6 @@ export const AdminPortalApp: React.FC = () => {
               <input
                 type="password"
                 required
-                placeholder="••••••••••••"
                 value={masterPassword}
                 onChange={(e) => setMasterPassword(e.target.value)}
                 className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
@@ -356,7 +455,6 @@ export const AdminPortalApp: React.FC = () => {
               </div>
               <input
                 type="text"
-                placeholder="882-199"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-semibold focus:outline-none focus:border-[#1D3B23]"
@@ -396,7 +494,7 @@ export const AdminPortalApp: React.FC = () => {
 
   // Authenticated Super Admin Portal
   return (
-    <div className="min-h-screen bg-[#E5E8CE] text-[#111D12] flex flex-col font-sans select-none">
+    <div className="min-h-screen bg-[#F7F9F4] text-[#111D12] flex flex-col font-sans select-none">
       {/* Toast Notification */}
       {toast && (
         <div className="fixed top-5 right-5 z-50 bg-[#1D3B23] text-white px-5 py-3 rounded-2xl shadow-2xl text-xs font-black flex items-center gap-3 animate-in slide-in-from-top-4 border border-white/20">
@@ -434,19 +532,19 @@ export const AdminPortalApp: React.FC = () => {
               className="px-4 py-2 rounded-full bg-white hover:bg-[#E5E8CE] text-[#111D12] border-2 border-[#CBD6BA] text-xs font-black tracking-wide flex items-center gap-2 shadow-xs transition glidable glidable-pill"
             >
               <KeyRound className="w-3.5 h-3.5 text-[#1D3B23]" />
-              <span>Issue Credentials</span>
+              <span>Issue Admin Credentials</span>
             </button>
 
             <button
               onClick={async () => {
                 await pushSharedDb();
-                showToast('Synchronized credentials & hospitals with Desktop Executable.');
+                showToast('Synchronized credentials & hospitals across Hospital Network.');
               }}
               className="px-3.5 py-2 rounded-full bg-[#E5E8CE] hover:bg-[#1D3B23] hover:text-white text-[#111D12] text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-[#CBD6BA]"
-              title="Push changes to shared database for desktop .exe"
+              title="Broadcast changes across hospital institutional network"
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#1D3B23]" />
-              <span>Sync Desktop .EXE</span>
+              <span>Sync Hospital Network</span>
             </button>
 
             <button
@@ -536,7 +634,6 @@ export const AdminPortalApp: React.FC = () => {
                 <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D4530]" />
                 <input
                   type="text"
-                  placeholder="Search hospitals by name, ID, city, license..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="w-full h-10 pl-10 pr-4 bg-white border border-[#CBD6BA] rounded-xl text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -651,6 +748,16 @@ export const AdminPortalApp: React.FC = () => {
 
                           <td className="py-4 px-5 text-right">
                             <div className="inline-flex items-center gap-2">
+                              {/* Edit Hospital & Admin */}
+                              <button
+                                onClick={() => openEditHospitalModal(hosp)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] text-[11px] font-black transition shadow-xs cursor-pointer"
+                                title="Edit Hospital Facility & Change Primary Administrator"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                              </button>
+
                               {/* Activate / Suspend Toggle */}
                               {isSuspended ? (
                                 <button
@@ -689,13 +796,18 @@ export const AdminPortalApp: React.FC = () => {
       </main>
 
       {/* Modal 1: Onboard Hospital */}
-      {isOnboardingOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/15 overflow-y-auto  animate-in fade-in">
-          <div className="relative w-full max-w-lg bg-white rounded-3xl border-2 border-[#1D3B23]/20 shadow-2xl p-6 space-y-4 glidable-card">
-            <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#1D3B23] text-white flex items-center justify-center shadow-xs">
-                  <Building2 className="w-5 h-5" />
+      {isOnboardingOpen && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsOnboardingOpen(false);
+          }}
+        >
+          <div className="relative w-full max-w-lg max-h-[90vh] bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-5 bg-gradient-to-r from-[#FAFBF6] via-white to-[#FAFBF6] border-b border-[#CBD6BA] flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#1D3B23] text-white flex items-center justify-center shadow-md">
+                  <Building2 className="w-5 h-5 text-[#CBD6BA]" />
                 </div>
                 <div>
                   <h3 className="font-display font-black text-[#111D12] text-sm">Onboard New Hospital Facility</h3>
@@ -705,287 +817,318 @@ export const AdminPortalApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsOnboardingOpen(false)}
-                className="text-[#2D4530] hover:text-[#111D12] font-black text-sm p-1"
+                className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-[#111D12] flex items-center justify-center transition cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleOnboardSubmit} className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-[#111D12]">Hospital Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Apollo Multi-Speciality Medical Center"
-                  value={newHospName}
-                  onChange={(e) => setNewHospName(e.target.value)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
+            <form onSubmit={handleOnboardSubmit} className="flex-1 flex flex-col overflow-hidden">
+              <div className="p-5 sm:p-6 space-y-3.5 overflow-y-auto flex-1">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase text-[#111D12]">Facility Type</label>
-                  <select
-                    value={newHospType}
-                    onChange={(e) => setNewHospType(e.target.value as Tenant['type'])}
-                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-2.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                  >
-                    <option value="hospital">Hospital</option>
-                    <option value="clinic">Clinic</option>
-                    <option value="diagnostic">Diagnostic Center</option>
-                    <option value="network">Hospital Network</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase text-[#111D12]">Subscription Plan</label>
-                  <select
-                    value={newHospPlan}
-                    onChange={(e) => setNewHospPlan(e.target.value as SubscriptionPlan)}
-                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-2.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                  >
-                    <option value="Enterprise">Enterprise Tier</option>
-                    <option value="Pro">Pro Tier</option>
-                    <option value="Starter">Starter Tier</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase text-[#111D12]">City / Location</label>
+                  <label className="text-[11px] font-black uppercase text-[#111D12]">Hospital Name *</label>
                   <input
                     type="text"
-                    placeholder="Bangalore, India"
-                    value={newHospCity}
-                    onChange={(e) => setNewHospCity(e.target.value)}
+                    required
+                    placeholder="e.g. City Care Multispeciality Hospital"
+                    value={newHospName}
+                    onChange={(e) => setNewHospName(e.target.value)}
                     className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase text-[#111D12]">License / Reg No.</label>
-                  <input
-                    type="text"
-                    placeholder="REG-8820"
-                    value={newHospLicense}
-                    onChange={(e) => setNewHospLicense(e.target.value)}
-                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-black uppercase text-[#111D12]">Facility Type</label>
+                    <select
+                      value={newHospType}
+                      onChange={(e) => setNewHospType(e.target.value as Tenant['type'])}
+                      className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-2.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                    >
+                      <option value="hospital">Hospital</option>
+                      <option value="clinic">Clinic</option>
+                      <option value="diagnostic">Diagnostic Center</option>
+                      <option value="network">Hospital Network</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-black uppercase text-[#111D12]">Subscription Plan</label>
+                    <select
+                      value={newHospPlan}
+                      onChange={(e) => setNewHospPlan(e.target.value as SubscriptionPlan)}
+                      className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-2.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                    >
+                      <option value="Enterprise">Enterprise Tier</option>
+                      <option value="Pro">Pro Tier</option>
+                      <option value="Starter">Starter Tier</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-black uppercase text-[#111D12]">City / Location</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Hyderabad"
+                      value={newHospCity}
+                      onChange={(e) => setNewHospCity(e.target.value)}
+                      className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-black uppercase text-[#111D12]">License / Reg No.</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. REG-CARE-8842"
+                      value={newHospLicense}
+                      onChange={(e) => setNewHospLicense(e.target.value)}
+                      className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-3.5 bg-[#FAFBF6] rounded-2xl border-2 border-[#CBD6BA] space-y-2">
+                  <span className="text-[11px] font-black uppercase text-[#111D12] block">Initial Primary Admin Credentials for Hospital</span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Admin Email *</label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="admin@hospital.com"
+                        value={newAdminEmail}
+                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        className="w-full h-10 bg-white border border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Admin Password *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Min 6 chars"
+                        value={newAdminPassword}
+                        onChange={(e) => setNewAdminPassword(e.target.value)}
+                        className="w-full h-10 bg-white border border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-3 bg-[#F4F6EA] rounded-2xl border border-[#CBD6BA] space-y-2">
-                <span className="text-[11px] font-black uppercase text-[#111D12]">Initial Primary Admin Credentials for Hospital</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="email"
-                    required
-                    placeholder="admin@hospital.com"
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    className="w-full h-10 bg-white border border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Password (e.g. admin123)"
-                    value={newAdminPassword}
-                    onChange={(e) => setNewAdminPassword(e.target.value)}
-                    className="w-full h-10 bg-white border border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold"
-                  />
-                </div>
+              <div className="p-4 bg-[#FAFBF6] border-t border-[#CBD6BA] flex items-center justify-end gap-3 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsOnboardingOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border-2 border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-gray-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs uppercase tracking-wider shadow-md transition cursor-pointer"
+                >
+                  <span>Onboard Hospital &amp; Issue Primary Admin</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-
-              <button
-                type="submit"
-                className="w-full h-11 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition glidable"
-              >
-                <span>Onboard Hospital &amp; Issue Primary Admin</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal 2: Issue Credential to an Associated Hospital */}
-      {isCredModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/15 overflow-y-auto  animate-in fade-in">
-          <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#1D3B23]/20 shadow-2xl p-6 space-y-4 glidable-card">
-            <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#1D3B23] text-white flex items-center justify-center shadow-xs">
-                  <KeyRound className="w-5 h-5" />
+      {isCredModalOpen && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCredModalOpen(false);
+          }}
+        >
+          <div className="relative w-full max-w-lg max-h-[90vh] bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="p-5 bg-gradient-to-r from-[#FAFBF6] via-white to-[#FAFBF6] border-b border-[#CBD6BA] flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#1D3B23] text-white flex items-center justify-center shadow-md">
+                  <KeyRound className="w-5 h-5 text-[#CBD6BA]" />
                 </div>
                 <div>
-                  <h3 className="font-display font-black text-[#111D12] text-sm">Issue Hospital Credential</h3>
-                  <p className="text-[11px] text-[#2D4530] font-medium">Create staff or admin login for an associated hospital</p>
+                  <h3 className="font-display font-extrabold text-[#111D12] text-base">Issue Primary Admin Credentials</h3>
+                  <p className="text-[11px] text-[#2D4530] font-medium">Provision master administrator login for an authorized hospital facility</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCredModalOpen(false)}
-                className="text-[#2D4530] hover:text-[#111D12] font-black text-sm p-1"
+                className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-[#111D12] flex items-center justify-center transition cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleIssueCredentialSubmit} className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-[#111D12]">Target Hospital Facility *</label>
-                <select
-                  required
-                  value={selectedHospitalId}
-                  onChange={(e) => setSelectedHospitalId(e.target.value)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
-                >
-                  <option value="" disabled>-- Select Hospital --</option>
-                  {hospitals.map(h => (
-                    <option key={h.id} value={h.id}>
-                      {h.name} ({h.status || 'Active'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-[#111D12]">Role Assignment *</label>
-                <select
-                  value={staffRole}
-                  onChange={(e) => setStaffRole(e.target.value as UserRole)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
-                >
-                  <option value="admin">Primary Hospital Administrator</option>
-                  <option value="doctor">Medical Specialist / Consultant</option>
-                  <option value="nurse">Staff Nurse / Inpatient Ward</option>
-                  <option value="receptionist">Front Desk Triage Officer</option>
-                  <option value="pharmacist">Chief Pharmacist</option>
-                  <option value="lab_tech">Laboratory Technologist</option>
-                  <option value="accountant">Cashier &amp; Finance Accountant</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-[#111D12]">Staff Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Dr. Jennifer Smith"
-                  value={staffName}
-                  onChange={(e) => setStaffName(e.target.value)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-[#111D12]">Department</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Executive Governance"
-                  value={staffDept}
-                  onChange={(e) => setStaffDept(e.target.value)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-[#111D12]">Login Email *</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="staff@hospital.com"
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-black uppercase text-[#111D12]">Password *</label>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePassword}
-                    className="text-[10px] text-[#1D3B23] font-black hover:underline cursor-pointer"
+            {/* Modal Scrollable Body */}
+            <form onSubmit={handleIssueCredentialSubmit} className="flex-1 flex flex-col overflow-hidden">
+              <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+                {/* Target Hospital */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-black uppercase text-[#111D12]">Target Hospital Facility *</label>
+                  <select
+                    required
+                    value={selectedHospitalId || hospitals[0]?.id || ''}
+                    onChange={(e) => setSelectedHospitalId(e.target.value)}
+                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
                   >
-                    ⚡ Auto-Generate
-                  </button>
+                    <option value="" disabled>-- Select Hospital --</option>
+                    {hospitals.map(h => (
+                      <option key={h.id} value={h.id}>
+                        {h.name} ({h.status || 'Active'})
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <input
-                  type="text"
-                  required
-                  placeholder="••••••••"
-                  value={staffPassword}
-                  onChange={(e) => setStaffPassword(e.target.value)}
-                  className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-mono font-semibold focus:outline-none focus:border-[#1D3B23]"
-                />
+
+                {/* Locked Role: Primary Admin Only */}
+                <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border-2 border-[#CBD6BA] flex items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] font-black uppercase text-[#2D4530] tracking-wider block">Authorized Role &amp; Access Scope</span>
+                    <span className="text-xs font-black text-[#111D12]">Primary Hospital Administrator</span>
+                    <span className="text-[10px] text-[#2D4530] block">Full administrative governance desk, internal staff management &amp; forms studio</span>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-[#1D3B23] text-white text-[10px] font-mono font-black uppercase tracking-wider flex-shrink-0">
+                    Primary Admin Only
+                  </span>
+                </div>
+
+                {/* Primary Admin Full Name */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-black uppercase text-[#111D12]">Primary Admin Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Dr. Aarav Sharma (Chief Medical Administrator)"
+                    value={staffName}
+                    onChange={(e) => setStaffName(e.target.value)}
+                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+
+                {/* Admin Login Email */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-black uppercase text-[#111D12]">Admin Login Email *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="e.g. admin@hospital.com"
+                    value={staffEmail}
+                    onChange={(e) => setStaffEmail(e.target.value)}
+                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+
+                {/* Password with Auto-Generate */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-black uppercase text-[#111D12]">Admin Password *</label>
+                    <button
+                      type="button"
+                      onClick={handleGeneratePassword}
+                      className="text-[10px] text-[#1D3B23] font-black hover:underline cursor-pointer flex items-center gap-1"
+                    >
+                      ⚡ Auto-Generate
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter password or click auto-generate"
+                    value={staffPassword}
+                    onChange={(e) => setStaffPassword(e.target.value)}
+                    className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-mono font-bold focus:outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+
+                {/* HR Compensation & Leave Settings */}
+                <div className="p-3.5 bg-[#FAFBF6] rounded-2xl border-2 border-[#CBD6BA] space-y-3">
+                  <span className="text-[11px] font-black uppercase text-[#111D12] block">Compensation &amp; Leave Profile</span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Base Salary (₹)</label>
+                      <input
+                        type="number"
+                        value={staffSalary}
+                        onChange={(e) => setStaffSalary(e.target.value)}
+                        className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2.5 text-xs font-mono font-bold text-[#111D12]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Leaves Taken (Days)</label>
+                      <input
+                        type="number"
+                        value={staffLeavesTaken}
+                        onChange={(e) => setStaffLeavesTaken(e.target.value)}
+                        className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2.5 text-xs font-mono text-[#111D12]"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Bonus (₹)</label>
+                      <input
+                        type="number"
+                        value={staffBonus}
+                        onChange={(e) => setStaffBonus(e.target.value)}
+                        className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2.5 text-xs font-mono text-[#111D12]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Deductions (₹)</label>
+                      <input
+                        type="number"
+                        value={staffDeductions}
+                        onChange={(e) => setStaffDeductions(e.target.value)}
+                        className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2.5 text-xs font-mono text-[#111D12]"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* HR Compensation & Leave Settings */}
-              <div className="pt-2 border-t border-[#CBD6BA] space-y-2">
-                <span className="text-[11px] font-black uppercase text-[#111D12] block">Compensation &amp; Leave Profile</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Base Salary (₹)</label>
-                    <input
-                      type="number"
-                      value={staffSalary}
-                      onChange={(e) => setStaffSalary(e.target.value)}
-                      className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2 text-xs font-mono font-bold text-[#111D12]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Leaves Taken (Days)</label>
-                    <input
-                      type="number"
-                      value={staffLeavesTaken}
-                      onChange={(e) => setStaffLeavesTaken(e.target.value)}
-                      className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2 text-xs font-mono text-[#111D12]"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Bonus (₹)</label>
-                    <input
-                      type="number"
-                      value={staffBonus}
-                      onChange={(e) => setStaffBonus(e.target.value)}
-                      className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2 text-xs font-mono text-[#111D12]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-[#2D4530] block mb-0.5">Deductions (₹)</label>
-                    <input
-                      type="number"
-                      value={staffDeductions}
-                      onChange={(e) => setStaffDeductions(e.target.value)}
-                      className="w-full h-9 bg-white border border-[#CBD6BA] rounded-lg px-2 text-xs font-mono text-[#111D12]"
-                    />
-                  </div>
-                </div>
+              {/* Modal Fixed Footer */}
+              <div className="p-4 bg-[#FAFBF6] border-t border-[#CBD6BA] flex items-center justify-end gap-3 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsCredModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border-2 border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-gray-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs uppercase tracking-wider shadow-md transition cursor-pointer"
+                >
+                  <span>Issue Primary Admin Credentials</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-
-              <button
-                type="submit"
-                className="w-full h-11 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition glidable cursor-pointer"
-              >
-                <span>Issue &amp; Save Credential</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal 3: Delete Hospital Facility Confirmation */}
-      {hospToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/15 overflow-y-auto  animate-in fade-in">
-          <div className="relative w-full max-w-sm bg-white rounded-3xl border-2 border-red-200 shadow-2xl p-6 space-y-4 glidable-card">
+      {hospToDelete && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHospToDelete(null);
+          }}
+        >
+          <div className="relative w-full max-w-sm bg-white rounded-3xl border-2 border-red-200 shadow-2xl p-6 space-y-4 my-auto">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-red-100 border border-red-300 flex items-center justify-center text-red-700 flex-shrink-0">
                 <Trash2 className="w-5 h-5 text-red-700" />
@@ -1005,20 +1148,278 @@ export const AdminPortalApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setHospToDelete(null)}
-                className="px-4 py-2 rounded-full border border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-[#E5E8CE] transition"
+                className="px-4 py-2 rounded-full border border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-[#E5E8CE] transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmDeleteHospital}
-                className="px-4 py-2 rounded-full bg-red-700 hover:bg-red-800 text-white text-xs font-black shadow-sm transition glidable"
+                className="px-4 py-2 rounded-full bg-red-700 hover:bg-red-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
               >
                 Yes, Delete Hospital
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal 4: Edit Hospital Details & Change Primary Admin */}
+      {editingHospital && createPortal(
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingHospital(null);
+          }}
+        >
+          <div className="relative w-full max-w-xl max-h-[90vh] bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl flex flex-col my-auto overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="p-5 bg-gradient-to-r from-[#FAFBF6] via-white to-[#FAFBF6] border-b border-[#CBD6BA] flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#1D3B23] text-white flex items-center justify-center shadow-md">
+                  <Edit3 className="w-5 h-5 text-[#CBD6BA]" />
+                </div>
+                <div>
+                  <h3 className="font-display font-extrabold text-[#111D12] text-base">Edit Hospital &amp; Admin</h3>
+                  <p className="text-[11px] text-[#2D4530] font-medium">
+                    Facility ID: <span className="font-mono font-bold text-[#1D3B23]">{editingHospital.id}</span> &bull; Update facility profile or change administrator
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingHospital(null)}
+                className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-[#111D12] flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Form Body */}
+            <form onSubmit={handleEditHospitalSubmit} className="flex-1 flex flex-col overflow-hidden">
+              <div className="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1">
+                {/* SECTION 1: FACILITY PROFILE */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-[#CBD6BA]/60">
+                    <Building2 className="w-4 h-4 text-[#1D3B23]" />
+                    <h4 className="text-xs font-black uppercase text-[#111D12] tracking-wider">
+                      Hospital Facility Information
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Hospital Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={editHospName}
+                        onChange={(e) => setEditHospName(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                        placeholder="e.g. City Care Multispeciality Hospital"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Facility Type</label>
+                      <select
+                        value={editHospType}
+                        onChange={(e) => setEditHospType(e.target.value as Tenant['type'])}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                      >
+                        <option value="hospital">Hospital (Multispeciality)</option>
+                        <option value="clinic">Clinic / Outpatient</option>
+                        <option value="diagnostic">Diagnostic &amp; LIMS Center</option>
+                        <option value="network">Hospital Healthcare Network</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Subscription Plan</label>
+                      <select
+                        value={editHospPlan}
+                        onChange={(e) => setEditHospPlan(e.target.value as SubscriptionPlan)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
+                      >
+                        <option value="Starter">Starter Tier</option>
+                        <option value="Pro">Pro Tier</option>
+                        <option value="Enterprise">Enterprise Tier</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Account Status</label>
+                      <select
+                        value={editHospStatus}
+                        onChange={(e) => setEditHospStatus(e.target.value as TenantAccountStatus)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
+                      >
+                        <option value="Active">Active (Operational)</option>
+                        <option value="Suspended">Suspended (Access Blocked)</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Primary City / Region</label>
+                      <input
+                        type="text"
+                        value={editHospCity}
+                        onChange={(e) => setEditHospCity(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                        placeholder="e.g. Metropolis"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">License / Registration No.</label>
+                      <input
+                        type="text"
+                        value={editHospLicense}
+                        onChange={(e) => setEditHospLicense(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs font-mono text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                        placeholder="e.g. REG-MH-2026-9041"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Total Operational Beds</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={editHospBeds}
+                        onChange={(e) => setEditHospBeds(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs font-mono text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Logo Emoji</label>
+                      <input
+                        type="text"
+                        value={editHospLogo}
+                        onChange={(e) => setEditHospLogo(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-center text-sm font-bold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                        maxLength={4}
+                      />
+                    </div>
+
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Facility Tagline</label>
+                      <input
+                        type="text"
+                        value={editHospTagline}
+                        onChange={(e) => setEditHospTagline(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-medium focus:outline-none focus:border-[#1D3B23]"
+                        placeholder="e.g. Autonomous Clinical Healthcare & Surgical Center"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* SECTION 2: PRIMARY ADMIN CREDENTIALS */}
+                <div className="p-4 rounded-2xl bg-[#F7F9F2] border-2 border-[#CBD6BA] space-y-3.5">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#CBD6BA]/80">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-[#1D3B23]" />
+                      <h4 className="text-xs font-black uppercase text-[#111D12] tracking-wider">
+                        Primary Administrator (Change Admin)
+                      </h4>
+                    </div>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-950 border border-emerald-300">
+                      Role: Admin
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-[#2D4530] font-medium leading-relaxed">
+                    Update the hospital&apos;s primary governance administrator. Changing the email or password immediately updates the login credentials for this hospital workspace.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Admin Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={editAdminName}
+                        onChange={(e) => setEditAdminName(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
+                        placeholder="Dr. Admin Name"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-black uppercase text-[#111D12]">Admin Login Email *</label>
+                      <input
+                        type="email"
+                        required
+                        value={editAdminEmail}
+                        onChange={(e) => setEditAdminEmail(e.target.value)}
+                        className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs font-mono text-[#111D12] font-bold focus:outline-none focus:border-[#1D3B23]"
+                        placeholder="admin@hospital.com"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-black uppercase text-[#111D12]">
+                          Change Password <span className="text-[10px] font-medium text-[#2D4530]">(Optional)</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleGenerateEditPassword}
+                          className="text-[10px] font-black text-[#1D3B23] hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>Generate Secure Password</span>
+                        </button>
+                      </div>
+
+                      <div className="relative">
+                        <input
+                          type={showEditAdminPassword ? 'text' : 'password'}
+                          value={editAdminPassword}
+                          onChange={(e) => setEditAdminPassword(e.target.value)}
+                          placeholder="Leave blank to keep existing password, or enter new password"
+                          className="w-full h-10 bg-white border-2 border-[#CBD6BA] rounded-xl pl-3 pr-10 text-xs font-mono text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowEditAdminPassword(!showEditAdminPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                        >
+                          {showEditAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-[#2D4530] mt-0.5">
+                        If left blank, the existing password remains unchanged.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fixed Footer */}
+              <div className="p-4 bg-[#FAFBF6] border-t border-[#CBD6BA] flex items-center justify-end gap-3 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingHospital(null)}
+                  className="px-5 py-2.5 rounded-xl border-2 border-[#CBD6BA] text-xs font-bold text-[#111D12] hover:bg-gray-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs uppercase tracking-wider shadow-md transition cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Save Hospital &amp; Admin Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

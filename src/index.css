@@ -46,11 +46,13 @@
   }
 
   body {
-    background-color: #E5E8CE;
+    background-color: #F8FAF6;
     background-image:
-      radial-gradient(ellipse 85% 55% at 20% -10%, rgba(120, 149, 117, 0.14) 0%, transparent 65%),
-      radial-gradient(ellipse 70% 50% at 85% 0%, rgba(120, 149, 117, 0.10) 0%, transparent 60%),
-      radial-gradient(ellipse 60% 60% at 50% 95%, rgba(243, 246, 232, 0.6) 0%, transparent 70%);
+      radial-gradient(rgba(29, 59, 35, 0.055) 1px, transparent 1px),
+      radial-gradient(ellipse 95% 65% at 20% -10%, rgba(34, 197, 94, 0.09) 0%, transparent 68%),
+      radial-gradient(ellipse 85% 55% at 85% 5%, rgba(16, 185, 129, 0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 75% 65% at 50% 100%, rgba(20, 83, 45, 0.07) 0%, transparent 65%);
+    background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%;
     background-attachment: fixed;
     color: #111D12;
     font-family: 'Inter', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
@@ -64,7 +66,13 @@
   }
 
   /* Display typography — Be Vietnam Pro for headings */
-  h1, h2, h3, h4, h5, h6, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .font-display {
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     letter-spacing: -0.025em;
     line-height: 1.15;
@@ -72,8 +80,13 @@
   }
 
   /* Tighter leading for large display headings */
-  h1 { line-height: 1.08; }
-  h2 { line-height: 1.12; }
+  h1 {
+    line-height: 1.08;
+  }
+
+  h2 {
+    line-height: 1.12;
+  }
 
   /* Tabular numerals for clinical metrics, IDs, prices, and tables */
   .tabular-nums {
@@ -81,7 +94,9 @@
   }
 
   /* Links inherit color, underline only on hover */
-  a { text-decoration: none; }
+  a {
+    text-decoration: none;
+  }
 
   /* Consistent focus-visible for accessibility */
   :focus-visible {
@@ -98,13 +113,16 @@
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: rgba(120, 149, 117, 0.35);
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(120, 149, 117, 0.6);
 }
@@ -114,20 +132,25 @@
   transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease;
   will-change: transform;
 }
+
 .glidable:hover {
   transform: translateY(-2px);
 }
+
 .glidable-card {
   transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, box-shadow;
 }
+
 .glidable-card:hover {
   transform: translateY(-3px) scale(1.003);
   box-shadow: 0 16px 32px -8px rgba(32, 48, 31, 0.08), 0 4px 12px -2px rgba(32, 48, 31, 0.04);
 }
+
 .glidable-pill {
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
 .glidable-pill:active {
   transform: scale(0.96);
 }
@@ -140,6 +163,7 @@
     opacity: 0;
     transform: translate3d(0, 14px, 0) scale(0.99);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -151,6 +175,7 @@
     opacity: 0;
     transform: translate3d(36px, 0, 0) scale(0.99);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -162,6 +187,7 @@
     opacity: 0;
     transform: translate3d(-36px, 0, 0) scale(0.99);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -169,13 +195,23 @@
 }
 
 @keyframes zohoMarquee {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
 @keyframes zohoProgressFill {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
 }
 
 @keyframes fadeInSmooth {
@@ -183,6 +219,7 @@
     opacity: 0;
     transform: translate3d(0, 4px, 0);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
@@ -190,24 +227,56 @@
 }
 
 @keyframes shimmerSlide {
-  0% { background-position: -400px 0; }
-  100% { background-position: 400px 0; }
+  0% {
+    background-position: -400px 0;
+  }
+
+  100% {
+    background-position: 400px 0;
+  }
 }
 
-@keyframes kenBurnsSlow {
-  0%, 100% {
-    transform: scale(1.01) translate3d(0, 0, 0);
+@keyframes ambientFloatSlow {
+
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
   }
+
   50% {
-    transform: scale(1.055) translate3d(-0.5%, -0.5%, 0);
+    transform: translate3d(2%, 3%, 0) scale(1.04);
   }
+}
+
+@keyframes ambientPulseGlow {
+
+  0%,
+  100% {
+    opacity: 0.65;
+    filter: blur(64px);
+  }
+
+  50% {
+    opacity: 0.85;
+    filter: blur(80px);
+  }
+}
+
+.ambient-float {
+  animation: ambientFloatSlow 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-pulse {
+  animation: ambientPulseGlow 10s ease-in-out infinite;
+  will-change: opacity, filter;
 }
 
 /* ═══════════════════════════════════════════════════════════════
    ANIMATION UTILITIES
    ═══════════════════════════════════════════════════════════════ */
 .glide-enter {
-  animation: glideUp 0.42s var(--glide-ease) both;
+  animation: glideUp 0.24s var(--glide-ease) both;
 }
 
 .zoho-slide-next {
@@ -350,60 +419,64 @@
    ═══════════════════════════════════════════════════════════════ */
 .clean-card,
 .lavish-card {
-  background-color: #ffffff;
-  border: 1px solid rgba(183, 211, 198, 0.65);
-  border-radius: var(--radius-card);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(203, 214, 186, 0.7);
+  border-radius: 1.25rem;
   box-shadow:
-    0 1px 2px rgba(16, 34, 31, 0.03),
-    0 4px 12px -2px rgba(16, 34, 31, 0.04);
-  transition:
-    transform var(--duration-slow) var(--glide-ease),
-    box-shadow var(--duration-slow) var(--glide-ease),
-    border-color var(--duration-base) ease;
+    0 1px 3px 0 rgba(17, 29, 18, 0.04),
+    0 8px 24px -6px rgba(17, 29, 18, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .clean-card-hover:hover,
 .lavish-card-hover:hover {
-  transform: translate3d(0, -2px, 0);
-  border-color: rgba(57, 120, 107, 0.4);
+  transform: translateY(-2px);
+  border-color: rgba(29, 59, 35, 0.35);
   box-shadow:
-    0 4px 10px -2px rgba(16, 34, 31, 0.06),
-    0 12px 24px -6px rgba(16, 34, 31, 0.08);
+    0 16px 36px -10px rgba(17, 29, 18, 0.1),
+    0 4px 12px -2px rgba(17, 29, 18, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 .lavish-glass {
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(203, 214, 186, 0.8);
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   PRIMARY ACTION BUTTON — Restrained Corporate Depth
+   PRIMARY ACTION BUTTON — Lavish Emerald & Restrained Corporate Depth
    ═══════════════════════════════════════════════════════════════ */
-.btn-zoho-primary {
+.btn-zoho-primary,
+.btn-lavish-emerald {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #1D4840 0%, #10221F 100%);
-  border: 1px solid rgba(57, 120, 107, 0.35);
+  background: linear-gradient(180deg, #1D3B23 0%, #122617 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow:
-    0 1px 2px rgba(16, 34, 31, 0.12),
-    inset 0 1px 0 rgba(231, 240, 233, 0.12);
-  transition:
-    transform var(--duration-base) var(--glide-ease),
-    box-shadow var(--duration-base) var(--glide-ease),
-    background var(--duration-base) ease;
+    0 2px 4px rgba(17, 29, 18, 0.15),
+    0 6px 16px -2px rgba(29, 59, 35, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.btn-zoho-primary:hover {
-  background: linear-gradient(180deg, #2A5E53 0%, #1D4840 100%);
-  transform: translate3d(0, -1px, 0);
+.btn-zoho-primary:hover,
+.btn-lavish-emerald:hover {
+  background: linear-gradient(180deg, #24492C 0%, #16321D 100%);
   box-shadow:
-    0 6px 16px -4px rgba(16, 34, 31, 0.24),
-    inset 0 1px 0 rgba(231, 240, 233, 0.16);
+    0 4px 8px rgba(17, 29, 18, 0.2),
+    0 10px 24px -2px rgba(29, 59, 35, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transform: translateY(-1.5px);
 }
 
-.btn-zoho-primary:active {
-  transform: scale(0.985);
+.btn-zoho-primary:active,
+.btn-lavish-emerald:active {
+  transform: scale(0.98);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -412,15 +485,15 @@
 .workspace-banner {
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-xl);
-  background-color: #10221F;
+  border-radius: 1.5rem;
+  background-color: #062319;
   background-image:
-    radial-gradient(ellipse 65% 110% at 92% 0%, rgba(57, 120, 107, 0.36) 0%, transparent 65%),
-    linear-gradient(135deg, #10221F 0%, #163731 58%, #1D4840 100%);
-  border: 1px solid rgba(121, 169, 154, 0.25);
+    radial-gradient(circle at 85% 15%, rgba(52, 211, 153, 0.25) 0%, transparent 60%),
+    linear-gradient(135deg, #062319 0%, #0B3A2B 45%, #124B39 100%);
+  border: 1px solid rgba(52, 211, 153, 0.25);
   box-shadow:
-    0 8px 24px -10px rgba(16, 34, 31, 0.28),
-    inset 0 1px 0 rgba(231, 240, 233, 0.08);
+    0 20px 40px -15px rgba(6, 35, 25, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
   animation: glideUp 0.42s var(--glide-ease) both;
   transition:
     transform var(--duration-slow) var(--glide-ease),
@@ -440,7 +513,7 @@
   mask-image: linear-gradient(115deg, transparent 35%, rgba(0, 0, 0, 0.85) 100%);
 }
 
-.workspace-banner > * {
+.workspace-banner>* {
   position: relative;
   z-index: 1;
 }
@@ -452,11 +525,11 @@
 .workspace-banner-lab,
 .workspace-banner-billing,
 .workspace-banner-insurance {
-  background-color: #10221F;
+  background-color: #062319;
   background-image:
-    radial-gradient(ellipse 65% 110% at 92% 0%, rgba(57, 120, 107, 0.34) 0%, transparent 65%),
-    linear-gradient(135deg, #10221F 0%, #163731 58%, #1D4840 100%);
-  border-color: rgba(121, 169, 154, 0.25);
+    radial-gradient(ellipse 65% 110% at 92% 0%, rgba(52, 211, 153, 0.28) 0%, transparent 65%),
+    linear-gradient(135deg, #062319 0%, #0B3A2B 55%, #124B39 100%);
+  border-color: rgba(52, 211, 153, 0.25);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -500,6 +573,7 @@ textarea:focus {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -552,27 +626,35 @@ textarea:focus {
   0% {
     background-position: 0% 50%;
   }
+
   50% {
     background-position: 100% 50%;
   }
+
   100% {
     background-position: 0% 50%;
   }
 }
 
 @keyframes hospitalWaveFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0px) scale(1);
   }
+
   50% {
     transform: translateY(-16px) scale(1.02);
   }
 }
 
 @keyframes hospitalWaveFloatAlt {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0px) scale(1) rotate(0deg);
   }
+
   50% {
     transform: translateY(18px) scale(0.98) rotate(1deg);
   }
@@ -582,6 +664,7 @@ textarea:focus {
   0% {
     transform: rotate(0deg);
   }
+
   100% {
     transform: rotate(360deg);
   }
@@ -589,48 +672,91 @@ textarea:focus {
 
 @keyframes hospitalTiltedOrbit {
   0% {
-    transform: rotateX(68deg) rotateZ(0deg);
+    transform: rotateX(68deg) rotateY(12deg) rotateZ(0deg);
   }
+
   100% {
-    transform: rotateX(68deg) rotateZ(360deg);
+    transform: rotateX(68deg) rotateY(12deg) rotateZ(360deg);
   }
 }
 
 @keyframes hospitalTiltedOrbitReverse {
   0% {
-    transform: rotateX(68deg) rotateZ(360deg);
+    transform: rotateX(68deg) rotateY(-18deg) rotateZ(360deg);
   }
+
   100% {
-    transform: rotateX(68deg) rotateZ(0deg);
+    transform: rotateX(68deg) rotateY(-18deg) rotateZ(0deg);
   }
 }
 
 .anim-tilted-orbit-1 {
-  animation: hospitalTiltedOrbit 14s linear infinite;
+  animation: hospitalTiltedOrbit 16s linear infinite;
+  transform-style: preserve-3d;
 }
 
 .anim-tilted-orbit-2 {
-  animation: hospitalTiltedOrbitReverse 20s linear infinite;
+  animation: hospitalTiltedOrbitReverse 22s linear infinite;
+  transform-style: preserve-3d;
 }
 
 @keyframes hospitalFloatGentle {
-  0%, 100% {
-    transform: translateY(0px);
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
   }
+
   50% {
-    transform: translateY(-10px);
+    transform: translateY(-8px) rotate(0.5deg);
   }
+}
+
+@keyframes hospitalFloatGentleAlt {
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-12px) rotate(-1deg);
+  }
+}
+
+.anim-float-gentle {
+  animation: hospitalFloatGentle 6s ease-in-out infinite;
+}
+
+.anim-float-gentle-alt {
+  animation: hospitalFloatGentleAlt 7.5s ease-in-out infinite;
+}
+
+@keyframes hospitalOrbitalRotate {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.anim-orbital-rotate {
+  animation: hospitalOrbitalRotate 12s linear infinite;
 }
 
 @keyframes hospitalEcgPulse {
   0% {
-    stroke-dashoffset: 600;
+    stroke-dashoffset: 400;
   }
+
   50% {
     stroke-dashoffset: 0;
   }
+
   100% {
-    stroke-dashoffset: -600;
+    stroke-dashoffset: -400;
   }
 }
 
@@ -638,20 +764,180 @@ textarea:focus {
   0% {
     transform: translateX(-150%) skewX(-20deg);
   }
+
   100% {
     transform: translateX(250%) skewX(-20deg);
   }
 }
 
+@keyframes hospitalBreathingGlow {
+
+  0%,
+  100% {
+    box-shadow: 0 0 24px rgba(165, 228, 145, 0.4), 0 8px 24px -4px rgba(22, 53, 29, 0.28);
+  }
+
+  50% {
+    box-shadow: 0 0 38px rgba(165, 228, 145, 0.7), 0 12px 32px -4px rgba(22, 53, 29, 0.35);
+  }
+}
+
+.anim-breathing-button {
+  animation: hospitalBreathingGlow 4s ease-in-out infinite;
+}
+
+@keyframes hospitalWaveSway {
+
+  0%,
+  100% {
+    transform: scale(1) translate(0, 0);
+  }
+
+  50% {
+    transform: scale(1.02) translate(4px, -6px);
+  }
+}
+
+@keyframes hospitalWaveSwayAlt {
+
+  0%,
+  100% {
+    transform: scale(1) translate(0, 0);
+  }
+
+  50% {
+    transform: scale(1.025) translate(-6px, 4px);
+  }
+}
+
+.anim-wave-sway-1 {
+  animation: hospitalWaveSway 12s ease-in-out infinite;
+}
+
+.anim-wave-sway-2 {
+  animation: hospitalWaveSwayAlt 16s ease-in-out infinite;
+}
+
+@keyframes hospitalCometBeam {
+  0% {
+    stroke-dashoffset: 400;
+    opacity: 0.2;
+  }
+
+  30% {
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    stroke-dashoffset: -400;
+    opacity: 0.2;
+  }
+}
+
+.anim-ecg-beam {
+  stroke-dasharray: 80 320;
+  animation: hospitalCometBeam 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes hospitalVitalsPulse {
+
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(46, 86, 55, 0.4);
+  }
+
+  50% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 6px rgba(46, 86, 55, 0);
+  }
+}
+
+.anim-vitals-pulse {
+  animation: hospitalVitalsPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes hospitalFloatingCard1 {
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-10px) rotate(0.8deg);
+  }
+}
+
+@keyframes hospitalFloatingCard2 {
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-13px) rotate(-1.2deg);
+  }
+}
+
+@keyframes hospitalFloatingCard3 {
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-11px) rotate(1deg);
+  }
+}
+
+@keyframes hospitalFloatingCard4 {
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-9px) rotate(-0.6deg);
+  }
+}
+
+.anim-card-1 {
+  animation: hospitalFloatingCard1 6.5s ease-in-out infinite;
+}
+
+.anim-card-2 {
+  animation: hospitalFloatingCard2 7.8s ease-in-out infinite 0.8s;
+}
+
+.anim-card-3 {
+  animation: hospitalFloatingCard3 8.2s ease-in-out infinite 1.5s;
+}
+
+.anim-card-4 {
+  animation: hospitalFloatingCard4 7.2s ease-in-out infinite 2.2s;
+}
+
 @keyframes hospitalParticleDrift {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translate(0px, 0px) scale(1);
     opacity: 0.35;
   }
+
   33% {
     transform: translate(14px, -24px) scale(1.2);
     opacity: 0.7;
   }
+
   66% {
     transform: translate(-18px, -12px) scale(0.9);
     opacity: 0.4;
@@ -705,9 +991,868 @@ textarea:focus {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   REDUCED MOTION — Respect user preference
+   LUXURY HOME INTERFACE (SCOPED REFERENCE IMPLEMENTATION)
    ═══════════════════════════════════════════════════════════════ */
+.luxe-home-root {
+  --bg-ivory: #f3f6f0;
+  --bg-sage: #e6ede2;
+  --forest-deep: #0b2416;
+  --forest-mid: #164028;
+  --forest-soft: #265c3d;
+  --emerald-glow: #34d399;
+  --gold-luxe: #c5a059;
+  --gold-light: #e5cfa0;
+  --text-primary: #0d2618;
+  --text-secondary: #4a6354;
+  --glass-bg: rgba(255, 255, 255, 0.68);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --shadow-luxe: 0 24px 60px -15px rgba(11, 36, 22, 0.14), 0 4px 16px -4px rgba(11, 36, 22, 0.06);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: radial-gradient(circle at 50% 35%, #fafcf9 0%, var(--bg-ivory) 55%, var(--bg-sage) 100%);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.luxe-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.45;
+  animation: luxeOrbFloat 16s ease-in-out infinite alternate;
+}
+
+.luxe-orb-1 {
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.22), transparent 70%);
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.luxe-orb-2 {
+  width: 420px;
+  height: 420px;
+  background: radial-gradient(circle, rgba(197, 160, 89, 0.18), transparent 70%);
+  bottom: 10%;
+  left: 12%;
+  animation-delay: -5s;
+}
+
+.luxe-orb-3 {
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle, rgba(22, 64, 40, 0.14), transparent 70%);
+  top: 18%;
+  right: 8%;
+  animation-delay: -9s;
+}
+
+@keyframes luxeOrbFloat {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(25px, -30px, 0) scale(1.08); }
+}
+
+.luxe-ecg-pulse {
+  fill: none;
+  stroke: url(#goldEmeraldGrad);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 280 1600;
+  animation: luxeEcgSweep 5.5s linear infinite;
+}
+
+@keyframes luxeEcgSweep {
+  0% { stroke-dashoffset: 1880; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes luxePingRing {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+.luxe-pulse-dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid #10b981;
+  animation: luxePingRing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes luxeFloatBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+.luxe-floating-tile {
+  position: fixed;
+  z-index: 12;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 18px 40px rgba(11, 36, 22, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--forest-mid);
+  cursor: pointer;
+  transition: transform 0.45s var(--ease-spring), box-shadow 0.4s ease, border-color 0.3s ease;
+}
+
+.luxe-floating-tile:hover {
+  transform: translateY(-6px) scale(1.08) !important;
+  border-color: var(--gold-luxe);
+  box-shadow: 0 24px 48px rgba(11, 36, 22, 0.16), 0 0 0 4px rgba(197, 160, 89, 0.14);
+  color: var(--forest-deep);
+}
+
+.luxe-tile-tooltip {
+  position: absolute;
+  white-space: nowrap;
+  background: var(--forest-deep);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: all 0.3s var(--ease-out-expo);
+  box-shadow: 0 10px 25px rgba(11, 36, 22, 0.25);
+}
+
+.luxe-floating-tile:hover .luxe-tile-tooltip {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes luxeSpinSlow { to { transform: rotate(360deg); } }
+@keyframes luxeSpinReverse { to { transform: rotate(-360deg); } }
+
+@keyframes luxeShimmerSweep {
+  0%, 60% { transform: translateX(-60%) translateY(-60%); }
+  100% { transform: translateX(60%) translateY(60%); }
+}
+
+.luxe-emblem-card::after {
+  content: '';
+  position: absolute;
+  top: -100%;
+  left: -100%;
+  width: 250%;
+  height: 250%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.85) 50%, transparent 60%);
+  animation: luxeShimmerSweep 5s ease-in-out infinite;
+}
+
+.luxe-btn-login {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(197, 160, 89, 0.45);
+  background: linear-gradient(135deg, #0e2e1c 0%, #18492d 50%, #0b2416 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 18px 36px -8px rgba(11, 36, 22, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+  transition: transform 0.35s var(--ease-spring), box-shadow 0.35s ease;
+}
+
+.luxe-btn-login::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(197, 160, 89, 0.32) 50%, transparent 75%);
+  transform: translateX(-120%);
+  transition: transform 0.75s var(--ease-out-expo);
+}
+
+.luxe-btn-login:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 24px 44px -8px rgba(11, 36, 22, 0.46), 0 0 24px rgba(197, 160, 89, 0.25);
+}
+
+.luxe-btn-login:hover::before {
+  transform: translateX(120%);
+}
+
+@keyframes luxeFadeSlideUp {
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes luxeFadeSlideDown {
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes luxeEmblemPop {
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes luxeFadeIn {
+  to { opacity: 1; }
+}
+
+.luxe-anim-down {
+  opacity: 0;
+  transform: translateY(-16px);
+  animation: luxeFadeSlideDown 0.9s var(--ease-out-expo) 0.1s forwards;
+}
+
+.luxe-anim-emblem {
+  opacity: 0;
+  transform: scale(0.8);
+  animation: luxeEmblemPop 1s var(--ease-spring) 0.15s forwards;
+}
+
+.luxe-anim-up {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: luxeFadeSlideUp 0.9s var(--ease-out-expo) forwards;
+}
+
+.luxe-anim-fade {
+  opacity: 0;
+  animation: luxeFadeIn 0.9s ease 0.45s forwards;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   HOSPITALOS ULTRA LUXURY LANDING PAGE (REFERENCE EXACT)
+   ═══════════════════════════════════════════════════════════════ */
+.hero-master-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #F8FAF6;
+  overflow: hidden;
+  user-select: none;
+}
+
+.login-master-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #E5E8CE;
+  overflow: hidden;
+  user-select: none;
+}
+
+.login-master-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100vh;
+  aspect-ratio: 1024 / 529;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-master-image {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  pointer-events: none;
+}
+
+.hero-master-canvas {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #F8FAF6;
+  overflow: hidden;
+}
+
+.hero-master-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  pointer-events: none;
+  filter: contrast(1.02) saturate(1.04);
+  image-rendering: auto;
+}
+
+/* Primary Login Button Hotspot */
+.hero-hotspot-login {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.0);
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  outline: none;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 30;
+}
+
+.hero-hotspot-login:hover {
+  background: rgba(6, 35, 25, 0.06);
+  border-color: rgba(43, 82, 52, 0.45);
+  box-shadow: 0 10px 28px rgba(6, 35, 25, 0.25), 0 0 14px rgba(203, 214, 186, 0.3);
+  transform: scale(1.02);
+}
+
+.hero-hotspot-login:active {
+  transform: scale(0.97);
+}
+
+.hero-hotspot-login:focus-visible {
+  outline: 2px solid #4ADE80;
+  outline-offset: 4px;
+}
+
+/* Silky Sheen Sweep on Login Hover */
+.login-hotspot-sheen {
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg,
+      transparent,
+      rgba(255, 255, 255, 0.35),
+      transparent);
+  transform: skewX(-25deg);
+  transition: left 0.75s ease;
+  pointer-events: none;
+}
+
+.hero-hotspot-login:hover .login-hotspot-sheen {
+  left: 180%;
+}
+
+/* Top-Right Circular Plus Hotspot */
+.hero-hotspot-plus {
+  position: absolute;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  transition: all 0.35s ease;
+  z-index: 30;
+}
+
+.hero-hotspot-plus:hover {
+  transform: rotate(90deg) scale(1.1);
+  box-shadow: 0 0 20px rgba(34, 197, 94, 0.5);
+}
+
+.hero-hotspot-plus:active {
+  transform: scale(0.95);
+}
+
+/* Glass Card Interactive Hover Bounds */
+.hero-hotspot-card {
+  position: absolute;
+  background: transparent;
+  transition: all 0.35s ease;
+  z-index: 25;
+}
+
+.hero-hotspot-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 30px rgba(22, 163, 74, 0.25);
+  backdrop-filter: brightness(1.05);
+}
+
+.hero-hotspot-clickable {
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+.hero-hotspot-clickable:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 10px 32px rgba(22, 163, 74, 0.35);
+}
+
+.hero-hotspot-clickable:active {
+  transform: scale(0.98);
+}
+
+/* Dynamic Sweeping ECG Beam Animation: Calmed subtle medical pulse */
+.ecg-sweep-light {
+  position: absolute;
+  top: 40%;
+  left: -20%;
+  width: 40%;
+  height: 25px;
+  background: radial-gradient(ellipse at center,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(43, 82, 52, 0.18) 40%,
+      transparent 70%);
+  filter: blur(3px);
+  animation: ecgSweepAnim 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes ecgSweepAnim {
+  0% {
+    left: -20%;
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  60% {
+    left: 90%;
+    opacity: 0.8;
+  }
+
+  80%,
+  100% {
+    left: 120%;
+    opacity: 0;
+  }
+}
+
+.hero-landing {
+  min-height: 100vh;
+  width: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(110deg,
+      rgba(244, 250, 244, 0.92),
+      rgba(252, 254, 250, 0.96),
+      rgba(235, 246, 233, 0.90));
+  color: #123a25;
+}
+
+.hero-bg-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse at center,
+      rgba(255, 255, 255, 0.85),
+      rgba(230, 244, 228, 0.4));
+  pointer-events: none;
+}
+
+/* Curved green corners */
+.green-corner {
+  position: absolute;
+  pointer-events: none;
+}
+
+.top-corner-wave {
+  top: -180px;
+  left: -150px;
+  width: 540px;
+  height: 460px;
+  background: linear-gradient(135deg, #052f1c, #164e2d, #092d1a);
+  border-radius: 0 0 75% 0;
+  transform: rotate(-8deg);
+  box-shadow: 0 10px 35px rgba(15, 65, 36, 0.2);
+  z-index: 1;
+}
+
+.top-corner-wave::after {
+  content: "";
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-bottom: 2.5px solid rgba(171, 236, 176, 0.75);
+  border-radius: 0 0 75% 0;
+  left: 14px;
+  top: 14px;
+}
+
+.bottom-corner-wave {
+  bottom: -200px;
+  right: -120px;
+  width: 850px;
+  height: 350px;
+  background: linear-gradient(160deg, #092f1b, #205c35);
+  border-radius: 100% 0 0 0;
+  transform: rotate(-5deg);
+  z-index: 1;
+  opacity: 0.9;
+}
+
+/* Floating medical icons */
+.floating-icon-btn {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  color: #164e2d;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 28px rgba(29, 74, 44, 0.15);
+  z-index: 20;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.floating-icon-btn.pos-top-left {
+  top: 11%;
+  left: 8.5%;
+  animation: hospitalFloatingCard1 6s ease-in-out infinite;
+}
+
+.floating-icon-btn.pos-top-right {
+  top: 11%;
+  right: 9%;
+  border-radius: 24px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  animation: hospitalFloatingCard2 7s ease-in-out infinite;
+}
+
+.floating-icon-btn.pos-top-right:hover {
+  transform: rotate(90deg) scale(1.08);
+  background: #e2f4e3;
+}
+
+.pulse-status-dot {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 13px;
+  height: 13px;
+  background: #2ECC71;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #2ECC71;
+  animation: hospitalVitalsPulse 2s infinite;
+}
+
+/* Floating cards */
+.landing-floating-card {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 16px 22px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 14px 34px rgba(31, 83, 48, 0.13);
+  transition: all 0.35s ease;
+}
+
+.landing-floating-card:hover {
+  transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 18px 42px rgba(31, 83, 48, 0.2);
+}
+
+.landing-floating-card.pos-left {
+  top: 31%;
+  left: 7.5%;
+  animation: hospitalFloatingCard3 7.5s ease-in-out infinite;
+}
+
+.landing-floating-card.pos-right {
+  top: 27%;
+  right: 9%;
+  animation: hospitalFloatingCard4 8s ease-in-out infinite 1s;
+}
+
+.landing-card-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: #16A34A;
+  color: #FFFFFF;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25);
+}
+
+.landing-floating-card h4 {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0F2613;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.landing-floating-card p {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2D5432;
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+/* Trust card lower right */
+.landing-trust-card {
+  position: absolute;
+  bottom: 8%;
+  right: 6%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 22px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid white;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 30px rgba(31, 80, 45, 0.12);
+  transition: all 0.3s ease;
+  animation: hospitalFloatingCard1 8s ease-in-out infinite 2s;
+}
+
+.landing-trust-card:hover {
+  transform: translateY(-3px) scale(1.03);
+}
+
+/* Medical plus decorations */
+.landing-medical-plus {
+  position: absolute;
+  color: #388E3C;
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Hospital image bottom left */
+.landing-hospital-img {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 32%;
+  height: 46%;
+  overflow: hidden;
+  z-index: 2;
+  opacity: 0.95;
+  mask-image: linear-gradient(to right, black 65%, transparent 100%), linear-gradient(to top, black 80%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black 65%, transparent 100%), linear-gradient(to top, black 80%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-composite: destination-in;
+}
+
+.landing-hospital-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left bottom;
+  filter: drop-shadow(0 -8px 24px rgba(20, 45, 26, 0.15));
+}
+
+/* Doctor image right */
+.landing-doctor-img {
+  position: absolute;
+  right: 0;
+  top: 16%;
+  height: 70%;
+  width: 27%;
+  overflow: hidden;
+  z-index: 2;
+  opacity: 0.95;
+  mask-image: linear-gradient(to left, black 65%, transparent 100%), linear-gradient(to top, black 80%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to left, black 65%, transparent 100%), linear-gradient(to top, black 80%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-composite: destination-in;
+}
+
+.landing-doctor-img img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: center top;
+  filter: drop-shadow(0 -8px 24px rgba(20, 45, 26, 0.15));
+}
+
+/* ECG and bottom wave */
+.landing-bottom-wave-ecg {
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+  width: 440px;
+  height: 100px;
+  z-index: 15;
+  pointer-events: none;
+}
+
+/* Centerpiece styling */
+.landing-hero-content {
+  width: min(760px, 92%);
+  text-align: center;
+  position: relative;
+  z-index: 25;
+  padding: 30px 0;
+  animation: glideUp 1s ease both;
+}
+
+.landing-logo-box {
+  width: 86px;
+  height: 86px;
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  color: #174d2d;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 26px;
+  box-shadow: 0 16px 40px rgba(35, 86, 48, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.9) inset;
+  position: relative;
+  transition: transform 0.3s ease;
+}
+
+.landing-logo-box:hover {
+  transform: scale(1.05);
+}
+
+.landing-hero-content h1 {
+  font-size: clamp(52px, 5.5vw, 82px);
+  font-weight: 900;
+  letter-spacing: -2.5px;
+  color: #0E2614;
+  line-height: 1.05;
+  margin-top: 10px;
+}
+
+.landing-hero-content h1 span {
+  color: #16A34A;
+}
+
+.landing-heartbeat-divider {
+  width: 180px;
+  margin: 4px auto 20px;
+  color: #16A34A;
+}
+
+.landing-hero-content h2 {
+  font-size: clamp(20px, 2.2vw, 26px);
+  line-height: 1.35;
+  font-weight: 850;
+  color: #14301B;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.landing-hero-content h2 span {
+  color: #16A34A;
+}
+
+.landing-description {
+  margin: 14px auto 26px;
+  max-width: 580px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #355239;
+  font-weight: 500;
+}
+
+/* Feature badges */
+.landing-feature-badges {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+.landing-feature-badge {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #CBD6BA;
+  color: #14301B;
+  font-size: 11px;
+  font-weight: 750;
+  box-shadow: 0 4px 12px rgba(20, 45, 26, 0.05);
+  transition: all 0.25s ease;
+  cursor: default;
+}
+
+.landing-feature-badge:hover {
+  background: #FFFFFF;
+  transform: translateY(-2px);
+  border-color: #16A34A;
+  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.15);
+}
+
+.landing-feature-badge svg {
+  color: #16A34A;
+}
+
+/* Login button */
+.landing-login-btn {
+  min-width: 235px;
+  height: 54px;
+  border: none;
+  border-radius: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: linear-gradient(110deg, #0A2916, #164324, #0A2916);
+  color: white;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 0 30px rgba(125, 225, 145, 0.5), 0 10px 24px rgba(20, 45, 26, 0.3);
+  transition: all 0.35s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.landing-login-btn:hover {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 0 42px rgba(125, 225, 145, 0.75), 0 14px 30px rgba(20, 45, 26, 0.38);
+  background: linear-gradient(110deg, #0E361D, #1E5C32, #0E361D);
+}
+
+.landing-login-btn .login-arrow {
+  transition: transform 0.3s ease;
+}
+
+.landing-login-btn:hover .login-arrow {
+  transform: translateX(4px);
+}
+
 @media (prefers-reduced-motion: reduce) {
+
   .glide-enter,
   .stagger-item,
   .zoho-slide-next,
@@ -721,11 +1866,13 @@ textarea:focus {
   .skeleton-shimmer {
     animation: none !important;
   }
+
   .workspace-banner::after,
   .btn-zoho-primary::after {
     transition: none !important;
     transform: none !important;
   }
+
   .scroll-reveal,
   .zoho-stagger,
   .zoho-slide-left,
@@ -736,6 +1883,7 @@ textarea:focus {
     transform: none !important;
     transition: none !important;
   }
+
   .clean-card,
   .lavish-card,
   .clean-card-hover:hover,

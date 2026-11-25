@@ -1,12 +1,15 @@
-import { UserRole, NavigationModule, HospitalFieldConfig, HospitalDailyBackupSnapshot, RoleModuleMap } from '../types';
+import { UserRole, NavigationModule, HospitalFieldConfig, HospitalDailyBackupSnapshot, RoleModuleMap, CustomRoleDefinition } from '../types';
 
 export const DEFAULT_ROLE_MODULES: RoleModuleMap = {
+  owner: [
+    'daily_transactions',
+    'salaries'
+  ],
   admin: [
     'admin_payroll',
-    'daily_transactions',
+    'form_builder',
     'deletion_audit',
-    'governance_customizer',
-    'architecture'
+    'governance_customizer'
   ],
   doctor: [
     'doctors',
@@ -27,7 +30,6 @@ export const DEFAULT_ROLE_MODULES: RoleModuleMap = {
   pharmacist: [
     'pharmacy',
     'injections',
-    'narcotics_register',
     'drug_safety',
     'expiry_tracker'
   ],
@@ -42,20 +44,22 @@ export const DEFAULT_ROLE_MODULES: RoleModuleMap = {
     'super_admin',
     'daily_transactions',
     'deletion_audit',
-    'governance_customizer',
-    'architecture'
+    'governance_customizer'
   ],
   patient: [
     'patient_portal'
   ]
 };
 
-export const ALL_AVAILABLE_MODULES: { id: NavigationModule; label: string; description: string }[] = [
+export const ALL_AVAILABLE_MODULES: { id: NavigationModule; label: string; description: string; isFinancial?: boolean }[] = [
   { id: 'admin_payroll', label: 'Admin Dashboard & Governance', description: 'Primary hospital governance and sector management' },
-  { id: 'daily_transactions', label: 'Daily Transaction Ledger', description: 'Real-time daily/monthly revenue ledger with cash vs card analytics' },
+  { id: 'form_builder', label: 'Dynamic Forms Studio', description: 'Customize Patient, Prescription, OPD and Role Form Fields' },
+  { id: 'daily_transactions', label: 'Daily Transaction Ledger (Owner Only)', description: 'Real-time daily/monthly revenue ledger with cash vs card analytics', isFinancial: true },
+  { id: 'billing', label: 'Billing & Cashier Invoicing (Owner Only)', description: 'Invoicing, receipts, and multi-mode payment collection', isFinancial: true },
+  { id: 'insurance', label: 'Insurance & Claims TPA Desk (Owner Only)', description: 'Cashless pre-authorizations and government PMJAY schemes', isFinancial: true },
+  { id: 'salaries', label: 'Payroll & Staff Salaries (Owner Only)', description: 'Staff attendance, compensation, and salary disbursements', isFinancial: true },
   { id: 'deletion_audit', label: 'Deleted Records Vault', description: 'Anti-fraud audit log and recovery desk for purged records' },
-  { id: 'governance_customizer', label: 'Dynamic Hospital & Field Governance', description: 'Customize role tabs, compulsory fields, and daily backups' },
-  { id: 'architecture', label: 'AWS & Oracle Cloud Hub', description: 'EC2, S3 PACS, OCI ARM, Autonomous DB, and multi-cloud sync' },
+  { id: 'governance_customizer', label: 'Daily Patient Backups & Archive', description: 'Automated daily patient archives, disaster recovery, and data protection' },
   { id: 'patients', label: 'Patient Directory & Registration', description: 'Inpatient & outpatient admissions and records' },
   { id: 'doctors', label: 'Doctor OPD Consultation & Prescriptions', description: 'Clinical examinations, ICD-10 notes, and digital prescriptions' },
   { id: 'operations', label: 'Ward & Bed Operations', description: 'Real-time bed allocation, occupancy map, and transfers' },
@@ -63,13 +67,9 @@ export const ALL_AVAILABLE_MODULES: { id: NavigationModule; label: string; descr
   { id: 'shift_handover', label: 'Shift Handover & Vitals Log', description: 'Inter-shift patient condition notes and clinical alerts' },
   { id: 'pharmacy', label: 'Pharmacy Dispensary & Stores', description: 'Inventory, batch tracking, and prescription dispensing' },
   { id: 'injections', label: 'Injections & Infusions Desk', description: 'Cold-chain storage, vials, ampoules, and dose logging' },
-  { id: 'narcotics_register', label: 'Narcotics & High-Alert Register', description: 'Schedule X/H drug tracking with double-signoff' },
   { id: 'drug_safety', label: 'Drug Safety & Allergy Screening', description: 'Allergy checking and adverse interaction prevention' },
   { id: 'expiry_tracker', label: 'Near-Expiry Tracker & Vendor Returns', description: '90-day expiry notifications and vendor credit returns' },
   { id: 'lims', label: 'Laboratory Diagnostics (LIMS)', description: 'Blood, bio, and imaging test orders and verification' },
-  { id: 'billing', label: 'Billing & Cashier Invoicing', description: 'Invoicing, receipts, and multi-mode payment collection' },
-  { id: 'insurance', label: 'Insurance & Claims TPA Desk', description: 'Cashless pre-authorizations and government PMJAY schemes' },
-  { id: 'salaries', label: 'Payroll & Staff Salaries', description: 'Staff attendance, compensation, and salary disbursements' },
   { id: 'super_admin', label: 'Super Admin Multi-Hospital Network', description: 'Tenant provisioning and platform subscription control' },
   { id: 'patient_portal', label: 'Patient Self-Service Portal', description: 'Patient access to personal medical records and invoices' }
 ];
@@ -114,7 +114,22 @@ export function loadStoredRoleModules(): RoleModuleMap {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        return { ...DEFAULT_ROLE_MODULES, ...parsed };
+        const cleaned: RoleModuleMap = { ...DEFAULT_ROLE_MODULES };
+        for (const [k, v] of Object.entries(parsed)) {
+          if (Array.isArray(v)) {
+            cleaned[k as UserRole] = (v as NavigationModule[]).filter(m => m !== ('architecture' as any));
+          }
+        }
+        // Strict enforcement: Owner only sees Daily Transactions revenue ledger and Staff Salaries
+        cleaned.owner = ['daily_transactions', 'salaries'];
+        // Strict enforcement: Admin sees only administrative governance desks
+        cleaned.admin = [
+          'admin_payroll',
+          'form_builder',
+          'deletion_audit',
+          'governance_customizer'
+        ];
+        return cleaned;
       }
     }
   } catch { }
@@ -161,4 +176,121 @@ export function saveStoredDailyBackups(backups: HospitalDailyBackupSnapshot[]): 
   try {
     localStorage.setItem(DAILY_BACKUPS_STORAGE_KEY, JSON.stringify(backups));
   } catch { }
+}
+
+const CUSTOM_ROLES_STORAGE_KEY = 'hospital_custom_roles_v1';
+
+export const BUILTIN_ROLES: CustomRoleDefinition[] = [
+  {
+    id: 'owner',
+    label: 'Hospital Owner & Trustee',
+    code: 'OW',
+    description: 'Hospital ownership, daily revenue transactions ledger, and staff salary payroll',
+    department: 'Hospital Board of Trustees & Ownership',
+    baseSalary: 150000,
+    allowedModules: ['daily_transactions', 'salaries'],
+    isBuiltIn: true
+  },
+  {
+    id: 'admin',
+    label: 'Hospital Administrator',
+    code: 'AD',
+    description: 'Superintendent, administrative governance, department credentials, and facility auditing',
+    department: 'Hospital Administration & HR',
+    baseSalary: 95000,
+    allowedModules: [
+      'admin_payroll',
+      'form_builder',
+      'deletion_audit',
+      'governance_customizer'
+    ],
+    isBuiltIn: true
+  },
+  {
+    id: 'doctor',
+    label: 'Doctor / Physician',
+    code: 'DR',
+    description: 'Clinical OPD consultations, patient diagnoses, and medical prescriptions',
+    department: 'OPD & Inpatient Care',
+    baseSalary: 85000,
+    allowedModules: ['doctors', 'patients'],
+    isBuiltIn: true
+  },
+  {
+    id: 'nurse',
+    label: 'Ward Nurse',
+    code: 'NR',
+    description: 'Bedside inpatient monitoring, medication administration, and shift handovers',
+    department: 'Inpatient Wards & ICU',
+    baseSalary: 45000,
+    allowedModules: ['operations', 'medication_schedule', 'shift_handover'],
+    isBuiltIn: true
+  },
+  {
+    id: 'receptionist',
+    label: 'Reception Desk',
+    code: 'FD',
+    description: 'Patient admissions, outpatient registrations, triage queue & token assignment',
+    department: 'Front Desk & Patient Admissions',
+    baseSalary: 35000,
+    allowedModules: ['patients', 'operations'],
+    isBuiltIn: true
+  },
+  {
+    id: 'pharmacist',
+    label: 'Pharmacist',
+    code: 'PH',
+    description: 'Pharmaceutical dispensing, inventory stock, narcotics register, and expiry audits',
+    department: 'Hospital Central Pharmacy',
+    baseSalary: 50000,
+    allowedModules: ['pharmacy', 'injections', 'drug_safety', 'expiry_tracker'],
+    isBuiltIn: true
+  },
+  {
+    id: 'lab_tech',
+    label: 'Lab Technologist',
+    code: 'LB',
+    description: 'Pathology, hematology, biochemistry test analysis, and LIMS certification',
+    department: 'Pathology & Diagnostic LIMS',
+    baseSalary: 45000,
+    allowedModules: ['lims'],
+    isBuiltIn: true
+  },
+  {
+    id: 'accountant',
+    label: 'Accountant / Cashier',
+    code: 'AC',
+    description: 'Patient billing, invoices, insurance claim settlement, and daily ledgers',
+    department: 'Accounts & Billing Department',
+    baseSalary: 50000,
+    allowedModules: ['billing', 'insurance'],
+    isBuiltIn: true
+  }
+];
+
+export function loadStoredCustomRoles(): CustomRoleDefinition[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_ROLES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return [];
+}
+
+export function saveStoredCustomRoles(roles: CustomRoleDefinition[]): void {
+  try {
+    localStorage.setItem(CUSTOM_ROLES_STORAGE_KEY, JSON.stringify(roles));
+  } catch {}
+}
+
+export function getAllRoles(): CustomRoleDefinition[] {
+  const custom = loadStoredCustomRoles();
+  const map = new Map<string, CustomRoleDefinition>();
+  BUILTIN_ROLES.forEach(r => map.set(r.id, r));
+  custom.forEach(r => map.set(r.id, r));
+  return Array.from(map.values());
 }

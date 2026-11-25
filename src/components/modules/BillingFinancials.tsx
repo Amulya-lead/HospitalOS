@@ -25,7 +25,13 @@ import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
 
 export const BillingFinancials: React.FC = () => {
-  const { invoices, payInvoice, createInvoice, deleteInvoice, clearAllInvoices, metrics, patients } = useHospitalOS();
+  const { invoices, payInvoice, createInvoice, deleteInvoice, clearAllInvoices, metrics, patients, dynamicFormFields, getFieldsForForm } = useHospitalOS();
+
+  // Dynamic Custom Form Fields (Configured in Dynamic Form Studio)
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('billing_invoice').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
 
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -134,6 +140,15 @@ export const BillingFinancials: React.FC = () => {
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Enforce any institutional compulsory fields
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && !customFieldValues[cf.fieldName]) {
+        alert(`"${cf.label}" is required by institutional billing policy.`);
+        return;
+      }
+    }
+
     const amt = parseFloat(newInvForm.amount) || 500;
     const pt = patients.find(p => p.id === newInvForm.patientId) || patients[0];
 
@@ -158,6 +173,7 @@ export const BillingFinancials: React.FC = () => {
       ]
     });
 
+    setCustomFieldValues({});
     setSelectedInvoiceId(created.id);
     setIsCreateModalOpen(false);
   };
@@ -205,54 +221,123 @@ export const BillingFinancials: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Architectural Workspace Banner */}
-      <div className="workspace-banner workspace-banner-billing p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15  border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
-            <span>Hospital Accounts &amp; Cashier Desk</span>
-          </div>
-          <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
-            <CreditCard className="w-6 h-6 text-hospital-300" />
-            <span>Billing, Invoicing &amp; Cashier Desk</span>
-          </h2>
-          <p className="text-xs sm:text-sm text-hospital-50 max-w-2xl">
-            Real-time billing ledger, payment receipts via UPI / Cash / Card, and outstanding collection tracking.
-          </p>
+      {/* Architectural Workspace Banner — Lavish Financials Hub */}
+      <div className="relative w-full rounded-3xl overflow-hidden bg-gradient-to-r from-[#062319] via-[#0B3A2B] to-[#124B39] border border-emerald-500/25 shadow-2xl min-h-[200px] flex flex-col md:flex-row md:items-center justify-between p-6 sm:p-8 gap-6">
+        {/* Right Hospital Building Exterior Blended Seamlessly with Full Color */}
+        <div className="absolute right-0 top-0 bottom-0 w-1/2 lg:w-[50%] pointer-events-none select-none overflow-hidden">
+          <img
+            src="/images/hospital-hero.webp"
+            alt="Hospital Architecture"
+            className="w-full h-full object-cover object-left opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062319] via-[#062319]/75 to-transparent" />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-5 max-w-2xl">
+          {/* Glowing Credit Card Orb */}
+          <div className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-gradient-to-br from-teal-400/40 via-emerald-600/30 to-emerald-950/80 p-1 flex items-center justify-center shadow-[0_0_35px_rgba(20,184,166,0.3)] border border-teal-300/40 shrink-0">
+            <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-white via-emerald-50 to-teal-50 flex items-center justify-center shadow-inner border border-white/60">
+              <CreditCard className="w-8 h-8 text-emerald-700" />
+            </div>
+          </div>
+
+          <div className="space-y-2 text-white">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-[11px] font-black uppercase tracking-wider text-emerald-300 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>HOSPITAL ACCOUNTS &bull; CASHIER LEDGER</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+              Billing, Invoicing &amp; Cashier Desk
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-100/85 max-w-xl font-medium leading-relaxed">
+              Real-time billing ledger, payment receipts via UPI / Cash / Card, and outstanding collection tracking.
+            </p>
+          </div>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-2.5 flex-wrap flex-shrink-0">
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-1.5 shadow-lg transition active:scale-[0.98] flex-shrink-0 cursor-pointer"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
           >
-            <Plus className="w-4 h-4 text-[#39786B]" />
-            <span>Generate Bill / Invoice</span>
+            <Plus className="w-4 h-4 text-white" />
+            <span>+ Generate Bill / Invoice</span>
           </button>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono tabular-nums">
-        <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">Total Bills Generated</span>
-          <p className="font-display text-2xl font-extrabold text-hospital-950 mt-1">₹{totalInvoiced.toLocaleString('en-IN')}</p>
-          <span className="text-[11px] text-hospital-800 font-sans font-medium">{invoices.length} total hospital invoices</span>
+      {/* 4 Lavish Billing & Finance KPI Metric Tiles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Total Invoiced */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F6F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Total Invoiced</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 transition-transform">
+              <CreditCard className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-[#111D12] mt-2.5 tabular-nums tracking-tight">
+            ₹{totalInvoiced.toLocaleString('en-IN')}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>{invoices.length} total hospital invoices</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-500/5 blur-xl" />
         </div>
 
-        <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <span className="text-[11px] font-bold text-hospital-800 uppercase font-sans tracking-wide">Settled Collections (Paid)</span>
-          <p className="font-display text-2xl font-extrabold text-hospital-700 mt-1">₹{settledRevenue.toLocaleString('en-IN')}</p>
-          <span className="text-[11px] text-hospital-800 font-sans font-medium">
-            {paidCount} paid receipts credited
-          </span>
+        {/* Settled Collections */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F8F6] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-teal-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900">Settled Collections</span>
+            <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-800 group-hover:scale-110 transition-transform">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-teal-950 mt-2.5 tabular-nums tracking-tight">
+            ₹{settledRevenue.toLocaleString('en-IN')}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-teal-500" />
+            <span>{paidCount} paid receipts credited</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-teal-500/5 blur-xl" />
         </div>
 
-        <div className="relative overflow-hidden lavish-card lavish-card-hover p-4">
-          <span className="text-[11px] font-bold text-hospital-800 uppercase font-sans tracking-wide">Outstanding Balance Due</span>
-          <p className="font-display text-2xl font-extrabold text-hospital-700 mt-1">₹{pendingDues.toLocaleString('en-IN')}</p>
-          <span className="text-[11px] text-hospital-800 font-sans font-medium">
-            {unpaidCount} pending patient accounts
-          </span>
+        {/* Outstanding Due */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#FDF8F4] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-amber-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-900">Outstanding Balance</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-800 group-hover:scale-110 transition-transform">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-amber-950 mt-2.5 tabular-nums tracking-tight">
+            ₹{pendingDues.toLocaleString('en-IN')}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className={`w-2 h-2 rounded-full ${pendingDues > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
+            <span>{unpaidCount} pending patient accounts</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
+        </div>
+
+        {/* Cashier Reconciliation */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F7F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-emerald-800/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#064e3b]">Cash Drawer Balance</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-600/10 border border-emerald-600/20 flex items-center justify-center text-[#064e3b] group-hover:scale-110 transition-transform">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-[#064e3b] mt-2.5 tabular-nums tracking-tight">
+            ₹{cashTotal.toLocaleString('en-IN')}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-600" />
+            <span>Physical currency in drawer</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-600/5 blur-xl" />
         </div>
       </div>
 
@@ -284,7 +369,6 @@ export const BillingFinancials: React.FC = () => {
           <Search className="w-4 h-4 text-hospital-700 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search invoice number, patient name, service..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-hospital-50 border border-hospital-300/80 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
@@ -750,7 +834,6 @@ export const BillingFinancials: React.FC = () => {
                             required
                             value={newInvForm.patientName}
                             onChange={e => setNewInvForm({ ...newInvForm, patientName: e.target.value })}
-                            placeholder="Enter patient name"
                             className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
                           />
                         )}
@@ -844,6 +927,60 @@ export const BillingFinancials: React.FC = () => {
                           </select>
                         </div>
                       </div>
+
+                      {/* Custom Form Fields Added by Admin */}
+                      {activeCustomFields.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          {activeCustomFields.map(field => (
+                            <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                              <label className="text-xs font-bold text-hospital-900 block mb-1">
+                                {field.label} {field.isCompulsory && <span className="text-rose-500 font-bold">*</span>}
+                              </label>
+                              {field.fieldType === 'select' ? (
+                                <select
+                                  value={customFieldValues[field.fieldName] || ''}
+                                  onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                                  required={field.isCompulsory}
+                                  className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                                >
+                                  <option value="">Select option</option>
+                                  {field.options?.map(opt => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              ) : field.fieldType === 'textarea' ? (
+                                <textarea
+                                  value={customFieldValues[field.fieldName] || ''}
+                                  onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                                  placeholder={field.placeholder || ''}
+                                  required={field.isCompulsory}
+                                  rows={2}
+                                  className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                                />
+                              ) : field.fieldType === 'checkbox' ? (
+                                <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={!!customFieldValues[field.fieldName]}
+                                    onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                                  />
+                                  <span className="text-xs font-semibold text-hospital-900">{field.label}</span>
+                                </label>
+                              ) : (
+                                <input
+                                  type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                                  value={customFieldValues[field.fieldName] || ''}
+                                  onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                                  placeholder={field.placeholder || ''}
+                                  required={field.isCompulsory}
+                                  className="w-full px-3.5 py-2 rounded-xl bg-hospital-50 border border-hospital-300/80 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
+                                />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
                       <div className="pt-2 flex justify-end">
                         <button

@@ -22,10 +22,17 @@ import {
   RefreshCw,
   ExternalLink,
   ChevronRight,
-  Sliders
+  Sliders,
+  Activity,
+  Crown,
+  Shield,
+  ShieldPlus,
+  Sparkles,
+  X
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
-import { UserRole } from '../../types';
+import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
+import { ALL_AVAILABLE_MODULES } from '../../lib/dynamicGovernance';
 import {
   getLocalCredentials,
   addLocalCredential,
@@ -39,7 +46,7 @@ import {
 } from '../../lib/localAuth';
 
 export const HospitalAdminDashboard: React.FC = () => {
-  const { currentTenant, tenants, setCurrentTenantId, setActiveModule, staff, addStaffMember } = useHospitalOS();
+  const { currentTenant, tenants, setCurrentTenantId, setActiveModule, staff, addStaffMember, customRoles, addCustomRole, deleteCustomRole } = useHospitalOS();
 
   const [search, setSearch] = useState('');
   const [selectedSector, setSelectedSector] = useState<string>('ALL');
@@ -48,10 +55,23 @@ export const HospitalAdminDashboard: React.FC = () => {
   // Sector Credential Creation Modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newStaffName, setNewStaffName] = useState('');
-  const [newStaffRole, setNewStaffRole] = useState<UserRole>('doctor');
-  const [newStaffDept, setNewStaffDept] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState<UserRole>('owner');
+  const [newStaffDept, setNewStaffDept] = useState('Hospital Board of Trustees');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
+
+  // Add Custom Role Type Modal
+  const [isAddRoleModalOpen, setIsAddRoleModalOpen] = useState(false);
+  const [newRoleLabel, setNewRoleLabel] = useState('');
+  const [newRoleCode, setNewRoleCode] = useState('');
+  const [newRoleDept, setNewRoleDept] = useState('');
+  const [newRoleSalary, setNewRoleSalary] = useState('65000');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
+  const [newRoleModules, setNewRoleModules] = useState<NavigationModule[]>([
+    'patients',
+    'doctors',
+    'billing'
+  ]);
 
   // Password Reset Modal
   const [resetModalEmail, setResetModalEmail] = useState<string | null>(null);
@@ -116,6 +136,7 @@ export const HospitalAdminDashboard: React.FC = () => {
       role: newStaffRole,
       department: newStaffDept.trim() || `${newStaffRole.toUpperCase()} Department`,
       email: newStaffEmail.trim().toLowerCase(),
+      plainPassword: newStaffPassword.trim(),
       passwordHash: newStaffPassword.trim(),
       tenantId: currentTenant?.id || 'hosp-city-care'
     };
@@ -160,13 +181,44 @@ export const HospitalAdminDashboard: React.FC = () => {
   };
 
   const handleCopyCredentials = (c: LocalCredential) => {
-    const text = `Hospital: ${currentTenant?.name}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nPassword: ${c.passwordHash}`;
+    const pw = c.plainPassword || c.passwordHash;
+    const text = `Hospital: ${currentTenant?.name || 'HospitalOS'}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nPassword: ${pw}`;
     navigator.clipboard.writeText(text);
     showToast(`Copied login credentials for ${c.name} to clipboard!`);
   };
 
+  const handleCreateCustomRoleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRoleLabel.trim() || !newRoleCode.trim()) {
+      showToast('Please provide a role title and code.');
+      return;
+    }
+    const roleId = newRoleLabel.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const roleDef: CustomRoleDefinition = {
+      id: roleId,
+      label: newRoleLabel.trim(),
+      code: newRoleCode.trim().toUpperCase().substring(0, 4),
+      department: newRoleDept.trim() || `${newRoleLabel.trim()} Department`,
+      baseSalary: parseFloat(newRoleSalary) || 60000,
+      description: newRoleDesc.trim() || `Custom hospital role: ${newRoleLabel.trim()}`,
+      allowedModules: newRoleModules.length > 0 ? newRoleModules : ['patients', 'doctors'],
+      createdAt: new Date().toISOString()
+    };
+    addCustomRole(roleDef);
+    setIsAddRoleModalOpen(false);
+    setNewRoleLabel('');
+    setNewRoleCode('');
+    setNewRoleDept('');
+    setNewRoleDesc('');
+    showToast(`Custom Role "${roleDef.label}" (${roleDef.code}) created successfully!`);
+  };
+
   const getRoleBadge = (role: UserRole) => {
     switch (role) {
+      case 'owner':
+        return { label: 'Hospital Owner', code: 'OW', icon: Crown, color: 'bg-[#0E2614] text-white' };
+      case 'admin':
+        return { label: 'Hospital Admin', code: 'AD', icon: ShieldCheck, color: 'bg-[#1D3B23] text-white' };
       case 'doctor':
         return { label: 'Doctor OPD', code: 'DR', icon: Stethoscope, color: 'bg-[#1D3B23] text-white' };
       case 'nurse':
@@ -179,10 +231,13 @@ export const HospitalAdminDashboard: React.FC = () => {
         return { label: 'Lab LIMS', code: 'LB', icon: FlaskConical, color: 'bg-[#2D5436] text-white' };
       case 'accountant':
         return { label: 'Accounts & Billing', code: 'AC', icon: CreditCard, color: 'bg-[#111D12] text-white' };
-      case 'admin':
-        return { label: 'Hospital Admin', code: 'AD', icon: ShieldCheck, color: 'bg-[#111D12] text-white' };
-      default:
-        return { label: 'Hospital Staff', code: 'ST', icon: UserCheck, color: 'bg-[#1D3B23] text-white' };
+      default: {
+        const custom = customRoles?.find(cr => cr.id === role);
+        if (custom) {
+          return { label: custom.label, code: custom.code, icon: Shield, color: 'bg-[#1E3E26] text-white' };
+        }
+        return { label: String(role).toUpperCase(), code: String(role).substring(0, 2).toUpperCase(), icon: UserCheck, color: 'bg-[#1D3B23] text-white' };
+      }
     }
   };
 
@@ -190,23 +245,45 @@ export const HospitalAdminDashboard: React.FC = () => {
     <div className="space-y-6 glide-enter text-[#111D12]">
       {/* Toast Alert */}
       {toast && (
-        <div className="fixed top-5 right-5 z-50 bg-[#111D12] text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border-2 border-[#1D3B23] animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 text-[#4ADE80] flex-shrink-0" />
+        <div className="fixed top-5 right-5 z-50 bg-[#0E1D11]/95 backdrop-blur-xl text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-emerald-500/30 animate-in fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
           <span className="text-xs font-bold">{toast}</span>
-          <button onClick={() => setToast(null)} className="text-white/70 hover:text-white ml-2 text-xs font-black">
+          <button onClick={() => setToast(null)} className="text-white/70 hover:text-white ml-2 text-xs font-black cursor-pointer">
             ✕
           </button>
         </div>
       )}
 
       {/* Hospital Identity & Admin Banner */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6 glidable">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E5E8CE] border border-[#CBD6BA] text-[#111D12] text-[11px] font-black uppercase tracking-wider">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-white via-[#FCFDFB]/95 to-[#F3F7EE]/90 border border-[#1D3B23]/15 shadow-[0_12px_40px_-12px_rgba(20,50,30,0.08)] p-7 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 glidable">
+        {/* Background Hospital Hero Graphic with Soft Architectural Fade */}
+        <div className="absolute right-0 top-0 bottom-0 w-full md:w-3/5 pointer-events-none select-none overflow-hidden">
+          <img
+            src="/images/hospital-hero.webp"
+            alt="Hospital Architecture"
+            className="w-full h-full object-cover object-right opacity-30 mix-blend-multiply"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-white via-white/85 to-transparent" />
+        </div>
+
+        {/* Ambient Decorative Assets */}
+        <img src="/images/medical-cross.webp" alt="" className="absolute -top-8 right-1/4 w-36 h-36 opacity-15 pointer-events-none select-none blur-[0.5px]" style={{ mixBlendMode: 'multiply' }} />
+        <img src="/images/ecg-wave.svg" alt="" className="absolute left-1/4 bottom-0 w-72 opacity-20 pointer-events-none select-none" />
+
+        {/* Ambient Decorative Lighting Aura */}
+        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-gradient-to-bl from-emerald-500/10 via-[#1D3B23]/5 to-transparent blur-2xl pointer-events-none" />
+        <div className="absolute -bottom-16 left-1/3 w-48 h-48 rounded-full bg-gradient-to-t from-teal-500/08 to-transparent blur-xl pointer-events-none" />
+
+        <div className="space-y-2.5 relative z-10">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[#1D3B23] text-[11px] font-black uppercase tracking-wider shadow-xs">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+            </span>
             <ShieldCheck className="w-3.5 h-3.5 text-[#1D3B23]" />
             <span>Primary Hospital Admin Desk</span>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111D12] tracking-tight">
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#0E1D11] tracking-tight">
             {currentTenant?.name || 'Hospital Administration'}
           </h1>
           <p className="text-xs sm:text-sm text-[#2D4530] font-medium max-w-2xl leading-relaxed">
@@ -214,87 +291,124 @@ export const HospitalAdminDashboard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setActiveModule('governance_customizer')}
-            className="px-4 py-2.5 rounded-full bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#111D12] text-xs font-black tracking-wide flex items-center gap-2 transition-all duration-200 glidable shadow-xs border-2 border-[#CBD6BA]"
-          >
-            <Sliders className="w-3.5 h-3.5 text-[#1D3B23]" />
-            <span>Customize Tabs, Fields &amp; Backups</span>
-          </button>
-
+        <div className="flex flex-wrap items-center gap-3 relative z-10">
           <button
             onClick={() => {
               setIsCreateModalOpen(true);
               handleGeneratePassword();
             }}
-            className="px-5 py-3 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-extrabold tracking-wide flex items-center gap-2 shadow-md transition-all duration-200 glidable glidable-pill active:scale-95 border border-white/20 cursor-pointer"
+            className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#1D3B23] via-[#285731] to-[#1D3B23] hover:from-[#132817] hover:to-[#1D3B23] text-white text-xs font-extrabold tracking-wide flex items-center gap-2.5 shadow-xl shadow-[#1D3B23]/25 hover:shadow-2xl hover:shadow-[#1D3B23]/35 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 border border-white/20 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Issue Sector Credential</span>
+          </button>
+
+          <button
+            onClick={() => setIsAddRoleModalOpen(true)}
+            className="px-5 py-3.5 rounded-2xl bg-white border border-[#1D3B23]/20 hover:bg-[#1D3B23]/5 text-[#111D12] text-xs font-black tracking-wide flex items-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
+          >
+            <ShieldPlus className="w-4 h-4 text-[#1D3B23]" />
+            <span>+ Create Custom Role</span>
           </button>
         </div>
       </div>
 
       {/* Summary KPI Badges */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Staff Accounts</span>
-          <p className="font-display text-2xl font-black text-[#111D12]">{hospitalCredentials.length}</p>
-          <span className="text-[10px] text-[#1D3B23] font-bold">Authorized personnel</span>
+        <div className="group relative p-5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#1D3B23]/10 shadow-[0_4px_20px_-4px_rgba(20,50,30,0.05)] hover:shadow-xl hover:shadow-[#1D3B23]/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden space-y-2">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#1D3B23]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Staff Accounts</span>
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#1D3B23] to-[#254F2E] text-white flex items-center justify-center shadow-sm shadow-[#1D3B23]/20">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-2xl sm:text-3xl font-black text-[#0E1D11] tracking-tight">{hospitalCredentials.length}</p>
+          <div className="flex items-center gap-1.5 text-[10px] text-emerald-800 font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>Authorized personnel</span>
+          </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Facility License</span>
-          <p className="font-mono text-sm font-black text-[#111D12] truncate">{currentTenant?.licenseNumber || 'REG-CARE-8842'}</p>
-          <span className="text-[10px] text-[#1D3B23] font-bold">Registered &amp; Active</span>
+        <div className="group relative p-5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#1D3B23]/10 shadow-[0_4px_20px_-4px_rgba(20,50,30,0.05)] hover:shadow-xl hover:shadow-[#1D3B23]/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden space-y-2">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#2D5436]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Facility License</span>
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#2D5436] to-[#1D3B23] text-white flex items-center justify-center shadow-sm shadow-[#2D5436]/20">
+              <Building className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-mono text-sm sm:text-base font-black text-[#0E1D11] truncate">{currentTenant?.licenseNumber || 'REG-CARE-8842'}</p>
+          <div className="flex items-center gap-1.5 text-[10px] text-emerald-800 font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>Registered &amp; Active</span>
+          </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Hospital Status</span>
-          <p className="font-display text-sm font-black text-[#111D12]">Active &amp; Operational</p>
-          <span className="text-[10px] text-[#1D3B23] font-bold">All Desks Online</span>
+        <div className="group relative p-5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#1D3B23]/10 shadow-[0_4px_20px_-4px_rgba(20,50,30,0.05)] hover:shadow-xl hover:shadow-[#1D3B23]/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden space-y-2">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-emerald-600/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Hospital Status</span>
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-sm shadow-emerald-600/20">
+              <Activity className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-sm sm:text-base font-black text-[#0E1D11]">Active &amp; Operational</p>
+          <div className="flex items-center gap-1.5 text-[10px] text-emerald-800 font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>All Desks Online</span>
+          </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Accreditation</span>
-          <p className="font-display text-sm font-black text-[#111D12]">NABH Standards</p>
-          <span className="text-[10px] text-[#2D4530] font-bold">Certified Healthcare Quality</span>
+        <div className="group relative p-5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#1D3B23]/10 shadow-[0_4px_20px_-4px_rgba(20,50,30,0.05)] hover:shadow-xl hover:shadow-[#1D3B23]/10 hover:-translate-y-1 transition-all duration-300 overflow-hidden space-y-2">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#111D12]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Accreditation</span>
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#111D12] to-[#1D3B23] text-white flex items-center justify-center shadow-sm shadow-[#111D12]/20">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-sm sm:text-base font-black text-[#0E1D11]">NABH Standards</p>
+          <div className="flex items-center gap-1.5 text-[10px] text-[#2D4530] font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>Certified Healthcare Quality</span>
+          </div>
         </div>
       </div>
 
       {/* Sector Credentials Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#1D3B23]" />
+      <div className="flex flex-col lg:flex-row items-center justify-between gap-4 p-3.5 sm:p-4 rounded-2xl bg-white/90 backdrop-blur-xl border border-[#1D3B23]/15 shadow-sm">
+        <div className="relative w-full lg:w-80">
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#1D3B23]" />
           <input
             type="text"
-            placeholder="Search staff by name, email, department..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border-2 border-[#CBD6BA] text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
           />
         </div>
 
         {/* Sector Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-1.5 self-start lg:self-auto">
           {[
             { id: 'ALL', label: 'All Sectors' },
+            { id: 'owner', label: 'Owner' },
+            { id: 'admin', label: 'Admin' },
             { id: 'doctor', label: 'Doctors' },
             { id: 'nurse', label: 'Nurses' },
             { id: 'receptionist', label: 'Front Desk' },
             { id: 'pharmacist', label: 'Pharmacy' },
             { id: 'lab_tech', label: 'LIMS Lab' },
             { id: 'accountant', label: 'Billing' },
-            { id: 'admin', label: 'Admin' }
+            ...(customRoles || []).map(cr => ({ id: cr.id, label: cr.label }))
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setSelectedSector(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition glidable-pill cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
                 selectedSector === tab.id
-                  ? 'bg-[#1D3B23] text-white shadow-xs'
-                  : 'bg-[#E5E8CE] text-[#111D12] hover:bg-[#CBD6BA]'
+                  ? 'bg-gradient-to-r from-[#1D3B23] to-[#254F2E] text-white shadow-md shadow-[#1D3B23]/25 scale-[1.02]'
+                  : 'bg-[#1D3B23]/5 hover:bg-[#1D3B23]/10 text-[#2D4530] hover:text-[#0E1D11]'
               }`}
             >
               {tab.label}
@@ -303,35 +417,85 @@ export const HospitalAdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Custom Clinical & Operational Roles Section (If defined) */}
+      {customRoles && customRoles.length > 0 && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-950/[0.03] via-white to-emerald-950/[0.02] border border-emerald-900/15 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldPlus className="w-4 h-4 text-emerald-800" />
+              <h3 className="font-display font-black text-xs text-[#0E1D11] uppercase tracking-wider">
+                Configured Custom Roles ({customRoles.length})
+              </h3>
+            </div>
+            <span className="text-[10px] text-[#2D4530] font-semibold">Managed by Hospital Administration</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {customRoles.map(cr => (
+              <div
+                key={cr.id}
+                className="p-3.5 rounded-2xl bg-white border border-[#1D3B23]/15 shadow-xs flex items-start justify-between gap-3 group hover:border-[#1D3B23]/30 transition-all"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-[#1D3B23] text-white font-mono text-[10px] font-black tracking-wide">
+                      {cr.code}
+                    </span>
+                    <span className="font-bold text-xs text-[#0E1D11] truncate">{cr.label}</span>
+                  </div>
+                  <p className="text-[10.5px] text-[#2D4530] font-medium truncate">{cr.department || 'Clinical Sector'}</p>
+                  <p className="text-[10px] text-emerald-800 font-bold">
+                    ₹{cr.baseSalary?.toLocaleString()}/mo • {cr.allowedModules.length} Modules Authorized
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm(`Remove custom role "${cr.label}"?`)) {
+                      deleteCustomRole(cr.id);
+                      showToast(`Removed custom role "${cr.label}".`);
+                    }
+                  }}
+                  className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                  title={`Delete ${cr.label} role`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Sector Credentials Table */}
-      <div className="bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-md overflow-hidden">
-        <div className="p-4 sm:p-5 border-b-2 border-[#CBD6BA] flex items-center justify-between">
+      <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-[#1D3B23]/15 shadow-[0_12px_40px_-12px_rgba(20,50,30,0.06)] overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-[#1D3B23]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-white via-[#FCFDFB] to-[#F8FAF5]">
           <div>
-            <h2 className="font-display font-black text-lg text-[#111D12]">
+            <h2 className="font-display font-black text-lg text-[#0E1D11] tracking-tight">
               Hospital Sector Credentials Registry
             </h2>
-            <p className="text-xs text-[#2D4530] font-medium">
+            <p className="text-xs text-[#2D4530] font-medium mt-0.5">
               Share login credentials with each department staff member to allow immediate access to their designated sector.
             </p>
           </div>
-          <span className="text-xs font-black text-[#1D3B23] bg-[#E5E8CE] px-3 py-1 rounded-full border border-[#CBD6BA]">
+          <span className="text-xs font-black text-emerald-900 bg-emerald-50 px-3.5 py-1 rounded-full border border-emerald-200/80 shadow-xs self-start sm:self-auto">
             {filteredCredentials.length} Credentials
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F5F7EC] text-[#111D12] uppercase font-black tracking-wider text-[10px] border-b-2 border-[#CBD6BA]">
+            <thead className="bg-[#F8FAF5] text-[#2D4530] uppercase font-bold tracking-wider text-[10.5px] border-b border-[#1D3B23]/10">
               <tr>
-                <th className="py-3 px-4">Staff Member &amp; Sector</th>
-                <th className="py-3 px-4">Department / Room</th>
-                <th className="py-3 px-4">Login Email</th>
-                <th className="py-3 px-4">Password</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3.5 px-5">Staff Member &amp; Sector</th>
+                <th className="py-3.5 px-5">Department / Room</th>
+                <th className="py-3.5 px-5">Login Email</th>
+                <th className="py-3.5 px-5">Password</th>
+                <th className="py-3.5 px-5">Status</th>
+                <th className="py-3.5 px-5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#CBD6BA]/60">
+            <tbody className="divide-y divide-[#1D3B23]/08">
               {filteredCredentials.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-[#2D4530]">
@@ -349,38 +513,38 @@ export const HospitalAdminDashboard: React.FC = () => {
                   const isPwVisible = visiblePasswords[c.email] || false;
 
                   return (
-                    <tr key={c.email} className="hover:bg-[#F5F7EC]/50 transition">
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <span className={`w-8 h-8 rounded-xl ${meta.color} font-display font-extrabold text-[10px] flex items-center justify-center flex-shrink-0 shadow-xs`}>
+                    <tr key={c.email} className="hover:bg-gradient-to-r hover:from-[#F8FAF5] hover:via-white hover:to-[#F8FAF5] transition-all duration-200">
+                      <td className="py-4 px-5">
+                        <div className="flex items-center gap-3.5">
+                          <span className={`w-9 h-9 rounded-2xl ${meta.color} font-display font-extrabold text-[11px] flex items-center justify-center flex-shrink-0 shadow-sm ring-1 ring-white/20`}>
                             {meta.code}
                           </span>
                           <div>
-                            <p className="font-extrabold text-[#111D12] text-xs">{c.name}</p>
-                            <span className="inline-block px-2 py-0.5 mt-0.5 rounded-full text-[9px] font-black uppercase bg-[#E5E8CE] border border-[#CBD6BA] text-[#111D12]">
+                            <p className="font-extrabold text-[#0E1D11] text-xs tracking-tight">{c.name}</p>
+                            <span className="inline-block px-2.5 py-0.5 mt-0.5 rounded-full text-[9.5px] font-bold uppercase bg-[#1D3B23]/5 border border-[#1D3B23]/10 text-[#1D3B23]">
                               {meta.label}
                             </span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 font-semibold text-[#2D4530]">
+                      <td className="py-4 px-5 font-semibold text-[#2D4530]">
                         {c.department || 'General'}
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#111D12]">
+                      <td className="py-4 px-5 font-mono font-bold text-[#0E1D11]">
                         {c.email}
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="py-4 px-5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-black text-xs text-[#1D3B23] bg-[#E5E8CE] px-2 py-1 rounded-lg border border-[#CBD6BA]">
-                            {isPwVisible ? c.passwordHash : '••••••••'}
+                          <span className="font-mono font-black text-xs text-[#1D3B23] bg-white px-2.5 py-1 rounded-xl border border-[#1D3B23]/15 shadow-xs">
+                            {isPwVisible ? (c.plainPassword || c.passwordHash) : '••••••••'}
                           </span>
                           <button
                             type="button"
                             onClick={() => setVisiblePasswords(prev => ({ ...prev, [c.email]: !isPwVisible }))}
-                            className="p-1 rounded-lg text-[#2D4530] hover:text-[#111D12] transition cursor-pointer"
+                            className="p-1.5 rounded-lg text-[#2D4530] hover:text-[#111D12] hover:bg-[#1D3B23]/5 transition cursor-pointer"
                             title={isPwVisible ? 'Hide Password' : 'Show Password'}
                           >
                             {isPwVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -388,22 +552,25 @@ export const HospitalAdminDashboard: React.FC = () => {
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA]">
-                          <CheckCircle2 className="w-3 h-3" />
+                      <td className="py-4 px-5">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-xs">
+                          <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                          </span>
                           <span>Active</span>
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="py-4 px-5 text-right">
+                        <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => handleCopyCredentials(c)}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-[#CBD6BA] hover:bg-[#E5E8CE] text-[#111D12] text-[11px] font-bold flex items-center gap-1 transition shadow-xs cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold flex items-center gap-1.5 transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
                             title="Copy credentials for employee handoff"
                           >
-                            <Copy className="w-3 h-3" />
+                            <Copy className="w-3 h-3 text-[#1D3B23]" />
                             <span>Copy Login</span>
                           </button>
 
@@ -413,7 +580,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                               setResetModalEmail(c.email);
                               setNewResetPassword('');
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-[#CBD6BA] hover:bg-[#E5E8CE] text-[#111D12] text-[11px] font-bold transition shadow-xs cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
                             title="Reset password"
                           >
                             Reset
@@ -423,10 +590,10 @@ export const HospitalAdminDashboard: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setDeleteTargetCred(c)}
-                              className="px-2.5 py-1 rounded-lg bg-[#FFF5F5] border border-[#FCA5A5] hover:bg-[#FEE2E2] text-[#DC2626] text-[11px] font-bold flex items-center gap-1 transition shadow-xs cursor-pointer"
+                              className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1.5 transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
                               title={`Revoke & delete access for ${c.name}`}
                             >
-                              <Trash2 className="w-3 h-3 text-[#DC2626]" />
+                              <Trash2 className="w-3 h-3 text-rose-600" />
                               <span>Delete</span>
                             </button>
                           )}
@@ -445,30 +612,30 @@ export const HospitalAdminDashboard: React.FC = () => {
       {isCreateModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsCreateModalOpen(false);
           }}
         >
           <div
-            className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#1D3B23]/20 shadow-2xl p-6 sm:p-7 space-y-4 my-auto overflow-y-auto"
+            className="relative w-full max-w-md bg-white rounded-3xl border border-[#1D3B23]/15 shadow-2xl p-6 sm:p-8 space-y-4 my-auto overflow-y-auto"
             style={{ maxHeight: 'calc(100dvh - 32px)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#CBD6BA]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#1D3B23] text-white flex items-center justify-center shadow-xs">
-                  <KeyRound className="w-4 h-4" />
+            <div className="flex items-center justify-between pb-3.5 border-b border-[#1D3B23]/10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#1D3B23] to-[#254F2E] text-white flex items-center justify-center shadow-md shadow-[#1D3B23]/25">
+                  <KeyRound className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-display font-black text-[#111D12] text-base">Issue Sector Credential</h3>
+                  <h3 className="font-display font-black text-[#0E1D11] text-base tracking-tight">Issue Sector Credential</h3>
                   <p className="text-[11px] text-[#2D4530] font-medium">Create login access for a clinical or operational department</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="text-[#2D4530] hover:text-[#111D12] font-black p-1 text-sm cursor-pointer"
+                className="text-[#2D4530] hover:text-[#111D12] font-black p-1.5 rounded-xl hover:bg-[#1D3B23]/5 transition cursor-pointer"
               >
                 ✕
               </button>
@@ -476,74 +643,80 @@ export const HospitalAdminDashboard: React.FC = () => {
 
             <form onSubmit={handleCreateCredentialSubmit} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-[11px] font-black text-[#111D12] uppercase tracking-wider">Clinical Sector / Role *</label>
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Clinical Sector / Role</label>
                 <select
                   value={newStaffRole}
                   onChange={e => {
                     const r = e.target.value as UserRole;
                     setNewStaffRole(r);
-                    if (!newStaffDept) {
-                      if (r === 'doctor') setNewStaffDept('OPD Consultation Chamber 101');
-                      if (r === 'nurse') setNewStaffDept('ICU & Ward Floor 2');
-                      if (r === 'receptionist') setNewStaffDept('Central Registration Desk');
-                      if (r === 'pharmacist') setNewStaffDept('Central Dispensary');
-                      if (r === 'lab_tech') setNewStaffDept('Diagnostics & Pathology Lab');
-                      if (r === 'accountant') setNewStaffDept('Billing & Cashier Counter');
+                    if (r === 'owner') setNewStaffDept('Hospital Board of Trustees');
+                    else if (r === 'admin') setNewStaffDept('Hospital Administration & HR');
+                    else if (r === 'doctor') setNewStaffDept('OPD Consultation Chamber 101');
+                    else if (r === 'nurse') setNewStaffDept('ICU & Ward Floor 2');
+                    else if (r === 'receptionist') setNewStaffDept('Central Registration Desk');
+                    else if (r === 'pharmacist') setNewStaffDept('Central Dispensary');
+                    else if (r === 'lab_tech') setNewStaffDept('Diagnostics & Pathology Lab');
+                    else if (r === 'accountant') setNewStaffDept('Billing & Cashier Counter');
+                    else {
+                      const custom = customRoles?.find(cr => cr.id === r);
+                      if (custom) setNewStaffDept(custom.department || `${custom.label} Department`);
                     }
                   }}
-                  className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
                 >
+                  <option value="owner">Hospital Owner (Supreme Governance &amp; Board Trustee)</option>
+                  <option value="admin">Hospital Administrator (Facility Governance)</option>
                   <option value="doctor">Doctor / Physician (OPD Consultations &amp; Rx)</option>
                   <option value="nurse">Staff Nurse (Wards &amp; Bedside Charts)</option>
                   <option value="receptionist">Reception / Front Desk (Patient Registration)</option>
                   <option value="pharmacist">Pharmacist (Drug Stock &amp; Formulary)</option>
                   <option value="lab_tech">Lab Technologist (LIMS Diagnostic Tests)</option>
                   <option value="accountant">Accountant / Cashier (Billing &amp; Invoices)</option>
+                  {customRoles?.map(cr => (
+                    <option key={cr.id} value={cr.id}>{cr.label} ({cr.code} Custom Role)</option>
+                  ))}
                 </select>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-black text-[#111D12] uppercase tracking-wider">Staff Full Name *</label>
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Staff Full Name</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Dr. Rajesh Kumar or Nurse Sarah Lee"
                   value={newStaffName}
                   onChange={e => setNewStaffName(e.target.value)}
-                  className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-black text-[#111D12] uppercase tracking-wider">Department / Chamber</label>
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Department / Chamber</label>
                 <input
                   type="text"
-                  placeholder="e.g. Cardiology OPD Room 102"
                   value={newStaffDept}
                   onChange={e => setNewStaffDept(e.target.value)}
-                  className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold focus:outline-none focus:border-[#1D3B23]"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-black text-[#111D12] uppercase tracking-wider">Login Email *</label>
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Login Email</label>
                 <input
                   type="email"
                   required
-                  placeholder="e.g. dr.rajesh@hospital.com"
                   value={newStaffEmail}
                   onChange={e => setNewStaffEmail(e.target.value)}
-                  className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-semibold focus:outline-none focus:border-[#1D3B23]"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-semibold transition-all duration-200 outline-none"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-black text-[#111D12] uppercase tracking-wider">Password *</label>
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Password</label>
                   <button
                     type="button"
                     onClick={handleGeneratePassword}
-                    className="text-[10px] font-extrabold text-[#1D3B23] hover:underline cursor-pointer"
+                    className="text-[10.5px] font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer"
                   >
                     Regenerate Password
                   </button>
@@ -553,17 +726,167 @@ export const HospitalAdminDashboard: React.FC = () => {
                   required
                   value={newStaffPassword}
                   onChange={e => setNewStaffPassword(e.target.value)}
-                  className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-black focus:outline-none focus:border-[#1D3B23]"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-black transition-all duration-200 outline-none"
                 />
               </div>
 
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full h-12 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md glidable glidable-pill cursor-pointer"
+                  className="w-full h-12 rounded-2xl bg-gradient-to-r from-[#1D3B23] via-[#285731] to-[#1D3B23] hover:from-[#132817] hover:to-[#1D3B23] text-white font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-xl shadow-[#1D3B23]/25 hover:shadow-2xl hover:shadow-[#1D3B23]/35 transition-all duration-200 active:scale-[0.98] cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Issue &amp; Activate Credential</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add Custom Role */}
+      {isAddRoleModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddRoleModalOpen(false);
+          }}
+        >
+          <div
+            className="relative w-full max-w-xl bg-white rounded-3xl border border-[#1D3B23]/15 shadow-2xl p-6 sm:p-8 space-y-5 my-auto overflow-y-auto"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3.5 border-b border-[#1D3B23]/10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#1D3B23] to-[#254F2E] text-white flex items-center justify-center shadow-md shadow-[#1D3B23]/25">
+                  <ShieldPlus className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <h3 className="font-display font-black text-[#0E1D11] text-base tracking-tight">Create Custom Hospital Role</h3>
+                  <p className="text-[11px] text-[#2D4530] font-medium">Define a new clinical or administrative job title with custom permissions</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddRoleModalOpen(false)}
+                className="text-[#2D4530] hover:text-[#111D12] font-black p-1.5 rounded-xl hover:bg-[#1D3B23]/5 transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCustomRoleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Role Title / Designation *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Chief Medical Officer, Radiologist"
+                    value={newRoleLabel}
+                    onChange={e => setNewRoleLabel(e.target.value)}
+                    className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Role Badge Code (2-4 letters) *</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={4}
+                    placeholder="e.g. CMO, RAD, ICU"
+                    value={newRoleCode}
+                    onChange={e => setNewRoleCode(e.target.value.toUpperCase())}
+                    className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-bold uppercase transition-all duration-200 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Department / Unit</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Diagnostic Imaging &amp; Radiology"
+                    value={newRoleDept}
+                    onChange={e => setNewRoleDept(e.target.value)}
+                    className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Base Monthly Salary (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="65000"
+                    value={newRoleSalary}
+                    onChange={e => setNewRoleSalary(e.target.value)}
+                    className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Role Scope &amp; Responsibilities</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Oversees CT/MRI scans and signs off radiologic findings"
+                  value={newRoleDesc}
+                  onChange={e => setNewRoleDesc(e.target.value)}
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
+                />
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Accessible Hospital OS Desks &amp; Modules</label>
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    {newRoleModules.length} Modules Selected
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#F8FAF5] rounded-2xl border border-[#1D3B23]/10">
+                  {ALL_AVAILABLE_MODULES.map(m => {
+                    const checked = newRoleModules.includes(m.id);
+                    return (
+                      <label
+                        key={m.id}
+                        className={`flex items-start gap-2.5 p-2 rounded-xl border text-xs cursor-pointer transition-all ${
+                          checked
+                            ? 'bg-emerald-50/80 border-emerald-600/30 text-emerald-950 font-bold shadow-xs'
+                            : 'bg-white border-[#1D3B23]/10 text-[#2D4530] hover:bg-[#1D3B23]/5'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setNewRoleModules(prev =>
+                              prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id]
+                            );
+                          }}
+                          className="mt-0.5 accent-[#1D3B23] rounded cursor-pointer"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-bold text-[11px] leading-tight truncate">{m.label}</p>
+                          <p className="text-[10px] text-[#2D4530]/80 font-normal leading-tight truncate">{m.description}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  className="w-full h-12 rounded-2xl bg-gradient-to-r from-[#1D3B23] via-[#285731] to-[#1D3B23] hover:from-[#132817] hover:to-[#1D3B23] text-white font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-xl shadow-[#1D3B23]/25 hover:shadow-2xl hover:shadow-[#1D3B23]/35 transition-all duration-200 active:scale-[0.98] cursor-pointer"
+                >
+                  <ShieldPlus className="w-4 h-4 text-emerald-300" />
+                  <span>Create &amp; Register Role Type</span>
                 </button>
               </div>
             </form>
@@ -575,33 +898,32 @@ export const HospitalAdminDashboard: React.FC = () => {
       {resetModalEmail && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setResetModalEmail(null);
           }}
         >
           <div
-            className="relative w-full max-w-sm bg-white rounded-3xl border-2 border-[#1D3B23]/20 shadow-2xl p-6 space-y-4 glidable-card my-auto"
+            className="relative w-full max-w-sm bg-white rounded-3xl border border-[#1D3B23]/15 shadow-2xl p-6 sm:p-7 space-y-4 my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-display font-black text-sm text-[#111D12]">
+            <h3 className="font-display font-black text-base text-[#0E1D11] tracking-tight">
               Reset Password for {resetModalEmail}
             </h3>
             <p className="text-xs text-[#2D4530]">Enter a new master access password for this user:</p>
 
             <input
               type="text"
-              placeholder="Enter new password..."
               value={newResetPassword}
               onChange={e => setNewResetPassword(e.target.value)}
-              className="w-full h-11 bg-white border-2 border-[#CBD6BA] rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-bold focus:outline-none focus:border-[#1D3B23]"
+              className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-mono font-bold transition-all duration-200 outline-none"
             />
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setResetModalEmail(null)}
-                className="px-4 py-2 rounded-xl border border-[#CBD6BA] text-xs font-bold text-[#2D4530] hover:bg-[#E5E8CE] cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-[#1D3B23]/15 text-xs font-bold text-[#2D4530] hover:bg-[#1D3B23]/5 transition cursor-pointer"
               >
                 Cancel
               </button>
@@ -615,7 +937,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                   setResetModalEmail(null);
                   showToast(`Password updated for ${resetModalEmail}`);
                 }}
-                className="px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black shadow-sm cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#1D3B23] via-[#285731] to-[#1D3B23] hover:from-[#132817] hover:to-[#1D3B23] text-white text-xs font-extrabold shadow-lg shadow-[#1D3B23]/25 transition cursor-pointer"
               >
                 Save Password
               </button>
@@ -628,37 +950,37 @@ export const HospitalAdminDashboard: React.FC = () => {
       {deleteTargetCred && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.15)' }}
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeleteTargetCred(null);
           }}
         >
           <div
-            className="relative w-full max-w-sm bg-white rounded-3xl border-2 border-red-200 shadow-2xl p-6 space-y-4 glidable-card my-auto"
+            className="relative w-full max-w-sm bg-white rounded-3xl border border-rose-200 shadow-2xl p-6 sm:p-7 space-y-4 my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-10 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center mx-auto">
-              <Trash2 className="w-5 h-5" />
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto shadow-sm">
+              <Trash2 className="w-6 h-6" />
             </div>
             <div className="text-center space-y-1">
-              <h3 className="font-display font-black text-base text-[#111D12]">Revoke Staff Access?</h3>
-              <p className="text-xs text-[#2D4530]">
-                Are you sure you want to delete credentials for <span className="font-bold text-[#111D12]">{deleteTargetCred.name}</span> ({deleteTargetCred.email})?
+              <h3 className="font-display font-black text-base text-[#0E1D11] tracking-tight">Revoke Staff Access?</h3>
+              <p className="text-xs text-[#2D4530] leading-relaxed">
+                Permanently revoke credentials for <span className="font-bold text-[#0E1D11]">{deleteTargetCred.name}</span> ({deleteTargetCred.email}). They will no longer be able to log in.
               </p>
             </div>
 
-            <div className="flex gap-2 pt-2">
+            <div className="flex gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteTargetCred(null)}
-                className="flex-1 py-2.5 rounded-xl border border-[#CBD6BA] text-xs font-bold text-[#2D4530] hover:bg-[#E5E8CE] cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl border border-[#1D3B23]/15 text-xs font-bold text-[#2D4530] hover:bg-[#1D3B23]/5 transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmDeleteCredential}
-                className="flex-1 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-black shadow-sm transition cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white text-xs font-extrabold shadow-lg shadow-rose-600/25 transition cursor-pointer"
               >
                 Revoke Access
               </button>

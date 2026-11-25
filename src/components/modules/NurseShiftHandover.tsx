@@ -18,10 +18,12 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowRight,
-  X
+  X,
+  Sliders
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { fetchHandoverNotesFromDb, upsertHandoverNoteInDb } from '../../lib/supabase';
+import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
 
 export interface ShiftHandoverNote {
   id: string;
@@ -36,6 +38,7 @@ export interface ShiftHandoverNote {
   vitalsAndObservations: string; // Plain language: BP, Pulse, Temp, Oxygen, IV
   instructionsForNextShift: string; // Plain language: What must the next nurse do?
   timestamp: string;
+  customFields?: Record<string, any>;
 }
 
 const DEFAULT_HANDOVER_NOTES: ShiftHandoverNote[] = [
@@ -70,7 +73,14 @@ const DEFAULT_HANDOVER_NOTES: ShiftHandoverNote[] = [
 ];
 
 export const NurseShiftHandover: React.FC = () => {
-  const { currentUser, currentRole, patients, currentTenant } = useHospitalOS();
+  const {
+    currentUser,
+    currentRole,
+    patients,
+    currentTenant,
+    getFieldsForForm,
+    dynamicFormFields
+  } = useHospitalOS();
   const currentTenantId = currentTenant?.id || 'hosp-default';
 
   // Load handovers from localStorage
@@ -171,14 +181,29 @@ export const NurseShiftHandover: React.FC = () => {
 
   // Modal State for adding new note
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isCustomizerOpen, setIsCustomizerOpen] = useState(false);
+
+  // Dynamic Custom Form Fields
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = React.useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('nurse_shift_handover').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
+
+  // Synchronized field policy helpers from Admin Dynamic Form Studio
+  const isHandoverFieldMandatory = (fieldName: string): boolean => {
+    const f = dynamicFormFields.find(
+      field => field.formId === 'nurse_shift_handover' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isCompulsory : false;
+  };
 
   // Form State
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
-  const [patientName, setPatientName] = useState<string>('Uday');
-  const [bedNumber, setBedNumber] = useState<string>('ICU-102');
+  const [patientName, setPatientName] = useState<string>('');
+  const [bedNumber, setBedNumber] = useState<string>('');
   const [ward, setWard] = useState<string>('Intensive Care Unit (ICU)');
   const [shift, setShift] = useState<ShiftHandoverNote['shift']>('Morning Shift (08:00 - 16:00)');
-  const [outgoingNurse, setOutgoingNurse] = useState<string>(currentUser?.name || 'Sister Anita Roy, RN');
+  const [outgoingNurse, setOutgoingNurse] = useState<string>(currentUser?.name || '');
   const [incomingNurse, setIncomingNurse] = useState<string>('');
   const [currentCondition, setCurrentCondition] = useState('');
   const [medicalBackground, setMedicalBackground] = useState('');
@@ -219,6 +244,14 @@ export const NurseShiftHandover: React.FC = () => {
       return;
     }
 
+    // Validate any custom compulsory fields
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && (!customFieldValues[cf.fieldName] || String(customFieldValues[cf.fieldName]).trim() === '')) {
+        alert(`"${cf.label}" is required by nursing handover policy.`);
+        return;
+      }
+    }
+
     const newNote: ShiftHandoverNote = {
       id: 'handover-' + Date.now(),
       patientName: patientName.trim() || 'Inpatient',
@@ -231,7 +264,8 @@ export const NurseShiftHandover: React.FC = () => {
       medicalBackground: medicalBackground.trim() || undefined,
       vitalsAndObservations: vitalsAndObservations.trim() || 'Vitals stable on this shift.',
       instructionsForNextShift: instructionsForNextShift.trim() || 'Continue regular medication and observations.',
-      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ')
+      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      customFields: Object.keys(customFieldValues).length > 0 ? { ...customFieldValues } : undefined
     };
 
     const updated = [newNote, ...notes];
@@ -241,11 +275,15 @@ export const NurseShiftHandover: React.FC = () => {
     showToast(`Handover recorded for ${newNote.patientName} (${newNote.bedNumber})`);
 
     // Reset fields
+    setSelectedPatientId('');
+    setPatientName('');
+    setBedNumber('');
     setCurrentCondition('');
     setMedicalBackground('');
     setVitalsAndObservations('');
     setInstructionsForNextShift('');
     setIncomingNurse('');
+    setCustomFieldValues({});
   };
 
   // Filtered Notes
@@ -317,10 +355,9 @@ export const NurseShiftHandover: React.FC = () => {
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-[#2D4530]" />
           <input
             type="text"
-            placeholder="Search by patient name, bed number, or nurse..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full h-9 bg-[#F5F7EC] rounded-xl pl-9 pr-3 text-xs font-semibold text-[#111D12] placeholder-[#2D4530]/60 focus:outline-none focus:border-[#1D3B23] border border-[#CBD6BA]"
+            className="w-full h-9 bg-[#F5F7EC] rounded-xl pl-9 pr-3 text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23] border border-[#CBD6BA]"
           />
         </div>
 
@@ -362,14 +399,37 @@ export const NurseShiftHandover: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(false)}
-              className="w-8 h-8 rounded-xl bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#111D12] flex items-center justify-center font-bold text-sm cursor-pointer transition"
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-2">
+              {currentRole === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => setIsCustomizerOpen(!isCustomizerOpen)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E5E8CE] hover:bg-[#d8dcba] text-[#1D3B23] border border-[#CBD6BA] text-xs font-bold transition cursor-pointer shadow-xs"
+                  title="Edit form format - add or delete fields"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-[#1D3B23]" />
+                  <span>{isCustomizerOpen ? 'Close Format Editor' : '⚙️ Edit Form Format / Add Field'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="w-8 h-8 rounded-xl bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#111D12] flex items-center justify-center font-bold text-sm cursor-pointer transition"
+              >
+                ✕
+              </button>
+            </div>
           </div>
+
+          {/* Inline Form Customizer: Only accessible in Admin portal */}
+          {currentRole === 'admin' && (
+            <InlineFormCustomizer
+              formId="nurse_shift_handover"
+              isOpen={isCustomizerOpen}
+              onClose={() => setIsCustomizerOpen(false)}
+              accentTitle="Shift Handover Form Format"
+            />
+          )}
 
           <form onSubmit={handleSubmitHandover} className="space-y-3.5 text-xs">
             {/* Select Patient Dropdown */}
@@ -396,7 +456,6 @@ export const NurseShiftHandover: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="Patient Name"
                   value={patientName}
                   onChange={e => setPatientName(e.target.value)}
                   className="w-full h-9 bg-white border border-[#CBD6BA] rounded-xl px-3 font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -408,7 +467,6 @@ export const NurseShiftHandover: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. ICU-102"
                   value={bedNumber}
                   onChange={e => setBedNumber(e.target.value)}
                   className="w-full h-9 bg-white border border-[#CBD6BA] rounded-xl px-3 font-mono font-bold text-[#1D3B23] focus:outline-none focus:border-[#1D3B23]"
@@ -436,7 +494,6 @@ export const NurseShiftHandover: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="Your Name"
                   value={outgoingNurse}
                   onChange={e => setOutgoingNurse(e.target.value)}
                   className="w-full h-9 bg-white border border-[#CBD6BA] rounded-xl px-3 font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -449,7 +506,6 @@ export const NurseShiftHandover: React.FC = () => {
               <label className="font-bold text-[#111D12] block">Incoming Nurse (Taking over shift)</label>
               <input
                 type="text"
-                placeholder="Name of the nurse taking over this patient"
                 value={incomingNurse}
                 onChange={e => setIncomingNurse(e.target.value)}
                 className="w-full h-9 bg-white border border-[#CBD6BA] rounded-xl px-3 font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -465,7 +521,6 @@ export const NurseShiftHandover: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="How is the patient feeling or progressing right now?"
                   value={currentCondition}
                   onChange={e => setCurrentCondition(e.target.value)}
                   className="w-full h-9 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -479,7 +534,6 @@ export const NurseShiftHandover: React.FC = () => {
                 <input
                   type="text"
                   required
-                  placeholder="Medicines due, doctor orders, or tasks the incoming nurse must do"
                   value={instructionsForNextShift}
                   onChange={e => setInstructionsForNextShift(e.target.value)}
                   className="w-full h-9 bg-white border-2 border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
@@ -492,12 +546,65 @@ export const NurseShiftHandover: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. BP 120/80, Pulse 76, Temp 98.6°F, SpO2 98%"
                   value={vitalsAndObservations}
                   onChange={e => setVitalsAndObservations(e.target.value)}
                   className="w-full h-9 bg-white border border-[#CBD6BA] rounded-xl px-3 text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
                 />
               </div>
+
+              {/* Custom Form Fields Added by Admin */}
+              {activeCustomFields.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {activeCustomFields.map(field => (
+                      <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                        <label className="text-[10px] font-bold text-[#111D12] block mb-1">
+                          {field.label} {field.isCompulsory && <span className="text-rose-500">*</span>}
+                        </label>
+                        {field.fieldType === 'select' ? (
+                          <select
+                            value={customFieldValues[field.fieldName] || ''}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            required={field.isCompulsory}
+                            className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                          >
+                            <option value="">-- Select option --</option>
+                            {field.options?.map(opt => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : field.fieldType === 'textarea' ? (
+                          <textarea
+                            value={customFieldValues[field.fieldName] || ''}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            placeholder={field.placeholder || ''}
+                            required={field.isCompulsory}
+                            rows={2}
+                            className="w-full p-2.5 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                          />
+                        ) : field.fieldType === 'checkbox' ? (
+                          <label className="flex items-center gap-2 mt-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!customFieldValues[field.fieldName]}
+                              onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                              className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                            />
+                            <span className="text-xs text-[#2D4530]">{field.placeholder || 'Yes / Checked'}</span>
+                          </label>
+                        ) : (
+                          <input
+                            type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                            value={customFieldValues[field.fieldName] || ''}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                            placeholder={field.placeholder || ''}
+                            required={field.isCompulsory}
+                            className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
             </div>
 
             {/* Action Buttons */}
@@ -680,6 +787,24 @@ export const NurseShiftHandover: React.FC = () => {
                           {note.medicalBackground || `Admitted to ${note.ward || 'Ward'} (${note.bedNumber}).`}
                         </p>
                       </div>
+
+                      {/* Institutional Custom Fields */}
+                      {note.customFields && Object.keys(note.customFields).length > 0 && (
+                        <div className="p-3.5 rounded-2xl bg-[#F4F7EE] border border-[#CBD6BA] space-y-2">
+                          <span className="font-black text-[#1D3B23] text-[11px] uppercase tracking-wide flex items-center gap-1.5">
+                            <Sliders className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Additional Institutional Shift Data</span>
+                          </span>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-0.5">
+                            {Object.entries(note.customFields).map(([k, v]) => (
+                              <div key={k} className="p-2 rounded-xl bg-white border border-[#CBD6BA] text-xs">
+                                <span className="text-[10px] text-[#2D4530] font-bold block capitalize">{k.replace(/_/g, ' ')}</span>
+                                <span className="font-mono font-bold text-[#111D12]">{String(v || 'N/A')}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

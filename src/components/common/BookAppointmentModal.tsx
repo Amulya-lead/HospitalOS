@@ -186,14 +186,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="Patient Full Name"
                     value={newPatientName}
                     onChange={e => setNewPatientName(e.target.value)}
                     className="px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-hospital-300 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"
                   />
                   <input
                     type="text"
-                    placeholder="Phone: +91 98000 00000"
                     value={newPatientPhone}
                     onChange={e => setNewPatientPhone(e.target.value)}
                     className="px-3.5 py-2.5 rounded-xl bg-hospital-50 border border-hospital-300 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white transition"

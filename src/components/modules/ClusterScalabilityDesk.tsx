@@ -294,8 +294,8 @@ export const ClusterScalabilityDesk: React.FC = () => {
             <p>100+ queries per second are answered directly from RAM cache in 0.2ms, keeping SQL databases 95% idle.</p>
           </div>
           <div className="p-3 rounded-lg bg-hospital-50 border border-hospital-300 space-y-1">
-            <span className="font-bold text-hospital-950 block">3. PgBouncer Connection Multiplexer</span>
-            <p>10,000 open client sockets are multiplexed into 200 persistent Postgres connections, preventing memory starvation.</p>
+            <span className="font-bold text-hospital-950 block">3. Connection Multiplexer</span>
+            <p>10,000 open client sockets are multiplexed into 200 persistent database connections, preventing memory starvation.</p>
           </div>
         </div>
       </div>

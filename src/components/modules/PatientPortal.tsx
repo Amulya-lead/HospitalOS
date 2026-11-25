@@ -417,8 +417,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                       setHospitalSearch(e.target.value);
                       setHospitalPage(1);
                     }}
-                    placeholder={`Search across ${tenants.length} hospitals by name or license...`}
-                    className="w-full bg-white border border-hospital-300 rounded-lg pl-9 pr-3 py-2 text-xs text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#39786B] focus:ring-2 focus:ring-[#39786B]/15 transition"
+                    className="w-full bg-white border border-hospital-300 rounded-lg pl-9 pr-3 py-2 text-xs text-hospital-950 focus:outline-none focus:border-[#39786B] focus:ring-2 focus:ring-[#39786B]/15 transition"
                   />
                   {hospitalSearch && (
                     <button
@@ -532,7 +531,6 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                     type="text"
                     value={searchDoctor}
                     onChange={(e) => setSearchDoctor(e.target.value)}
-                    placeholder="Search doctor or specialty..."
                     className="w-full bg-white border border-hospital-300 rounded-xl pl-9 pr-3 py-2 text-xs text-hospital-950 placeholder-hospital-500 focus:outline-none focus:border-[#39786B] shadow-2xs"
                   />
                 </div>
@@ -1062,7 +1060,6 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
                     type="text"
                     value={healthSymptoms}
                     onChange={e => setHealthSymptoms(e.target.value)}
-                    placeholder="e.g. Chest discomfort, high blood pressure, routine checkup..."
                     className="w-full bg-hospital-50 border border-hospital-300/80 rounded-xl px-3 py-2 text-xs font-medium text-hospital-950 focus:outline-none focus:border-[#39786B] focus:bg-white"
                   />
                 </div>

@@ -11,7 +11,9 @@ import {
   X,
   FileText,
   DollarSign,
-  Package
+  Package,
+  ShieldAlert,
+  ShieldCheck
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 
@@ -30,8 +32,29 @@ export interface RTVDebitMemo {
 }
 
 export const NearExpiryVendorDesk: React.FC = () => {
-  const { pharmacyItems, injections, currentTenant } = useHospitalOS();
+  const { pharmacyItems, injections, currentTenant, dynamicFormFields, getFieldsForForm } = useHospitalOS();
   const tenantId = currentTenant?.id || 'default';
+
+  // Dynamic Custom Form Fields (Configured in Dynamic Form Studio)
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('rtv_vendor_memo').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
+
+  // Synchronized field policy helpers from Admin Dynamic Form Studio
+  const isFieldMandatory = (fieldName: string): boolean => {
+    const f = dynamicFormFields?.find(
+      field => field.formId === 'rtv_vendor_memo' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isCompulsory : false;
+  };
+
+  const isFieldVisible = (fieldName: string): boolean => {
+    const f = dynamicFormFields?.find(
+      field => field.formId === 'rtv_vendor_memo' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isVisible : true;
+  };
 
   // Persistent RTV Memos
   const [rtvMemos, setRtvMemos] = useState<RTVDebitMemo[]>(() => {
@@ -61,9 +84,9 @@ export const NearExpiryVendorDesk: React.FC = () => {
     supplier: string;
   } | null>(null);
 
-  const [returnQty, setReturnQty] = useState<number>(10);
-  const [vendorName, setVendorName] = useState<string>('Standard Pharma Ltd');
-  const [remarks, setRemarks] = useState<string>('Near-expiry stock return for credit replacement');
+  const [returnQty, setReturnQty] = useState<number | string>('');
+  const [vendorName, setVendorName] = useState<string>('');
+  const [remarks, setRemarks] = useState<string>('');
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const triggerToast = (msg: string) => {
@@ -167,14 +190,23 @@ export const NearExpiryVendorDesk: React.FC = () => {
     e.preventDefault();
     if (!selectedBatchItem) return;
 
-    const total = returnQty * selectedBatchItem.unitPrice;
+    // Validate any compulsory custom fields configured by Admin
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && !customFieldValues[cf.fieldName]) {
+        alert(`"${cf.label}" is required by institutional vendor return policy.`);
+        return;
+      }
+    }
+
+    const qtyNum = Number(returnQty) || 0;
+    const total = qtyNum * selectedBatchItem.unitPrice;
     const newMemo: RTVDebitMemo = {
       id: `RTV-${Date.now().toString().slice(-6)}`,
       memoNumber: `RTV-MEMO-${Date.now().toString().slice(-4)}`,
       vendorName,
       itemName: selectedBatchItem.name,
       batchNo: selectedBatchItem.batchNo,
-      quantityReturned: Number(returnQty),
+      quantityReturned: qtyNum,
       unitRate: selectedBatchItem.unitPrice,
       totalCreditAmount: total,
       createdDate: new Date().toISOString().slice(0, 10),
@@ -184,6 +216,7 @@ export const NearExpiryVendorDesk: React.FC = () => {
 
     setRtvMemos(prev => [newMemo, ...prev]);
     triggerToast(`Created RTV Debit Memo #${newMemo.memoNumber} for ₹${total}`);
+    setCustomFieldValues({});
     setIsRtvModalOpen(false);
   };
 
@@ -201,69 +234,128 @@ export const NearExpiryVendorDesk: React.FC = () => {
         </div>
       )}
 
-      {/* Header Banner */}
-      <div className="rounded-3xl border-2 border-[#CBD6BA] bg-white p-6 sm:p-7 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-amber-50 border-2 border-amber-200 flex items-center justify-center text-amber-700 shadow-sm">
-              <Hourglass className="w-8 h-8" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111D12] tracking-tight">
-                  Near-Expiry Watchlist &amp; Vendor Return (RTV)
-                </h1>
-                <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA]">
-                  Loss Prevention Desk
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-[#2D4530] font-medium mt-1">
-                Automated batch expiry scanning, vendor return credit vouchers, and stock write-off prevention
-              </p>
+      {/* Lavish Architectural Workspace Banner */}
+      <div className="relative w-full rounded-3xl overflow-hidden bg-gradient-to-r from-[#062319] via-[#0B3A2B] to-[#124B39] border border-emerald-500/25 shadow-2xl min-h-[200px] flex flex-col md:flex-row md:items-center justify-between p-6 sm:p-8 gap-6">
+        {/* Right Hospital Building Exterior Blended Seamlessly with Full Color */}
+        <div className="absolute right-0 top-0 bottom-0 w-1/2 lg:w-[50%] pointer-events-none select-none overflow-hidden">
+          <img
+            src="/images/hospital-hero.webp"
+            alt="Hospital Architecture"
+            className="w-full h-full object-cover object-left opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062319] via-[#062319]/75 to-transparent" />
+        </div>
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-5 max-w-2xl">
+          {/* Glowing Hourglass Orb */}
+          <div className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-gradient-to-br from-amber-400/40 via-emerald-600/30 to-emerald-950/80 p-1 flex items-center justify-center shadow-[0_0_35px_rgba(245,158,11,0.25)] border border-amber-400/30 shrink-0">
+            <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-white via-emerald-50 to-amber-50 flex items-center justify-center shadow-inner border border-white/60">
+              <Hourglass className="w-8 h-8 text-amber-600" />
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => window.print()}
-              className="px-4 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#111D12] text-xs font-bold flex items-center gap-2 transition cursor-pointer"
-            >
-              <Printer className="w-4 h-4 text-[#1D3B23]" />
-              <span>Print Return Slips</span>
-            </button>
+          <div className="space-y-2 text-white">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-[11px] font-black uppercase tracking-wider text-emerald-300 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>MEDICINE EXPIRY TRACKER &bull; SUPPLIER RETURNS</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+              Near-Expiry Medicines &amp; Returns
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-100/85 max-w-xl font-medium leading-relaxed">
+              Track expiring medicines early and return them to suppliers for refund or replacement.
+            </p>
           </div>
         </div>
 
-        {/* Real KPI Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t-2 border-[#CBD6BA]/60">
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">Total Tracked Batches</span>
-            <span className="text-xl font-extrabold text-[#111D12] mt-0.5 block">{scannedExpiryItems.length} Batches</span>
-          </div>
+        <div className="relative z-10 flex items-center gap-3 flex-wrap flex-shrink-0">
+          <button
+            onClick={() => window.print()}
+            className="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+          >
+            <Printer className="w-4 h-4 text-emerald-300" />
+            <span>Print Return Slips</span>
+          </button>
+        </div>
+      </div>
 
-          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200">
-            <span className="text-[10px] font-bold text-rose-800 uppercase tracking-wider block">Critical (&le; 30 Days)</span>
-            <span className="text-xl font-extrabold text-rose-950 mt-0.5 block">
-              {scannedExpiryItems.filter(i => i.daysLeft >= 0 && i.daysLeft <= 30).length} Batches
-            </span>
+      {/* 4 Lavish Expiry & RTV KPI Metric Tiles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Tracked Batches */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F6F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Tracked Batches</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 transition-transform">
+              <Package className="w-4 h-4" />
+            </div>
           </div>
+          <p className="font-display text-3xl font-black text-[#111D12] mt-2.5 tabular-nums tracking-tight">
+            {scannedExpiryItems.length} <span className="text-base font-bold text-[#2D4530]">Batches</span>
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Active hospital formulary lots</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-500/5 blur-xl" />
+        </div>
 
-          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
-            <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">Urgent (31–60 Days)</span>
-            <span className="text-xl font-extrabold text-amber-950 mt-0.5 block">
-              {scannedExpiryItems.filter(i => i.daysLeft > 30 && i.daysLeft <= 60).length} Batches
-            </span>
+        {/* Critical (<= 30 Days) */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#FDF4F4] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-rose-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-rose-900">Critical (&le; 30 Days)</span>
+            <div className="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-800 group-hover:scale-110 transition-transform">
+              <ShieldAlert className="w-4 h-4" />
+            </div>
           </div>
+          <p className="font-display text-3xl font-black text-rose-950 mt-2.5 tabular-nums tracking-tight">
+            {scannedExpiryItems.filter(i => i.daysLeft >= 0 && i.daysLeft <= 30).length} <span className="text-base font-bold text-rose-700">Urgent</span>
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            <span>High return priority to vendors</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-rose-500/5 blur-xl" />
+        </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">Expected RTV Credit</span>
-            <span className="text-xl font-extrabold text-[#1D3B23] mt-0.5 block">₹{totalCreditExpected.toLocaleString()}</span>
+        {/* Urgent (31-60 Days) */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#FDF8F4] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-amber-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-900">Urgent (31–60 Days)</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-800 group-hover:scale-110 transition-transform">
+              <Hourglass className="w-4 h-4" />
+            </div>
           </div>
+          <p className="font-display text-3xl font-black text-amber-950 mt-2.5 tabular-nums tracking-tight">
+            {scannedExpiryItems.filter(i => i.daysLeft > 30 && i.daysLeft <= 60).length} <span className="text-base font-bold text-amber-800">Batches</span>
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            <span>Early supplier return window</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
+        </div>
+
+        {/* Expected RTV Credit */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F7F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-emerald-800/50 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#064e3b]">RTV Credit Recovery</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-600/10 border border-emerald-600/20 flex items-center justify-center text-[#064e3b] group-hover:scale-110 transition-transform">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="font-display text-3xl font-black text-[#064e3b] mt-2.5 tabular-nums tracking-tight">
+            ₹{totalCreditExpected.toLocaleString()}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+            <span className="w-2 h-2 rounded-full bg-emerald-600" />
+            <span>Supplier debit memos reclaimable</span>
+          </div>
+          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-600/5 blur-xl" />
         </div>
       </div>
 
       {/* Filter Tabs */}
-      <div className="rounded-2xl border-2 border-[#CBD6BA] bg-white p-3 shadow-sm flex items-center justify-between gap-3 flex-wrap">
+      <div className="lavish-card rounded-2xl border border-[#CBD6BA]/70 bg-white/95 p-3 shadow-xs flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setTierFilter('ALL')}
@@ -435,7 +527,7 @@ export const NearExpiryVendorDesk: React.FC = () => {
 
       {/* Modal: Create RTV Memo */}
       {isRtvModalOpen && selectedBatchItem && (
-        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 flex items-center justify-center p-4">
           <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
               <div>
@@ -448,60 +540,129 @@ export const NearExpiryVendorDesk: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateRtvMemo} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-[11px] font-bold text-[#111D12] mb-1">Pharmaceutical Distributor / Vendor *</label>
-                <input
-                  type="text"
-                  required
-                  value={vendorName}
-                  onChange={e => setVendorName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              {isFieldVisible('vendorName') && (
                 <div>
                   <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Units to Return (Max {selectedBatchItem.stockQty}) *
+                    Pharmaceutical Distributor / Vendor {isFieldMandatory('vendorName') && <span className="text-rose-500 font-bold">*</span>}
                   </label>
                   <input
-                    type="number"
-                    min="1"
-                    max={selectedBatchItem.stockQty}
-                    required
-                    value={returnQty}
-                    onChange={e => setReturnQty(parseInt(e.target.value) || 1)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-black text-sm text-[#111D12]"
+                    type="text"
+                    required={isFieldMandatory('vendorName')}
+                    value={vendorName}
+                    onChange={e => setVendorName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
                   />
                 </div>
+              )}
 
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">Unit Rate (₹)</label>
-                  <input
-                    type="number"
-                    readOnly
-                    value={selectedBatchItem.unitPrice}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-stone-100 font-bold text-[#111D12]"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-3">
+                {isFieldVisible('returnQty') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Units to Return (Max {selectedBatchItem.stockQty}) {isFieldMandatory('returnQty') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={selectedBatchItem.stockQty}
+                      required={isFieldMandatory('returnQty')}
+                      value={returnQty}
+                      onChange={e => setReturnQty(parseInt(e.target.value) || 1)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-black text-sm text-[#111D12]"
+                    />
+                  </div>
+                )}
+
+                {isFieldVisible('unitPrice') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Unit Rate (₹) {isFieldMandatory('unitPrice') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="number"
+                      readOnly
+                      value={selectedBatchItem.unitPrice}
+                      className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-stone-100 font-bold text-[#111D12]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="p-3 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA] flex justify-between items-center text-xs">
                 <span className="text-[#2D4530] font-bold">Total Debit Memo Value:</span>
                 <span className="font-display font-black text-base text-[#1D3B23]">
-                  ₹{(returnQty * selectedBatchItem.unitPrice).toLocaleString()}
+                  ₹{((Number(returnQty) || 0) * selectedBatchItem.unitPrice).toLocaleString()}
                 </span>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-[#111D12] mb-1">Remarks / Return Reason</label>
-                <input
-                  type="text"
-                  value={remarks}
-                  onChange={e => setRemarks(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-medium text-[#111D12]"
-                />
-              </div>
+              {isFieldVisible('remarks') && (
+                <div>
+                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                    Remarks / Return Reason {isFieldMandatory('remarks') && <span className="text-rose-500 font-bold">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    required={isFieldMandatory('remarks')}
+                    value={remarks}
+                    onChange={e => setRemarks(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-medium text-[#111D12]"
+                  />
+                </div>
+              )}
+
+              {/* Custom Form Fields Added by Admin */}
+              {activeCustomFields.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {activeCustomFields.map(field => (
+                    <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                      <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                        {field.label} {field.isCompulsory && <span className="text-rose-500 font-bold">*</span>}
+                      </label>
+                      {field.fieldType === 'select' ? (
+                        <select
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          required={field.isCompulsory}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-xs font-semibold text-[#111D12]"
+                        >
+                          <option value="">Select option</option>
+                          {field.options?.map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.fieldType === 'textarea' ? (
+                        <textarea
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          rows={2}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-xs font-semibold text-[#111D12]"
+                        />
+                      ) : field.fieldType === 'checkbox' ? (
+                        <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={!!customFieldValues[field.fieldName]}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                            className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className="font-semibold text-[#111D12]">{field.label}</span>
+                        </label>
+                      ) : (
+                        <input
+                          type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-xs font-semibold text-[#111D12]"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="pt-3 flex justify-end gap-2 border-t border-[#CBD6BA]">
                 <button

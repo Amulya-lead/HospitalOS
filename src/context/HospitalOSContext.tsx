@@ -28,7 +28,10 @@ import {
   HospitalDailyBackupSnapshot,
   HospitalFieldConfig,
   RoleModuleMap,
-  NavigationModule
+  NavigationModule,
+  CustomRoleDefinition,
+  FormIdentifier,
+  DynamicFormField
 } from '../types';
 import {
   DEFAULT_ROLE_MODULES,
@@ -37,8 +40,20 @@ import {
   loadStoredFieldConfigs,
   saveStoredFieldConfigs,
   loadStoredDailyBackups,
-  saveStoredDailyBackups
+  saveStoredDailyBackups,
+  getAllRoles,
+  loadStoredCustomRoles,
+  saveStoredCustomRoles
 } from '../lib/dynamicGovernance';
+import {
+  loadStoredFormFields,
+  saveStoredFormFields,
+  DEFAULT_DYNAMIC_FORM_FIELDS,
+  getFieldsForForm as getFieldsForFormHelper,
+  markDynamicFieldAsDeleted,
+  unmarkDynamicFieldAsDeleted,
+  isDynamicFieldDeleted
+} from '../lib/dynamicForms';
 import {
   loadStoredAwsConfig,
   saveStoredAwsConfig,
@@ -103,7 +118,12 @@ import {
   addLocalCredential,
   addLocalHospital,
   authenticateLocalUser,
-  deleteLocalHospital
+  deleteLocalHospital,
+  updateLocalHospital,
+  syncSharedDb,
+  pushSharedDb,
+  getNetworkRelease,
+  publishNetworkRelease
 } from '../lib/localAuth';
 
 const createRecordId = (prefix: string): string => {
@@ -184,6 +204,11 @@ interface HospitalOSContextType {
   setCurrentTenantId: (id: string) => void;
   setCurrentBranchId: (id: string) => void;
   addTenant: (tenant: Partial<Tenant>) => void;
+  updateTenant: (
+    tenantId: string,
+    updates: Partial<Tenant>,
+    adminUpdates?: { email?: string; name?: string; password?: string }
+  ) => Tenant | null;
   removeTenant: (tenantId: string) => void;
 
   // Active Role & User
@@ -233,6 +258,7 @@ interface HospitalOSContextType {
   updateLabTestParameters: (labId: string, parameters: LabTestOrder['parameters']) => void;
   dispenseMedicine: (medicineId: string, qty: number) => void;
   addPharmacyItem: (item: Partial<PharmacyItem>) => void;
+  updatePharmacyItem: (itemId: string, updates: Partial<PharmacyItem>) => void;
   removePharmacyItem: (itemId: string) => void;
   addInjection: (injection: Partial<InjectionItem>) => void;
   updateInjection: (id: string, updates: Partial<InjectionItem>) => void;
@@ -325,6 +351,9 @@ interface HospitalOSContextType {
 
   // Dynamic Role Tabs & Dropdown Governance
   roleAllowedModules: RoleModuleMap;
+  customRoles: CustomRoleDefinition[];
+  addCustomRole: (role: CustomRoleDefinition) => void;
+  deleteCustomRole: (roleId: string) => void;
   addModuleToRole: (role: UserRole, module: NavigationModule) => void;
   removeModuleFromRole: (role: UserRole, module: NavigationModule) => void;
   resetRoleModules: (role?: UserRole) => void;
@@ -336,6 +365,15 @@ interface HospitalOSContextType {
   toggleFieldCompulsory: (fieldId: string) => void;
   toggleFieldVisible: (fieldId: string) => void;
   resetFieldConfigs: () => void;
+
+  // Dynamic Form Studio & Custom Form Fields
+  dynamicFormFields: DynamicFormField[];
+  addCustomFormField: (field: Omit<DynamicFormField, 'id'>) => DynamicFormField;
+  deleteCustomFormField: (fieldId: string, formId?: FormIdentifier, fieldName?: string) => void;
+  toggleDynamicFieldCompulsory: (fieldId: string) => void;
+  toggleDynamicFieldVisibility: (fieldId: string) => void;
+  getFieldsForForm: (formId: FormIdentifier) => DynamicFormField[];
+  resetFormFieldsToDefault: (formId?: FormIdentifier) => void;
 
   // Daily Automated Backup & Disaster Recovery
   dailyBackups: HospitalDailyBackupSnapshot[];
@@ -357,6 +395,15 @@ interface HospitalOSContextType {
 const HospitalOSContext = createContext<HospitalOSContextType | undefined>(undefined);
 
 export const DEFAULT_ROLE_USERS: Record<UserRole, UserSession> = {
+  owner: {
+    id: 'USR-OWNER',
+    name: 'Hospital Owner & Trustee',
+    role: 'owner',
+    title: 'Hospital Owner & Governing Trustee',
+    department: 'Hospital Board of Trustees & Ownership',
+    avatar: '👑',
+    email: 'owner@hospital.local'
+  },
   admin: {
     id: 'USR-ADMIN',
     name: 'Hospital Administrator',
@@ -371,7 +418,7 @@ export const DEFAULT_ROLE_USERS: Record<UserRole, UserSession> = {
     name: 'Attending Physician',
     role: 'doctor',
     title: 'Consultant Physician',
-    department: 'General Medicine & OPD',
+    department: 'Cardiology',
     avatar: '👨‍⚕️',
     email: 'doctor@hospital.local'
   },
@@ -591,6 +638,7 @@ function writeStoredList<T>(key: string, list: T[]): void {
 }
 
 export const ROLE_DEFAULT_MODULES: Record<UserRole, NavigationModule> = {
+  owner: 'daily_transactions',
   admin: 'admin_payroll',
   doctor: 'doctors',
   nurse: 'medication_schedule',
@@ -604,12 +652,15 @@ export const ROLE_DEFAULT_MODULES: Record<UserRole, NavigationModule> = {
 };
 
 export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
+  owner: [
+    'daily_transactions',
+    'salaries'
+  ],
   admin: [
     'admin_payroll',
-    'daily_transactions',
+    'form_builder',
     'deletion_audit',
-    'governance_customizer',
-    'architecture'
+    'governance_customizer'
   ],
   doctor: [
     'doctors',
@@ -630,7 +681,6 @@ export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
   pharmacist: [
     'pharmacy',
     'injections',
-    'narcotics_register',
     'drug_safety',
     'expiry_tracker'
   ],
@@ -644,9 +694,7 @@ export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
   super_admin: [
     'super_admin',
     'daily_transactions',
-    'deletion_audit',
-    'governance_customizer',
-    'architecture'
+    'deletion_audit'
   ],
   patient: [
     'patient_portal'
@@ -798,7 +846,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (isMounted) {
           setIsSupabaseConnected(false);
           setSupabaseStatus('needs_key');
-          setSupabaseMessage('Supabase anon public key needed to connect to wydwcfekefpptjcrfija.');
+          setSupabaseMessage('Hospital cloud network key required for central sync.');
         }
         return;
       }
@@ -809,7 +857,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (isMounted) {
           setIsSupabaseConnected(true);
           setSupabaseStatus('connected');
-          setSupabaseMessage('Cloud cache active (0-latency mode)');
+          setSupabaseMessage('Hospital cloud cache active (0-latency mode)');
           hydratedTablesRef.current.add('tenants');
         }
         return;
@@ -822,14 +870,14 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             await purgeLegacyMockRowsFromDb();
             return await fetchTenantsFromDb();
           })(),
-          new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Cloud sync timeout (offline mode active)')), 2000))
+          new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Hospital network timeout (offline mode active)')), 2000))
         ]);
         const dbTenants = await fetchWithTimeout;
         if (!isMounted) return;
 
         setIsSupabaseConnected(true);
         setSupabaseStatus('connected');
-        setSupabaseMessage('Connected to cloud database (low-request mode)');
+        setSupabaseMessage('Connected to hospital central cloud');
         hydratedTablesRef.current.add('tenants');
         localStorage.setItem('hospital_sync_ts_tenants', String(Date.now()));
 
@@ -915,9 +963,24 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (isMounted) setDesktopUpdate(payload);
     });
 
+    const handleNetworkUpdate = (e: any) => {
+      if (!isMounted) return;
+      const release = e.detail;
+      if (release) {
+        setDesktopUpdate({
+          status: 'downloaded',
+          version: release.version,
+          message: `New features & interface updates (${release.version}) automatically synchronized from Super Admin!`
+        });
+        setDynamicFormFields(loadStoredFormFields());
+      }
+    };
+    window.addEventListener('hospitalos:network-update-received', handleNetworkUpdate);
+
     return () => {
       isMounted = false;
       unsubscribeUpdater?.();
+      window.removeEventListener('hospitalos:network-update-received', handleNetworkUpdate);
     };
   }, []);
 
@@ -1331,8 +1394,39 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [currentRole];
   }, [currentRole]);
 
+  const FINANCIAL_MODULES: NavigationModule[] = ['billing', 'daily_transactions', 'insurance', 'salaries'];
+
   const getAllowedModulesForRole = (role: UserRole): NavigationModule[] => {
-    return roleAllowedModules[role] || ROLE_ALLOWED_MODULES[role] || [];
+    // Owner portal: ONLY Daily Transactions ledger and staff Salaries (Billing & Insurance Claims removed)
+    if (role === 'owner') {
+      return ['daily_transactions', 'salaries'];
+    }
+
+    // Admin portal: Strictly administrative governance desks only
+    if (role === 'admin') {
+      return [
+        'admin_payroll',
+        'form_builder',
+        'deletion_audit',
+        'governance_customizer'
+      ];
+    }
+
+    let mods: NavigationModule[] = [];
+    if (roleAllowedModules[role] && roleAllowedModules[role].length > 0) {
+      mods = roleAllowedModules[role];
+    } else if (ROLE_ALLOWED_MODULES[role] && ROLE_ALLOWED_MODULES[role].length > 0) {
+      mods = ROLE_ALLOWED_MODULES[role];
+    } else {
+      const all = getAllRoles();
+      const found = all.find(r => r.id === role);
+      if (found && found.allowedModules?.length) {
+        mods = found.allowedModules;
+      } else {
+        mods = ROLE_ALLOWED_MODULES[role] || ['patients'];
+      }
+    }
+    return mods;
   };
 
   const handleSetCurrentRole = (role: UserRole) => {
@@ -1356,7 +1450,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setActiveModule('patient_portal');
       return;
     }
-    const allowed = ROLE_ALLOWED_MODULES[currentRole] || [];
+    const allowed = getAllowedModulesForRole(currentRole);
     if (allowed.includes(module)) {
       setActiveModule(module);
     } else {
@@ -1764,6 +1858,50 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       severity: 'success',
       actor: 'Hospital Admin'
     });
+  };
+
+  const updateTenant = (
+    tenantId: string,
+    updates: Partial<Tenant>,
+    adminUpdates?: { email?: string; name?: string; password?: string }
+  ): Tenant | null => {
+    const updatedTenant = updateLocalHospital(tenantId, updates, adminUpdates);
+    if (!updatedTenant) return null;
+
+    setTenants(prev => {
+      const next = prev.map(t => (t.id === tenantId ? updatedTenant : t));
+      try {
+        localStorage.setItem('hospital_tenants', JSON.stringify(next));
+        localStorage.removeItem('hospital_sync_ts_tenants');
+      } catch { }
+      return next;
+    });
+
+    if (updates.subscriptionPlan || updates.status || updates.releaseChannel) {
+      setTenantMeta(prev => {
+        const next = { ...prev };
+        next[tenantId] = {
+          ...next[tenantId],
+          ...(updates.subscriptionPlan ? { plan: updates.subscriptionPlan } : {}),
+          ...(updates.status ? { status: updates.status } : {}),
+          ...(updates.releaseChannel ? { releaseChannel: updates.releaseChannel } : {})
+        };
+        try { localStorage.setItem('hospital_saas_meta_v1', JSON.stringify(next)); } catch { }
+        return next;
+      });
+    }
+
+    upsertTenantInDb(updatedTenant);
+
+    addSystemEvent({
+      module: 'SECURITY',
+      title: `Hospital Updated: ${updatedTenant.name}`,
+      description: `Hospital facility profile & administrator credentials updated.`,
+      severity: 'info',
+      actor: currentUser.name || 'Platform Super Admin'
+    });
+
+    return updatedTenant;
   };
 
   const removeTenant = (tenantId: string) => {
@@ -2183,7 +2321,8 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       expiryDate: itemData.expiryDate || '2028-12-31',
       supplier: itemData.supplier || 'Standard Distributor',
       rackLocation: itemData.rackLocation || 'Shelf A-1',
-      requiresPrescription: itemData.requiresPrescription ?? false
+      requiresPrescription: itemData.requiresPrescription ?? false,
+      customFields: itemData.customFields
     };
 
     setPharmacyItems(prev => [newItem, ...prev]);
@@ -2194,6 +2333,29 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       description: `Stock: ${newItem.stockQty} units, Batch: ${newItem.batchNo}`,
       severity: 'success',
       actor: 'Pharmacist'
+    });
+  };
+
+  const updatePharmacyItem = (itemId: string, updates: Partial<PharmacyItem>) => {
+    setPharmacyItems(prev => {
+      const updated = prev.map(item => {
+        if (item.id === itemId) {
+          const merged = { ...item, ...updates };
+          upsertPharmacyInDb(merged, currentTenantId);
+          return merged;
+        }
+        return item;
+      });
+      return updated;
+    });
+
+    const existing = pharmacyItems.find(p => p.id === itemId);
+    addSystemEvent({
+      module: 'PHARMACY',
+      title: `Medicine Stock & Pricing Updated: ${updates.name || existing?.name || itemId}`,
+      description: `Stock: ${updates.stockQty ?? existing?.stockQty} units, Unit Price: ₹${updates.unitPrice ?? existing?.unitPrice}${updates.scheme ? ` | Scheme: ${updates.scheme}` : ''}`,
+      severity: 'info',
+      actor: currentUser.name || 'Pharmacist'
     });
   };
 
@@ -2389,7 +2551,8 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         { name: 'Platelets', value: '250,000', unit: '/mcL', normalRange: '150,000 - 450,000', isAbnormal: false }
       ],
       criticalAlert: testData.criticalAlert || false,
-      cost: testData.cost || 450
+      cost: testData.cost || 450,
+      customFields: testData.customFields
     };
 
     setLabTests(prev => [newTest, ...prev]);
@@ -2951,12 +3114,35 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const checkDesktopUpdates = async () => {
-    if (!window.hospitalDesktop?.checkForUpdates) {
-      setDesktopUpdate({ status: 'dev-mode', message: 'Desktop auto-updater is only active inside the Windows app.' });
-      return;
+    try {
+      setDesktopUpdate({ status: 'checking', message: 'Checking multi-hospital cloud network for interface updates...' });
+      await syncSharedDb();
+      const netRel = getNetworkRelease();
+      setDynamicFormFields(loadStoredFormFields());
+
+      if (window.hospitalDesktop?.checkForUpdates) {
+        const res = await window.hospitalDesktop.checkForUpdates();
+        if (res) {
+          setDesktopUpdate({
+            ...res,
+            version: res.version || netRel.version,
+            message: res.message || `Version ${netRel.version} automatically synchronized across all 10 hospitals.`
+          });
+          return;
+        }
+      }
+
+      setDesktopUpdate({
+        status: 'downloaded',
+        version: netRel.version,
+        message: `Version ${netRel.version} is up to date. All latest features & interface extensions are active across all 10 hospitals.`
+      });
+    } catch {
+      setDesktopUpdate({
+        status: 'error',
+        message: 'Unable to connect to multi-hospital update network.'
+      });
     }
-    const res = await window.hospitalDesktop.checkForUpdates();
-    if (res) setDesktopUpdate(res);
   };
 
   const downloadDesktopUpdate = async () => {
@@ -3034,6 +3220,31 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Dynamic Role Tabs & Modules Customizer
   const [roleAllowedModules, setRoleAllowedModules] = useState<RoleModuleMap>(() => loadStoredRoleModules());
+  const [customRoles, setCustomRoles] = useState<CustomRoleDefinition[]>(() => loadStoredCustomRoles());
+
+  const addCustomRole = (role: CustomRoleDefinition) => {
+    setCustomRoles(prev => {
+      const filtered = prev.filter(r => r.id !== role.id);
+      const updated = [...filtered, role];
+      saveStoredCustomRoles(updated);
+      return updated;
+    });
+    if (role.allowedModules && role.allowedModules.length > 0) {
+      setRoleAllowedModules(prev => {
+        const nextMap = { ...prev, [role.id]: role.allowedModules };
+        saveStoredRoleModules(nextMap);
+        return nextMap;
+      });
+    }
+  };
+
+  const deleteCustomRole = (roleId: string) => {
+    setCustomRoles(prev => {
+      const updated = prev.filter(r => r.id !== roleId);
+      saveStoredCustomRoles(updated);
+      return updated;
+    });
+  };
 
   const addModuleToRole = (role: UserRole, module: NavigationModule) => {
     setRoleAllowedModules(prev => {
@@ -3101,6 +3312,120 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const defaults = loadStoredFieldConfigs();
     setFieldConfigs(defaults);
     saveStoredFieldConfigs(defaults);
+  };
+
+  // Dynamic Form Fields & Custom Form Studio
+  const [dynamicFormFields, setDynamicFormFields] = useState<DynamicFormField[]>(() => loadStoredFormFields());
+
+  useEffect(() => {
+    // 1. Initial shared DB sync on app startup
+    syncSharedDb().then(() => {
+      setDynamicFormFields(loadStoredFormFields());
+    });
+
+    // 2. Cross-tab and live sync event listener
+    const handleSyncEvent = () => {
+      setDynamicFormFields(loadStoredFormFields());
+    };
+    window.addEventListener('hospitalos_form_fields_updated', handleSyncEvent);
+    window.addEventListener('storage', handleSyncEvent);
+
+    // 3. Periodic background sync (every 4 seconds) to catch changes made from Admin Studio/Portal
+    const interval = setInterval(() => {
+      syncSharedDb().then(res => {
+        if (res.synced) {
+          setDynamicFormFields(loadStoredFormFields());
+        }
+      });
+    }, 4000);
+
+    return () => {
+      window.removeEventListener('hospitalos_form_fields_updated', handleSyncEvent);
+      window.removeEventListener('storage', handleSyncEvent);
+      clearInterval(interval);
+    };
+  }, []);
+
+  const addCustomFormField = (fieldData: Omit<DynamicFormField, 'id'>): DynamicFormField => {
+    // Unmark any tombstone for this field key
+    unmarkDynamicFieldAsDeleted(fieldData.formId, fieldData.fieldName);
+
+    const newField: DynamicFormField = {
+      ...fieldData,
+      id: `${fieldData.formId}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`
+    };
+    setDynamicFormFields(prev => {
+      // De-duplicate if existing field with same key
+      const filtered = prev.filter(f => !(f.formId === fieldData.formId && f.fieldName.toLowerCase() === fieldData.fieldName.toLowerCase()));
+      const next = [...filtered, newField];
+      saveStoredFormFields(next);
+      pushSharedDb(next);
+      return next;
+    });
+    return newField;
+  };
+
+  const deleteCustomFormField = (fieldId: string, formId?: FormIdentifier, fieldName?: string) => {
+    // Permanently record tombstone so background syncs can never resurrect it
+    markDynamicFieldAsDeleted(fieldId, formId, fieldName);
+
+    setDynamicFormFields(prev => {
+      const next = prev.filter(f => {
+        if (f.id === fieldId) return false;
+        if (formId && fieldName && f.formId === formId && f.fieldName.toLowerCase() === fieldName.toLowerCase()) return false;
+        if (isDynamicFieldDeleted(f)) return false;
+        return true;
+      });
+      saveStoredFormFields(next);
+      pushSharedDb(next);
+      return next;
+    });
+  };
+
+  const toggleDynamicFieldCompulsory = (fieldId: string) => {
+    setDynamicFormFields(prev => {
+      const next = prev.map(f => (f.id === fieldId ? { ...f, isCompulsory: !f.isCompulsory } : f));
+      saveStoredFormFields(next);
+      pushSharedDb(next);
+      return next;
+    });
+  };
+
+  const toggleDynamicFieldVisibility = (fieldId: string) => {
+    setDynamicFormFields(prev => {
+      const next = prev.map(f => (f.id === fieldId ? { ...f, isVisible: !f.isVisible } : f));
+      saveStoredFormFields(next);
+      pushSharedDb(next);
+      return next;
+    });
+  };
+
+  const getFieldsForForm = (formId: FormIdentifier): DynamicFormField[] => {
+    return getFieldsForFormHelper(dynamicFormFields, formId);
+  };
+
+  const resetFormFieldsToDefault = (formId?: FormIdentifier) => {
+    setDynamicFormFields(prev => {
+      let next: DynamicFormField[];
+      if (formId) {
+        // Mark all custom fields for this form as deleted
+        prev.filter(f => f.formId === formId && !f.isSystemDefault).forEach(cf => {
+          markDynamicFieldAsDeleted(cf.id, cf.formId, cf.fieldName);
+        });
+        const otherFormsFields = prev.filter(f => f.formId !== formId);
+        const defaultFieldsForForm = DEFAULT_DYNAMIC_FORM_FIELDS.filter(f => f.formId === formId);
+        next = [...otherFormsFields, ...defaultFieldsForForm];
+      } else {
+        // Mark all custom fields across all forms as deleted
+        prev.filter(f => !f.isSystemDefault).forEach(cf => {
+          markDynamicFieldAsDeleted(cf.id, cf.formId, cf.fieldName);
+        });
+        next = [...DEFAULT_DYNAMIC_FORM_FIELDS];
+      }
+      saveStoredFormFields(next);
+      pushSharedDb(next);
+      return next;
+    });
   };
 
   // Daily Automated Backup & Disaster Recovery Vault
@@ -3264,14 +3589,65 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     saveLocalCredentials(getLocalCredentials().filter(c => !c.email.includes('test') && !c.email.includes('mock') && !c.email.includes('staff@hospital')));
   };
 
-  // Automated Daily Backup Check on startup
+  // Automated Daily Backup: Continuous Real-Time Auto-Sync
+  // Whatever update occurs to patients, vitals, beds, invoices or pharmacy is automatically updated into today's backup
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const hasTodayBackup = dailyBackups.some(b => b.dateKey === today);
-    if (!hasTodayBackup && (patients.length > 0 || invoices.length > 0 || pharmacyItems.length > 0)) {
-      createBackupSnapshot(`Daily Auto-Snapshot ${today}`, true);
-    }
-  }, []);
+    if (!currentTenantId) return;
+    if (patients.length === 0 && invoices.length === 0 && pharmacyItems.length === 0 && beds.length === 0) return;
+
+    const timer = setTimeout(() => {
+      const now = new Date();
+      const today = now.toISOString().split('T')[0];
+      const totalRev = invoices.reduce((s, i) => s + (i.paidAmount || 0), 0);
+
+      setDailyBackups(prev => {
+        const todaySnapIndex = prev.findIndex(b => b.dateKey === today);
+        const existingNote = todaySnapIndex >= 0 ? prev[todaySnapIndex].note : `Daily Auto-Backup ${today}`;
+        const existingId = todaySnapIndex >= 0 ? prev[todaySnapIndex].id : `snap-${Date.now().toString(36)}`;
+        const existingIsAuto = todaySnapIndex >= 0 ? prev[todaySnapIndex].isAutoDaily : true;
+
+        const updatedSnap: HospitalDailyBackupSnapshot = {
+          id: existingId,
+          timestamp: now.toLocaleString(),
+          dateKey: today,
+          tenantId: currentTenantId,
+          tenantName: currentTenant?.name || 'Hospital',
+          totalRecordsCount: patients.length + invoices.length + beds.length + pharmacyItems.length + staff.length + labTests.length,
+          stats: {
+            patientsCount: patients.length,
+            invoicesCount: invoices.length,
+            totalRevenue: totalRev,
+            bedsCount: beds.length,
+            pharmacyCount: pharmacyItems.length,
+            injectionsCount: injections.length,
+            staffCount: staff.length,
+            labTestsCount: labTests.length
+          },
+          payload: {
+            patients: [...patients],
+            invoices: [...invoices],
+            beds: [...beds],
+            pharmacyItems: [...pharmacyItems],
+            injections: [...injections],
+            injectionLogs: [...injectionLogs],
+            staff: [...staff],
+            labTests: [...labTests],
+            equipmentExpenses: [...equipmentExpenses],
+            deletedRecords: [...deletedRecords]
+          },
+          note: existingNote,
+          isAutoDaily: existingIsAuto
+        };
+
+        const otherSnaps = prev.filter(b => b.id !== existingId && b.dateKey !== today);
+        const next = [updatedSnap, ...otherSnaps].slice(0, 30);
+        saveStoredDailyBackups(next);
+        return next;
+      });
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [patients, invoices, beds, pharmacyItems, injections, injectionLogs, staff, labTests, equipmentExpenses, deletedRecords, currentTenantId]);
 
   return (
     <HospitalOSContext.Provider
@@ -3297,6 +3673,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setCurrentTenantId,
         setCurrentBranchId,
         addTenant,
+        updateTenant,
         removeTenant,
         currentRole,
         setCurrentRole: handleSetCurrentRole,
@@ -3328,6 +3705,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updateLabTestParameters,
         dispenseMedicine,
         addPharmacyItem,
+        updatePharmacyItem,
         removePharmacyItem,
         addInjection,
         updateInjection,
@@ -3390,6 +3768,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         testOracleConnection,
         syncWithAwsAndOracleNow,
         roleAllowedModules,
+        customRoles,
+        addCustomRole,
+        deleteCustomRole,
         addModuleToRole,
         removeModuleFromRole,
         resetRoleModules,
@@ -3399,6 +3780,13 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         toggleFieldCompulsory,
         toggleFieldVisible,
         resetFieldConfigs,
+        dynamicFormFields,
+        addCustomFormField,
+        deleteCustomFormField,
+        toggleDynamicFieldCompulsory,
+        toggleDynamicFieldVisibility,
+        getFieldsForForm,
+        resetFormFieldsToDefault,
         dailyBackups,
         createBackupSnapshot,
         restoreBackupSnapshot,

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Syringe,
   Plus,
@@ -41,8 +42,31 @@ export const InjectionsInfusionsDesk: React.FC = () => {
     updateInjection,
     removeInjection,
     dispenseInjection,
-    restockInjection
+    restockInjection,
+    dynamicFormFields,
+    getFieldsForForm
   } = useHospitalOS();
+
+  // Dynamic Custom Form Fields (Configured in Dynamic Form Studio)
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
+  const activeCustomFields = useMemo(() => {
+    return getFieldsForForm ? getFieldsForForm('injection_administration').filter(f => !f.isSystemDefault && f.isVisible) : [];
+  }, [getFieldsForForm, dynamicFormFields]);
+
+  // Synchronized field policy helpers from Admin Dynamic Form Studio
+  const isFieldMandatory = (fieldName: string): boolean => {
+    const f = dynamicFormFields?.find(
+      field => field.formId === 'injection_administration' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isCompulsory : false;
+  };
+
+  const isFieldVisible = (fieldName: string): boolean => {
+    const f = dynamicFormFields?.find(
+      field => field.formId === 'injection_administration' && (field.fieldName === fieldName || field.id === fieldName)
+    );
+    return f ? f.isVisible : true;
+  };
 
   // Navigation & View Tabs
   const [activeTab, setActiveTab] = useState<'formulary' | 'logs'>('formulary');
@@ -190,9 +214,38 @@ export const InjectionsInfusionsDesk: React.FC = () => {
   // Submit Add / Edit
   const handleSubmitInjection = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim()) {
-      alert('Please enter the injection name.');
-      return;
+
+    // 1. Validate mandatory system fields based on Admin Studio policy
+    const systemMandatoryCheck: Record<string, { val: any; label: string }> = {
+      name: { val: formData.name, label: 'Injection Name' },
+      genericName: { val: formData.genericName, label: 'Generic Name / Chemical Formula' },
+      route: { val: formData.route, label: 'Injection Route' },
+      packaging: { val: formData.packaging, label: 'Packaging' },
+      strength: { val: formData.strength, label: 'Strength / Concentration' },
+      batchNo: { val: formData.batchNo, label: 'Batch Number' },
+      stockQty: { val: formData.stockQty, label: 'Initial Stock (Vials / Ampoules)' },
+      reorderLevel: { val: formData.reorderLevel, label: 'Reorder Alert Level' },
+      storageCondition: { val: formData.storageCondition, label: 'Storage Condition' },
+      expiryDate: { val: formData.expiryDate, label: 'Expiry Date' },
+      rackLocation: { val: formData.rackLocation, label: 'Hospital Storage Location' },
+      reconstitutionNotes: { val: formData.reconstitutionNotes, label: 'Reconstitution Diluent & Method' },
+      manufacturer: { val: formData.manufacturer, label: 'Manufacturer / Pharma Supplier' },
+      scheduleDrug: { val: formData.scheduleDrug, label: 'Prescription Category / Type' }
+    };
+
+    for (const [key, item] of Object.entries(systemMandatoryCheck)) {
+      if (isFieldMandatory(key) && (item.val === undefined || item.val === null || String(item.val).trim() === '')) {
+        alert(`"${item.label}" is required by institutional injection policy.`);
+        return;
+      }
+    }
+
+    // 2. Validate custom fields created by Admin
+    for (const cf of activeCustomFields) {
+      if (cf.isCompulsory && (!customFieldValues[cf.fieldName] || String(customFieldValues[cf.fieldName]).trim() === '')) {
+        alert(`"${cf.label}" is required by institutional injection policy.`);
+        return;
+      }
     }
 
     if (editingInjection) {
@@ -201,7 +254,8 @@ export const InjectionsInfusionsDesk: React.FC = () => {
         stockQty: Number(formData.stockQty),
         reorderLevel: Number(formData.reorderLevel),
         unitCost: Number(formData.unitCost),
-        mrp: Number(formData.mrp)
+        mrp: Number(formData.mrp),
+        customFields: Object.keys(customFieldValues).length > 0 ? { ...customFieldValues } : undefined
       });
       triggerToast(`Updated ${formData.name} successfully!`);
     } else {
@@ -210,11 +264,13 @@ export const InjectionsInfusionsDesk: React.FC = () => {
         stockQty: Number(formData.stockQty),
         reorderLevel: Number(formData.reorderLevel),
         unitCost: Number(formData.unitCost),
-        mrp: Number(formData.mrp)
+        mrp: Number(formData.mrp),
+        customFields: Object.keys(customFieldValues).length > 0 ? { ...customFieldValues } : undefined
       });
       triggerToast(`Registered ${formData.name} into formulary!`);
     }
 
+    setCustomFieldValues({});
     setIsAddModalOpen(false);
     setEditingInjection(null);
     setFormData(initialFormState);
@@ -308,107 +364,130 @@ export const InjectionsInfusionsDesk: React.FC = () => {
         </div>
       )}
 
-      {/* Header Banner */}
-      <div className="rounded-3xl border-2 border-[#CBD6BA] bg-white p-6 sm:p-7 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#E5E8CE] border-2 border-[#1D3B23]/20 flex items-center justify-center text-[#1D3B23] shadow-sm">
-              <Syringe className="w-8 h-8" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111D12] tracking-tight">
-                  Injections & Infusions Formulary
-                </h1>
-                <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA]">
-                  Pharmacy Sector
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-[#2D4530] font-medium mt-1">
-                Custom injectable drugs, sterile vials, ampoules, cold-chain storage & bedside administration
-              </p>
+      {/* Lavish Architectural Workspace Banner */}
+      <div className="relative w-full rounded-3xl overflow-hidden bg-gradient-to-r from-[#062319] via-[#0B3A2B] to-[#124B39] border border-emerald-500/25 shadow-2xl min-h-[200px] flex flex-col md:flex-row md:items-center justify-between p-6 sm:p-8 gap-6">
+        {/* Right Hospital Building Exterior Blended Seamlessly with Full Color */}
+        <div className="absolute right-0 top-0 bottom-0 w-1/2 lg:w-[50%] pointer-events-none select-none overflow-hidden">
+          <img
+            src="/images/hospital-hero.webp"
+            alt="Hospital Architecture"
+            className="w-full h-full object-cover object-left opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#062319] via-[#062319]/75 to-transparent" />
+        </div>
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-5 max-w-2xl">
+          {/* Glowing Syringe Orb */}
+          <div className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-gradient-to-br from-teal-400/40 via-emerald-600/30 to-emerald-950/80 p-1 flex items-center justify-center shadow-[0_0_35px_rgba(20,184,166,0.3)] border border-teal-300/40 shrink-0">
+            <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-white via-emerald-50 to-teal-50 flex items-center justify-center shadow-inner border border-white/60">
+              <Syringe className="w-8 h-8 text-emerald-700" />
             </div>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              onClick={handlePrintFormulary}
-              className="px-4 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#111D12] text-xs font-bold flex items-center gap-2 transition cursor-pointer"
-              title="Print Injections Formulary"
-            >
-              <Printer className="w-4 h-4 text-[#1D3B23]" />
-              <span>Print Formulary</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setEditingInjection(null);
-                setFormData(initialFormState);
-                setIsAddModalOpen(true);
-              }}
-              className="px-5 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-bold flex items-center gap-2 shadow-md hover:shadow-lg transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ Register New Injection</span>
-            </button>
+          <div className="space-y-2 text-white">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-[11px] font-black uppercase tracking-wider text-emerald-300 shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>HOSPITAL INJECTIONS &bull; {metrics.totalTypes} MEDICINES IN STOCK</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+              Injections &amp; IV Drips
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-100/85 max-w-xl font-medium leading-relaxed">
+              Hospital injectable medicines, sterile vials, IV drips, and bedside injections.
+            </p>
           </div>
         </div>
 
-        {/* Real KPI Metrics Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 pt-6 border-t-2 border-[#CBD6BA]/60">
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">
-              Registered Formulations
-            </span>
-            <span className="text-xl font-extrabold text-[#111D12] mt-0.5 block">
-              {metrics.totalTypes}
-            </span>
-          </div>
+        <div className="relative z-10 flex items-center gap-3 flex-wrap flex-shrink-0">
+          <button
+            onClick={handlePrintFormulary}
+            className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+            title="Print Injections List"
+          >
+            <Printer className="w-4 h-4 text-emerald-300" />
+            <span>Print Injections List</span>
+          </button>
 
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">
-              Total Vials in Stock
-            </span>
-            <span className="text-xl font-extrabold text-[#1D3B23] mt-0.5 block">
-              {metrics.totalStock}
-            </span>
-          </div>
+          <button
+            onClick={() => {
+              setEditingInjection(null);
+              setFormData(initialFormState);
+              setIsAddModalOpen(true);
+            }}
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Register New Injection</span>
+          </button>
+        </div>
+      </div>
 
-          <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200">
-            <span className="text-[10px] font-bold text-sky-800 uppercase tracking-wider flex items-center gap-1">
-              <Snowflake className="w-3 h-3 text-sky-600" /> Cold Chain (2-8°C)
+      {/* Real KPI Metrics Cards — Lavish Elevation */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-white to-[#F6F9F2] p-4 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/40 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black text-[#1D3B23] uppercase tracking-wider block">
+              Formulations
             </span>
-            <span className="text-xl font-extrabold text-sky-950 mt-0.5 block">
-              {metrics.coldChainCount}
-            </span>
+            <div className="w-6 h-6 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 transition-transform">
+              <Syringe className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <span className="text-2xl font-black text-[#111D12] mt-2 block font-mono">
+            {metrics.totalTypes}
+          </span>
+          <span className="text-[10px] font-semibold text-[#2D4530] mt-0.5 block">Approved list</span>
+        </div>
 
-          <div className={`p-3.5 rounded-2xl border ${metrics.lowStockCount > 0 ? 'bg-amber-50 border-amber-200' : 'bg-[#F5F7EC] border-[#CBD6BA]'}`}>
-            <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3 text-amber-600" /> Low Stock Warning
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-white to-[#F2F8F6] p-4 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-teal-700/40 transition-all duration-300 hover:-translate-y-0.5 group">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black text-teal-900 uppercase tracking-wider block">
+              Total Vials
             </span>
-            <span className="text-xl font-extrabold text-amber-950 mt-0.5 block">
-              {metrics.lowStockCount}
-            </span>
+            <div className="w-6 h-6 rounded-lg bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-800 group-hover:scale-110 transition-transform">
+              <Package className="w-3.5 h-3.5" />
+            </div>
           </div>
+          <span className="text-2xl font-black text-[#1D3B23] mt-2 block font-mono">
+            {metrics.totalStock}
+          </span>
+          <span className="text-[10px] font-semibold text-[#2D4530] mt-0.5 block">Stocked in vault</span>
+        </div>
 
-          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200">
-            <span className="text-[10px] font-bold text-rose-800 uppercase tracking-wider flex items-center gap-1">
-              <ShieldAlert className="w-3 h-3 text-rose-600" /> High Alert Drugs
-            </span>
-            <span className="text-xl font-extrabold text-rose-950 mt-0.5 block">
-              {metrics.highAlertCount}
-            </span>
-          </div>
+        <div className="lavish-card p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200/80 shadow-xs">
+          <span className="text-[10px] font-black text-sky-800 uppercase tracking-wider flex items-center gap-1">
+            <Snowflake className="w-3 h-3 text-sky-600" /> Cold Chain (2-8°C)
+          </span>
+          <span className="text-xl font-extrabold text-sky-950 mt-1 block font-mono">
+            {metrics.coldChainCount}
+          </span>
+        </div>
 
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">
-              Total Dispensed
-            </span>
-            <span className="text-xl font-extrabold text-[#111D12] mt-0.5 block">
-              {metrics.totalDispensed}
-            </span>
-          </div>
+        <div className={`lavish-card p-3.5 rounded-2xl border shadow-xs ${metrics.lowStockCount > 0 ? 'bg-amber-50/70 border-amber-200/80' : 'bg-white/95 border-[#CBD6BA]/70'}`}>
+          <span className="text-[10px] font-black text-amber-800 uppercase tracking-wider flex items-center gap-1">
+            <AlertTriangle className="w-3 h-3 text-amber-600" /> Low Stock
+          </span>
+          <span className="text-xl font-extrabold text-amber-950 mt-1 block font-mono">
+            {metrics.lowStockCount}
+          </span>
+        </div>
+
+        <div className="lavish-card p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200/80 shadow-xs">
+          <span className="text-[10px] font-black text-rose-800 uppercase tracking-wider flex items-center gap-1">
+            <ShieldAlert className="w-3 h-3 text-rose-600" /> High Alert
+          </span>
+          <span className="text-xl font-extrabold text-rose-950 mt-1 block font-mono">
+            {metrics.highAlertCount}
+          </span>
+        </div>
+
+        <div className="lavish-card p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 shadow-xs">
+          <span className="text-[10px] font-black text-[#1D3B23] uppercase tracking-wider block">
+            Dispensed Today
+          </span>
+          <span className="text-xl font-extrabold text-[#1D3B23] mt-1 block font-mono">
+            {metrics.totalDispensed}
+          </span>
         </div>
       </div>
 
@@ -418,11 +497,10 @@ export const InjectionsInfusionsDesk: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveTab('formulary')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'formulary'
-                ? 'bg-[#1D3B23] text-white shadow-xs'
-                : 'bg-[#F5F7EC] text-[#2D4530] hover:bg-[#E5E8CE]'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${activeTab === 'formulary'
+              ? 'bg-[#1D3B23] text-white shadow-xs'
+              : 'bg-[#F5F7EC] text-[#2D4530] hover:bg-[#E5E8CE]'
+              }`}
           >
             <Package className="w-4 h-4" />
             <span>Injectables Stock & Formulary ({injections.length})</span>
@@ -430,11 +508,10 @@ export const InjectionsInfusionsDesk: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('logs')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'logs'
-                ? 'bg-[#1D3B23] text-white shadow-xs'
-                : 'bg-[#F5F7EC] text-[#2D4530] hover:bg-[#E5E8CE]'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${activeTab === 'logs'
+              ? 'bg-[#1D3B23] text-white shadow-xs'
+              : 'bg-[#F5F7EC] text-[#2D4530] hover:bg-[#E5E8CE]'
+              }`}
           >
             <FileText className="w-4 h-4" />
             <span>Dispensing & Administration Logs ({injectionLogs.length})</span>
@@ -449,7 +526,6 @@ export const InjectionsInfusionsDesk: React.FC = () => {
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#2D4530]" />
               <input
                 type="text"
-                placeholder="Search injection, batch, brand..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-[#CBD6BA] text-xs font-medium bg-[#F5F7EC] text-[#111D12] focus:bg-white focus:outline-none focus:border-[#1D3B23]"
@@ -652,15 +728,14 @@ export const InjectionsInfusionsDesk: React.FC = () => {
                         <button
                           onClick={() => handleOpenDispense(inj)}
                           disabled={inj.stockQty === 0}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                            inj.stockQty === 0
-                              ? 'bg-stone-200 text-stone-500 cursor-not-allowed'
-                              : 'bg-[#1D3B23] hover:bg-[#122617] text-white shadow-xs'
-                          }`}
-                          title="Dispense vial to patient"
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${inj.stockQty === 0
+                            ? 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                            : 'bg-[#1D3B23] hover:bg-[#122617] text-white shadow-xs'
+                            }`}
+                          title="Issue injection to patient"
                         >
                           <Syringe className="w-3.5 h-3.5" />
-                          <span>Dispense</span>
+                          <span>Issue Injection</span>
                         </button>
 
                         <button
@@ -795,9 +870,9 @@ export const InjectionsInfusionsDesk: React.FC = () => {
       )}
 
       {/* MODAL 1: REGISTER / EDIT INJECTION */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="relative w-full max-w-2xl bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-200">
+      {isAddModalOpen && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="relative w-full max-w-2xl bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="p-5 sm:p-6 bg-[#F5F7EC] border-b-2 border-[#CBD6BA] flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -829,240 +904,322 @@ export const InjectionsInfusionsDesk: React.FC = () => {
             <form onSubmit={handleSubmitInjection} className="p-5 sm:p-6 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Injection Name */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Injection Name * (e.g., Inj. Ceftriaxone 1g)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Inj. Pantoprazole 40mg"
-                    value={formData.name}
-                    onChange={e => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('name') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Injection Name {isFieldMandatory('name') && <span className="text-rose-500 font-bold">*</span>} (e.g., Inj. Ceftriaxone 1g)
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('name')}
+                      value={formData.name}
+                      onChange={e => setFormData({ ...formData, name: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
 
                 {/* Generic Molecule */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Generic Name / Chemical Formula *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Pantoprazole Sodium Lyophilized"
-                    value={formData.genericName}
-                    onChange={e => setFormData({ ...formData, genericName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('genericName') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Generic Name / Chemical Formula {isFieldMandatory('genericName') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('genericName')}
+                      value={formData.genericName}
+                      onChange={e => setFormData({ ...formData, genericName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Route */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Injection Route *
-                  </label>
-                  <select
-                    value={formData.route}
-                    onChange={e => setFormData({ ...formData, route: e.target.value as InjectionRoute })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold cursor-pointer"
-                  >
-                    <option value="IV">IV (Intravenous)</option>
-                    <option value="IM">IM (Intramuscular)</option>
-                    <option value="SC">SC (Subcutaneous)</option>
-                    <option value="ID">ID (Intradermal)</option>
-                    <option value="IV Infusion">IV Infusion</option>
-                    <option value="Multi-Route">Multi-Route (IV/IM/SC)</option>
-                  </select>
-                </div>
+                {isFieldVisible('route') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Injection Route {isFieldMandatory('route') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <select
+                      value={formData.route}
+                      onChange={e => setFormData({ ...formData, route: e.target.value as InjectionRoute })}
+                      className="w-full px-3 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold cursor-pointer"
+                    >
+                      <option value="IV">IV (Intravenous)</option>
+                      <option value="IM">IM (Intramuscular)</option>
+                      <option value="SC">SC (Subcutaneous)</option>
+                      <option value="ID">ID (Intradermal)</option>
+                      <option value="IV Infusion">IV Infusion</option>
+                      <option value="Multi-Route">Multi-Route (IV/IM/SC)</option>
+                    </select>
+                  </div>
+                )}
 
                 {/* Packaging */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Packaging *
-                  </label>
-                  <select
-                    value={formData.packaging}
-                    onChange={e => setFormData({ ...formData, packaging: e.target.value as InjectionPackaging })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold cursor-pointer"
-                  >
-                    <option value="Vial">Vial (Sterile Powder/Liquid)</option>
-                    <option value="Ampoule">Ampoule (Glass Breakable)</option>
-                    <option value="Pre-filled Syringe">Pre-filled Syringe (PFS)</option>
-                    <option value="Infusion Bottle">Infusion Bottle / Bag</option>
-                    <option value="Cartridge">Cartridge / Pen</option>
-                  </select>
-                </div>
+                {isFieldVisible('packaging') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Packaging {isFieldMandatory('packaging') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <select
+                      value={formData.packaging}
+                      onChange={e => setFormData({ ...formData, packaging: e.target.value as InjectionPackaging })}
+                      className="w-full px-3 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold cursor-pointer"
+                    >
+                      <option value="Vial">Vial (Sterile Powder/Liquid)</option>
+                      <option value="Ampoule">Ampoule (Glass Breakable)</option>
+                      <option value="Pre-filled Syringe">Pre-filled Syringe (PFS)</option>
+                      <option value="Infusion Bottle">Infusion Bottle / Bag</option>
+                      <option value="Cartridge">Cartridge / Pen</option>
+                    </select>
+                  </div>
+                )}
 
                 {/* Strength / Dose */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Strength / Concentration *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. 40 mg / vial"
-                    value={formData.strength}
-                    onChange={e => setFormData({ ...formData, strength: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('strength') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Strength / Concentration {isFieldMandatory('strength') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('strength')}
+                      value={formData.strength}
+                      onChange={e => setFormData({ ...formData, strength: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Batch No */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Batch Number *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. INJ-2026-X1"
-                    value={formData.batchNo}
-                    onChange={e => setFormData({ ...formData, batchNo: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-mono font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('batchNo') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Batch Number {isFieldMandatory('batchNo') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('batchNo')}
+                      value={formData.batchNo}
+                      onChange={e => setFormData({ ...formData, batchNo: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-mono font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
 
                 {/* Stock Quantity */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Initial Stock (Vials / Ampoules) *
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={formData.stockQty}
-                    onChange={e => setFormData({ ...formData, stockQty: parseInt(e.target.value) || 0 })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-extrabold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('stockQty') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Initial Stock (Vials / Ampoules) {isFieldMandatory('stockQty') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      required={isFieldMandatory('stockQty')}
+                      value={formData.stockQty}
+                      onChange={e => setFormData({ ...formData, stockQty: parseInt(e.target.value) || 0 })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-extrabold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
 
                 {/* Reorder Level */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Reorder Alert Level *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={formData.reorderLevel}
-                    onChange={e => setFormData({ ...formData, reorderLevel: parseInt(e.target.value) || 1 })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('reorderLevel') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Reorder Alert Level {isFieldMandatory('reorderLevel') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required={isFieldMandatory('reorderLevel')}
+                      value={formData.reorderLevel}
+                      onChange={e => setFormData({ ...formData, reorderLevel: parseInt(e.target.value) || 1 })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Storage Condition */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Storage Condition *
-                  </label>
-                  <select
-                    value={formData.storageCondition}
-                    onChange={e => setFormData({ ...formData, storageCondition: e.target.value as InjectionStorage })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold cursor-pointer"
-                  >
-                    <option value="Room Temp (15-25°C)">Room Temp (15-25°C)</option>
-                    <option value="Cold Storage 2-8°C (Refrigerator)">Cold Storage 2-8°C (Refrigerator)</option>
-                    <option value="Deep Freeze (-20°C)">Deep Freeze (-20°C)</option>
-                    <option value="Protect from Light">Protect from Light</option>
-                  </select>
-                </div>
+                {isFieldVisible('storageCondition') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Storage Condition {isFieldMandatory('storageCondition') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <select
+                      value={formData.storageCondition}
+                      onChange={e => setFormData({ ...formData, storageCondition: e.target.value as InjectionStorage })}
+                      className="w-full px-3 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold cursor-pointer"
+                    >
+                      <option value="Room Temp (15-25°C)">Room Temp (15-25°C)</option>
+                      <option value="Cold Storage 2-8°C (Refrigerator)">Cold Storage 2-8°C (Refrigerator)</option>
+                      <option value="Deep Freeze (-20°C)">Deep Freeze (-20°C)</option>
+                      <option value="Protect from Light">Protect from Light</option>
+                    </select>
+                  </div>
+                )}
 
                 {/* Expiry Date */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Expiry Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={formData.expiryDate}
-                    onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('expiryDate') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Expiry Date {isFieldMandatory('expiryDate') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="date"
+                      required={isFieldMandatory('expiryDate')}
+                      value={formData.expiryDate}
+                      onChange={e => setFormData({ ...formData, expiryDate: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
 
                 {/* Location */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Hospital Storage Location
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Fridge #2 / Crash Cart 1"
-                    value={formData.rackLocation}
-                    onChange={e => setFormData({ ...formData, rackLocation: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('rackLocation') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Hospital Storage Location {isFieldMandatory('rackLocation') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('rackLocation')}
+                      value={formData.rackLocation}
+                      onChange={e => setFormData({ ...formData, rackLocation: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Diluent / Reconstitution notes */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Reconstitution Diluent & Method
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Dissolve in 10 mL Sterile Water, slow IV over 3 mins"
-                    value={formData.reconstitutionNotes}
-                    onChange={e => setFormData({ ...formData, reconstitutionNotes: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-medium focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('reconstitutionNotes') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Reconstitution Diluent & Method {isFieldMandatory('reconstitutionNotes') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('reconstitutionNotes')}
+                      value={formData.reconstitutionNotes}
+                      onChange={e => setFormData({ ...formData, reconstitutionNotes: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-medium focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
 
                 {/* Manufacturer */}
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Manufacturer / Pharma Supplier
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Alkem Labs / Cipla Ltd"
-                    value={formData.manufacturer}
-                    onChange={e => setFormData({ ...formData, manufacturer: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
-                  />
-                </div>
+                {isFieldVisible('manufacturer') && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                      Manufacturer / Pharma Supplier {isFieldMandatory('manufacturer') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      required={isFieldMandatory('manufacturer')}
+                      value={formData.manufacturer}
+                      onChange={e => setFormData({ ...formData, manufacturer: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* High Alert Toggle & Drug Classification */}
-              <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.isHighAlert}
-                    onChange={e => setFormData({ ...formData, isHighAlert: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#1D3B23] focus:ring-[#1D3B23]"
-                  />
-                  <div>
-                    <span className="font-bold text-[#111D12] block">High Alert Medication (ISMP Protocol)</span>
-                    <span className="text-[10px] text-[#2D4530]">E.g., Insulin, Heparin, Potassium Chloride, concentrated electrolytes</span>
-                  </div>
-                </label>
+              {(isFieldVisible('isHighAlert') || isFieldVisible('scheduleDrug')) && (
+                <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {isFieldVisible('isHighAlert') && (
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.isHighAlert}
+                        onChange={e => setFormData({ ...formData, isHighAlert: e.target.checked })}
+                        className="w-4 h-4 rounded text-[#1D3B23] focus:ring-[#1D3B23]"
+                      />
+                      <div>
+                        <span className="font-bold text-[#111D12] block">High Alert Medication (ISMP Protocol)</span>
+                        <span className="text-[10px] text-[#2D4530]">E.g., Insulin, Heparin, Potassium Chloride, concentrated electrolytes</span>
+                      </div>
+                    </label>
+                  )}
 
-                <select
-                  value={formData.scheduleDrug}
-                  onChange={e => setFormData({ ...formData, scheduleDrug: e.target.value as any })}
-                  className="px-2.5 py-1.5 rounded-xl border border-[#CBD6BA] text-xs font-bold bg-white text-[#111D12] cursor-pointer"
-                >
-                  <option value="Schedule H">Schedule H Drug</option>
-                  <option value="Schedule H1">Schedule H1 Drug (Restricted)</option>
-                  <option value="Schedule X">Schedule X (Psychotropic/Narcotic)</option>
-                  <option value="General Rx">General Prescription</option>
-                </select>
-              </div>
+                  {isFieldVisible('scheduleDrug') && (
+                    <select
+                      value={formData.scheduleDrug}
+                      onChange={e => setFormData({ ...formData, scheduleDrug: e.target.value as any })}
+                      className="px-2.5 py-1.5 rounded-xl border border-[#CBD6BA] text-xs font-bold bg-white text-[#111D12] cursor-pointer"
+                    >
+                      <option value="Schedule H">Schedule H Drug</option>
+                      <option value="Schedule H1">Schedule H1 Drug (Restricted)</option>
+                      <option value="Schedule X">Schedule X (Psychotropic/Narcotic)</option>
+                      <option value="General Rx">General Prescription</option>
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {/* Custom Form Fields Added by Admin */}
+              {activeCustomFields.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {activeCustomFields.map(field => (
+                    <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                      <label className="block text-[11px] font-bold text-[#111D12] mb-1">
+                        {field.label} {field.isCompulsory && <span className="text-rose-500 font-bold">*</span>}
+                      </label>
+                      {field.fieldType === 'select' ? (
+                        <select
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          required={field.isCompulsory}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                        >
+                          <option value="">Select option</option>
+                          {field.options?.map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.fieldType === 'textarea' ? (
+                        <textarea
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          rows={2}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                        />
+                      ) : field.fieldType === 'checkbox' ? (
+                        <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={!!customFieldValues[field.fieldName]}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                            className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className="font-semibold text-[#111D12]">{field.label}</span>
+                        </label>
+                      ) : (
+                        <input
+                          type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Submit / Cancel Buttons */}
               <div className="pt-3 flex items-center justify-end gap-3 border-t border-[#CBD6BA]">
@@ -1086,18 +1243,19 @@ export const InjectionsInfusionsDesk: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL 2: DISPENSE / ADMINISTER INJECTION */}
-      {dispenseTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="relative w-full max-w-lg bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      {dispenseTarget && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="relative w-full max-w-lg bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
             {/* Header */}
             <div className="p-5 bg-[#F5F7EC] border-b-2 border-[#CBD6BA] flex items-center justify-between">
               <div>
                 <h3 className="font-display font-extrabold text-base text-[#111D12]">
-                  Dispense / Administer Injection
+                  Issue / Give Injection to Patient
                 </h3>
                 <p className="text-xs text-[#2D4530]">
                   {dispenseTarget.name} &bull; Available Stock: <span className="font-extrabold text-[#1D3B23]">{dispenseTarget.stockQty} {dispenseTarget.packaging}s</span>
@@ -1154,7 +1312,6 @@ export const InjectionsInfusionsDesk: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="Patient Name"
                     value={dispenseForm.patientName}
                     onChange={e => setDispenseForm({ ...dispenseForm, patientName: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
@@ -1167,7 +1324,6 @@ export const InjectionsInfusionsDesk: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. ICU-102"
                     value={dispenseForm.bedNumber ? `${dispenseForm.bedNumber} (${dispenseForm.ward || ''})` : dispenseForm.ward}
                     onChange={e => setDispenseForm({ ...dispenseForm, bedNumber: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-semibold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
@@ -1214,7 +1370,6 @@ export const InjectionsInfusionsDesk: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 10 mL Sterile Water / 100 mL Normal Saline"
                   value={dispenseForm.diluentUsed}
                   onChange={e => setDispenseForm({ ...dispenseForm, diluentUsed: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-medium focus:bg-white focus:outline-none focus:border-[#1D3B23]"
@@ -1238,13 +1393,14 @@ export const InjectionsInfusionsDesk: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL 3: QUICK RESTOCK INJECTION */}
-      {restockTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0E190F]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      {restockTarget && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
             <div className="p-5 bg-[#F5F7EC] border-b-2 border-[#CBD6BA] flex items-center justify-between">
               <div>
                 <h3 className="font-display font-extrabold text-base text-[#111D12]">
@@ -1284,7 +1440,6 @@ export const InjectionsInfusionsDesk: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder={`Keep current: ${restockTarget.batchNo}`}
                   value={restockForm.newBatchNo}
                   onChange={e => setRestockForm({ ...restockForm, newBatchNo: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] text-[#111D12] font-mono font-bold focus:bg-white focus:outline-none focus:border-[#1D3B23]"
@@ -1320,7 +1475,8 @@ export const InjectionsInfusionsDesk: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,6 +1,14 @@
-import React from 'react';
-import { Lock, ArrowRight, Stethoscope, Plus, Users } from 'lucide-react';
-import { BrandLogo } from '../common/BrandLogo';
+import React, { useState } from 'react';
+import {
+  Stethoscope,
+  Plus,
+  Users,
+  Shield,
+  Crown,
+  Sparkles,
+  Lock,
+  ArrowRight
+} from 'lucide-react';
 
 interface HomePageProps {
   onNavigateAdminLogin: () => void;
@@ -8,265 +16,261 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigateAdminLogin }) => {
+  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const x = (e.clientX / window.innerWidth - 0.5) * 18;
+    const y = (e.clientY / window.innerHeight - 0.5) * 18;
+    setParallax({ x, y });
+  };
+
   return (
-    <div className="relative min-h-screen w-full flex flex-col items-center justify-center p-6 text-[#142918] overflow-hidden select-none bg-[#E7EFE1]">
-      {/* ══════════════════════════════════════════════════════════════════
-          1. SOFT CREAM-TO-SAGE AMBIENT RADIAL LIGHTING
-          ══════════════════════════════════════════════════════════════════ */}
+    <div onMouseMove={handleMouseMove} className="luxe-home-root">
+      {/* Ambient Gradient Orbs */}
+      <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div className="luxe-orb luxe-orb-1" />
+        <div className="luxe-orb luxe-orb-2" />
+        <div className="luxe-orb luxe-orb-3" />
+      </div>
+
+      {/* Signature Organic Layered Corner Waves (Parallax Enhanced) */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 460 420"
+        fill="none"
+        className="fixed -top-2.5 -left-2.5 w-[340px] sm:w-[460px] h-[310px] sm:h-[420px] z-[1] pointer-events-none transition-transform duration-500 ease-out"
+        style={{ transform: `translate3d(${-parallax.x}px, ${-parallax.y}px, 0)` }}
+      >
+        <path d="M-20 -20 H310 C285 120 165 215 -20 330 Z" fill="#18472b" opacity="0.92" />
+        <path d="M-20 -20 H255 C225 95 125 180 -20 275 Z" fill="#0d2a19" />
+        <path d="M-10 35 C110 75 165 180 120 315" stroke="rgba(197, 160, 89, 0.45)" strokeWidth="1.5" fill="none" />
+      </svg>
+
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 680 260"
+        fill="none"
+        className="fixed -bottom-2.5 -right-2.5 w-[440px] sm:w-[680px] h-[180px] sm:h-[260px] z-[1] pointer-events-none transition-transform duration-500 ease-out"
+        style={{ transform: `translate3d(${parallax.x}px, ${parallax.y}px, 0)` }}
+      >
+        <path d="M120 260 C320 215 510 135 690 35 V260 Z" fill="#18472b" opacity="0.9" />
+        <path d="M210 260 C395 225 555 155 690 70 V260 Z" fill="#0b2416" />
+        <path d="M165 255 C355 205 520 128 685 28" stroke="rgba(197, 160, 89, 0.45)" strokeWidth="1.5" fill="none" />
+      </svg>
+
+      {/* Live Travelling ECG Telemetry Backdrop */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1440 120"
+        preserveAspectRatio="none"
+        className="fixed top-[52%] left-0 w-full h-[120px] -translate-y-1/2 z-[1] pointer-events-none opacity-35"
+      >
+        <defs>
+          <linearGradient id="goldEmeraldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="rgba(197,160,89,0)" />
+            <stop offset="50%" stopColor="#c5a059" />
+            <stop offset="85%" stopColor="#10b981" />
+            <stop offset="100%" stopColor="rgba(16,185,129,0)" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="none"
+          stroke="rgba(22, 64, 40, 0.18)"
+          strokeWidth="1.5"
+          d="M0,60 L540,60 L558,60 L568,42 L578,78 L590,18 L604,98 L616,48 L628,60 L860,60 L876,45 L886,74 L898,24 L910,92 L922,52 L934,60 L1440,60"
+        />
+        <path
+          className="luxe-ecg-pulse"
+          d="M0,60 L540,60 L558,60 L568,42 L578,78 L590,18 L604,98 L616,48 L628,60 L860,60 L876,45 L886,74 L898,24 L910,92 L922,52 L934,60 L1440,60"
+        />
+      </svg>
+
+      {/* Floating Interactive Clinical Satellites */}
+      <div
+        className="luxe-floating-tile hidden md:flex top-[16%] left-[10%]"
+        style={{ animation: 'luxeFloatBob 6s ease-in-out infinite' }}
+      >
+        <Stethoscope className="w-5 h-5" />
+        <span className="luxe-tile-tooltip left-[76px]">Autonomous Clinical Triage</span>
+      </div>
+
+      <div
+        className="luxe-floating-tile hidden md:flex top-[15%] right-[11%]"
+        style={{ animation: 'luxeFloatBob 7s ease-in-out infinite 1.2s' }}
+      >
+        <Plus className="w-6 h-6" strokeWidth={2.6} />
+        <span className="luxe-tile-tooltip right-[76px]">Multi-Hospital Command</span>
+      </div>
+
+      <div
+        className="luxe-floating-tile hidden md:flex bottom-[19%] right-[10.5%]"
+        style={{ animation: 'luxeFloatBob 6.5s ease-in-out infinite 2.1s' }}
+      >
+        <Users className="w-5 h-5" />
+        <span className="luxe-tile-tooltip right-[76px]">Predictive Workforce &amp; ICU</span>
+      </div>
+
+      <div
+        className="luxe-floating-tile hidden md:flex bottom-[24%] left-[19%] !w-[52px] !h-[52px] !rounded-[16px]"
+        style={{ animation: 'luxeFloatBob 5.8s ease-in-out infinite 0.7s' }}
+      >
+        <Shield className="w-[18px] h-[18px]" />
+        <span className="luxe-tile-tooltip left-[64px]">HIPAA &amp; Zero-Trust Governance</span>
+      </div>
+
+      {/* Upgraded Architectural Hospital Emblem (Bottom-Left) */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none"
-        style={{
-          background: `
-            radial-gradient(circle at 50% 32%, #F4F8F0 0%, #E8EFE2 45%, #DCE5D4 100%)
-          `
-        }}
-      />
-
-      {/* ══════════════════════════════════════════════════════════════════
-          2. TOP-LEFT ORGANIC FLOWING GREEN WAVE RIBBONS (MATCHING IMAGE)
-          ══════════════════════════════════════════════════════════════════ */}
-      <div aria-hidden="true" className="fixed top-0 left-0 w-80 sm:w-96 md:w-[480px] h-72 sm:h-80 md:h-96 pointer-events-none z-0">
-        <svg viewBox="0 0 480 380" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
-          {/* Deep Forest Green Base Wave */}
-          <path
-            d="M-40 -40 H380 C360 80 280 140 220 170 C140 210 100 280 40 330 C-10 370 -40 380 -40 380 Z"
-            fill="#16351D"
-          />
-          {/* Mid Sage Inner Curve with Fine Edge */}
-          <path
-            d="M-40 -40 H320 C280 70 210 120 150 160 C80 200 40 280 -10 320 C-30 340 -40 350 -40 350 Z"
-            fill="#2B5234"
-          />
-          {/* Subtle Glowing Lime Contour Line */}
-          <path
-            d="M-30 20 C100 50 200 130 140 220 C100 280 30 330 -30 360"
-            stroke="rgba(215, 235, 195, 0.45)"
-            strokeWidth="1.5"
-            fill="none"
-          />
-        </svg>
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════════
-          3. BOTTOM-RIGHT & BOTTOM FLOWING GREEN WAVE RIBBONS
-          ══════════════════════════════════════════════════════════════════ */}
-      <div aria-hidden="true" className="fixed bottom-0 right-0 w-full md:w-[780px] h-48 sm:h-64 md:h-80 pointer-events-none z-0">
-        <svg viewBox="0 0 780 320" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full preserve-3d">
-          {/* Main Deep Wave */}
-          <path
-            d="M-40 340 C140 310 240 280 380 250 C540 210 650 140 820 120 V340 H-40 Z"
-            fill="#16351D"
-          />
-          {/* Supporting Sage Wave Layer */}
-          <path
-            d="M80 340 C280 300 440 230 620 200 C700 185 760 165 820 140 V340 H80 Z"
-            fill="#2B5234"
-          />
-          {/* Soft Luminous Green Highlight Contour */}
-          <path
-            d="M-20 315 C160 280 320 250 480 215 C640 180 720 135 800 115"
-            stroke="rgba(215, 235, 195, 0.5)"
-            strokeWidth="1.5"
-            fill="none"
-          />
-        </svg>
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════════
-          4. BOTTOM-LEFT HOSPITAL BUILDING ILLUSTRATION (AS IN IMAGE)
-          ══════════════════════════════════════════════════════════════════ */}
-      <div aria-hidden="true" className="fixed bottom-0 left-0 hidden md:block w-72 lg:w-96 pointer-events-none z-0 opacity-80">
-        <svg viewBox="0 0 380 260" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-auto">
-          {/* Distant Faded Wing */}
-          <path d="M40 160 L120 130 V250 H40 Z" fill="#D6E0CE" />
-          <path d="M120 130 L160 145 V250 H120 Z" fill="#C5D3BC" />
-
-          {/* Main Hospital Central Tower */}
-          <path d="M100 100 L200 65 V250 H100 Z" fill="#E4ECE0" />
-          <path d="M200 65 L250 82 V250 H200 Z" fill="#CDDAC6" />
-
-          {/* Roof Accent Cap */}
-          <path d="M96 100 L200 62 L254 80 L150 118 Z" fill="#F4F8F0" />
-
-          {/* Green Medical Cross on Main Tower */}
-          <rect x="142" y="105" width="16" height="42" rx="3" fill="#2E5537" />
-          <rect x="129" y="118" width="42" height="16" rx="3" fill="#2E5537" />
-
-          {/* Glass Windows Grid */}
-          <g fill="#A7BC9E" opacity="0.6">
-            {/* Front Tower Windows */}
-            <rect x="115" y="160" width="14" height="20" rx="2" />
-            <rect x="135" y="160" width="14" height="20" rx="2" />
-            <rect x="155" y="160" width="14" height="20" rx="2" />
-            <rect x="175" y="160" width="14" height="20" rx="2" />
-            <rect x="115" y="190" width="14" height="20" rx="2" />
-            <rect x="135" y="190" width="14" height="20" rx="2" />
-            <rect x="155" y="190" width="14" height="20" rx="2" />
-            <rect x="175" y="190" width="14" height="20" rx="2" />
+        className="hidden md:block fixed bottom-0 left-7 w-[220px] z-[6] pointer-events-none luxe-anim-up"
+        style={{ animationDelay: '0.5s' }}
+      >
+        <svg viewBox="0 0 240 190" fill="none">
+          <rect x="18" y="88" width="46" height="96" rx="6" fill="#dce6d7" />
+          <rect x="64" y="42" width="96" height="142" rx="10" fill="#e8efe4" stroke="#cbd8c5" strokeWidth="1.5" />
+          <rect x="160" y="76" width="44" height="108" rx="6" fill="#d5e1cf" />
+          <rect x="106" y="58" width="12" height="32" rx="2" fill="#18472b" />
+          <rect x="96" y="68" width="32" height="12" rx="2" fill="#18472b" />
+          <g fill="#b8cab0">
+            <rect x="80" y="102" width="14" height="18" rx="3" />
+            <rect x="105" y="102" width="14" height="18" rx="3" />
+            <rect x="130" y="102" width="14" height="18" rx="3" />
+            <rect x="80" y="128" width="14" height="18" rx="3" />
+            <rect x="105" y="128" width="14" height="18" rx="3" />
+            <rect x="130" y="128" width="14" height="18" rx="3" />
           </g>
-
-          {/* Entrance Lobby Canopy */}
-          <path d="M125 220 L185 200 V250 H125 Z" fill="#F4F8F0" />
-          <rect x="140" y="225" width="22" height="25" rx="1" fill="#2B5234" opacity="0.85" />
-
-          {/* Stylized Landscaping Trees */}
-          <circle cx="90" cy="225" r="14" fill="#3B6543" />
-          <circle cx="75" cy="230" r="11" fill="#4B7754" />
-          <circle cx="215" cy="232" r="12" fill="#3B6543" />
-          <circle cx="230" cy="236" r="10" fill="#4B7754" />
+          <rect x="101" y="156" width="22" height="28" rx="4" fill="#164028" />
+          <circle cx="38" cy="172" r="14" fill="#3a6b4c" />
+          <circle cx="54" cy="166" r="18" fill="#1e4d31" />
+          <circle cx="174" cy="174" r="12" fill="#3a6b4c" />
+          <circle cx="192" cy="168" r="16" fill="#1e4d31" />
+          <line x1="6" y1="184" x2="230" y2="184" stroke="#b5c7ad" strokeWidth="2" strokeLinecap="round" />
         </svg>
       </div>
 
-      {/* ══════════════════════════════════════════════════════════════════
-          5. FLOATING GLASSMORPHIC CARDS & SCATTERED PARTICLES (AS IN IMAGE)
-          ══════════════════════════════════════════════════════════════════ */}
-      {/* Top-Left Card: Minimal Stethoscope */}
-      <div
-        aria-hidden="true"
-        className="fixed top-24 left-16 sm:left-28 md:left-36 pointer-events-none z-10 anim-float-gentle"
-      >
-        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/70 backdrop-blur-md shadow-[0_10px_24px_rgba(29,59,35,0.08)] border border-white/80 flex items-center justify-center">
-          <Stethoscope className="w-6 h-6 sm:w-7 sm:h-7 text-[#2B5234]" strokeWidth={2} />
+      {/* Top Navigation Bar */}
+      <header className="relative z-20 flex items-center justify-between px-5 py-4 md:px-12 md:py-6 luxe-anim-down">
+        <div
+          className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full border shadow-[0_8px_24px_rgba(11,36,22,0.05)] text-[12.5px] font-semibold text-[#164028] tracking-wide"
+          style={{
+            background: 'rgba(255, 255, 255, 0.68)',
+            backdropFilter: 'blur(16px)',
+            borderColor: 'rgba(255, 255, 255, 0.85)'
+          }}
+        >
+          <span className="luxe-pulse-dot relative w-2 h-2 rounded-full bg-[#10b981]" />
+          <span className="truncate max-w-[200px] sm:max-w-none">Hospital Network Synced &bull; 99.998% Uptime</span>
         </div>
-      </div>
 
-      {/* Top-Right Card: Medical Cross */}
-      <div
-        aria-hidden="true"
-        className="fixed top-20 right-16 sm:right-28 md:right-40 pointer-events-none z-10 anim-float-gentle"
-        style={{ animationDelay: '1.5s' }}
-      >
-        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/70 backdrop-blur-md shadow-[0_10px_24px_rgba(29,59,35,0.08)] border border-white/80 flex items-center justify-center">
-          <Plus className="w-7 h-7 sm:w-8 sm:h-8 text-[#2B5234]" strokeWidth={3} />
-        </div>
-      </div>
+        <button
+          onClick={onNavigateAdminLogin}
+          className="px-4 py-2 rounded-full border border-[#c5a059]/35 bg-white/55 hover:bg-white hover:border-[#c5a059] backdrop-blur-md text-[12.5px] font-semibold text-[#0b2416] inline-flex items-center gap-2 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_10px_25px_rgba(197,160,89,0.18)]"
+        >
+          <Crown className="w-3.5 h-3.5 text-[#c5a059]" />
+          <span>Enterprise SSO</span>
+        </button>
+      </header>
 
-      {/* Middle-Right: Continuous ECG Heartbeat Line */}
-      <div aria-hidden="true" className="fixed top-1/2 right-0 translate-y-[-50%] hidden md:flex items-center pointer-events-none z-0 opacity-75">
-        <svg width="240" height="60" viewBox="0 0 240 60" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path
-            d="M0 30 H80 L90 12 L100 48 L110 5 L120 55 L130 30 H240"
-            stroke="#638C68"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="anim-ecg"
+      {/* Center Hero Stage */}
+      <main className="relative z-[15] max-w-[920px] w-full mx-auto px-6 pt-4 pb-9 flex flex-col items-center text-center">
+        {/* Orbital Emblem */}
+        <div className="relative w-[132px] h-[132px] flex items-center justify-center mb-6 luxe-anim-emblem group">
+          <div
+            className="absolute w-[118px] h-[118px] rounded-full border border-dashed border-[#164028]/25 pointer-events-none"
+            style={{ animation: 'luxeSpinSlow 24s linear infinite' }}
           />
-        </svg>
-      </div>
-
-      {/* Lower-Right Card: Team / Users */}
-      <div
-        aria-hidden="true"
-        className="fixed bottom-32 sm:bottom-36 right-16 sm:right-28 md:right-36 pointer-events-none z-10 anim-float-gentle"
-        style={{ animationDelay: '3s' }}
-      >
-        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/70 backdrop-blur-md shadow-[0_10px_24px_rgba(29,59,35,0.08)] border border-white/80 flex items-center justify-center">
-          <Users className="w-6 h-6 sm:w-7 sm:h-7 text-[#2B5234]" strokeWidth={2} />
-        </div>
-      </div>
-
-      {/* Subtle Floating Ambient Dots (as in image) */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-[32%] left-[18%] w-2 h-2 rounded-full bg-[#2B5234]/40" />
-        <div className="absolute top-[22%] left-[45%] w-1.5 h-1.5 rounded-full bg-[#2B5234]/35" />
-        <div className="absolute top-[28%] right-[24%] w-2.5 h-2.5 rounded-full bg-[#2B5234]/45" />
-        <div className="absolute bottom-[35%] right-[28%] w-2 h-2 rounded-full bg-[#2B5234]/40" />
-        <div className="absolute bottom-[28%] left-[34%] w-2.5 h-2.5 rounded-full bg-[#2B5234]/30" />
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════════
-          6. CENTERPIECE CONTAINER
-          ══════════════════════════════════════════════════════════════════ */}
-      <div className="relative z-20 max-w-xl w-full text-center space-y-7 animate-in fade-in duration-700">
-        {/* ─── LOGO TILE WITH TILTED 3D GLOWING ORBITAL RINGS ─── */}
-        <div className="flex flex-col items-center justify-center">
-          <div className="relative anim-float-gentle group cursor-default">
-            {/* Soft Ambient Lime-Green Glow aura */}
-            <div
-              aria-hidden="true"
-              className="absolute -inset-6 rounded-full bg-[#B8E2A8]/45 blur-2xl pointer-events-none"
-            />
-
-            {/* 3D Tilted Glowing Orbital Ring 1 with Satellite Bead */}
-            <div
-              aria-hidden="true"
-              className="absolute -inset-8 pointer-events-none flex items-center justify-center anim-tilted-orbit-1"
-            >
-              <div className="w-36 h-36 rounded-full border border-[#D5ECCB] shadow-[0_0_12px_rgba(184,226,168,0.7)] relative">
-                {/* Luminous Satellite Bead */}
-                <div className="w-3 h-3 rounded-full bg-white shadow-[0_0_10px_#FFFFFF,0_0_18px_#88D072] absolute -top-1.5 left-1/2 -translate-x-1/2" />
-              </div>
-            </div>
-
-            {/* 3D Tilted Glowing Orbital Ring 2 (Counter-Tilted) */}
-            <div
-              aria-hidden="true"
-              className="absolute -inset-8 pointer-events-none flex items-center justify-center anim-tilted-orbit-2"
-            >
-              <div className="w-32 h-32 rounded-full border border-[#D5ECCB]/70 shadow-[0_0_8px_rgba(184,226,168,0.5)] relative">
-                <div className="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_8px_#FFFFFF] absolute -bottom-1 left-1/2 -translate-x-1/2" />
-              </div>
-            </div>
-
-            {/* White Squircle Logo Tile */}
-            <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white shadow-[0_16px_38px_rgba(29,59,35,0.14)] border border-white/90 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
-              <BrandLogo variant="light" size="lg" showWordmark={false} />
-            </div>
+          <div
+            className="absolute w-[146px] h-[146px] rounded-full border border-[#c5a059]/30 border-t-[#c5a059] pointer-events-none"
+            style={{ animation: 'luxeSpinReverse 18s linear infinite' }}
+          >
+            <span className="absolute -top-[3.5px] left-1/2 w-[7px] h-[7px] rounded-full bg-[#c5a059] shadow-[0_0_10px_#c5a059]" />
           </div>
 
-          {/* ─── TYPOGRAPHY: HospitalOS ─── */}
-          <h1 className="font-display text-5xl sm:text-6xl md:text-7xl font-black tracking-tight text-[#16351D] mt-6 leading-none">
-            HospitalOS
-          </h1>
-
-          {/* Small ECG Heartbeat Line Accent Centered Directly Under Title */}
-          <div className="flex items-center justify-center my-2 text-[#2B5234]">
-            <svg width="48" height="16" viewBox="0 0 48 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M0 8 H16 L20 2 L24 14 L28 4 L32 8 H48"
-                stroke="#2B5234"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+          <div
+            className="luxe-emblem-card w-[88px] h-[88px] rounded-[26px] border border-white/95 flex items-center justify-center relative overflow-hidden transition-transform duration-500 group-hover:scale-105 group-hover:-rotate-2"
+            style={{
+              background: 'linear-gradient(145deg, #ffffff 0%, #f1f6ef 100%)',
+              boxShadow: '0 20px 45px rgba(11, 36, 22, 0.14), 0 0 40px rgba(52, 211, 153, 0.22), inset 0 2px 2px rgba(255, 255, 255, 1)'
+            }}
+          >
+            <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
+              <path d="M21 6L36 14L21 22L6 14L21 6Z" fill="#0d2818" />
+              <path d="M6 21L21 29L36 21" stroke="#c5a059" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M6 28L21 36L36 28" stroke="#2d6a4f" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
         </div>
 
-        {/* ─── MOTTO & PRESERVED WORDING ─── */}
-        <div className="space-y-3">
-          <p className="text-xl sm:text-2xl font-black text-[#16351D] tracking-tight leading-snug">
-            Autonomous Clinical Operations. Multi-Hospital Governance.
-          </p>
-          <p className="text-xs sm:text-sm text-[#3A563E] font-medium max-w-md mx-auto leading-relaxed">
-            Enterprise hospital operating system for healthcare networks, clinicians, and administrators.
-          </p>
+        {/* Eyebrow Tag */}
+        <div
+          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#0b2416]/5 border border-[#c5a059]/40 text-[#164028] text-[11.5px] font-bold tracking-[0.14em] uppercase mb-3.5 luxe-anim-up"
+          style={{ animationDelay: '0.25s' }}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#c5a059]" />
+          <span>Next-Generation Clinical Operating System</span>
         </div>
 
-        {/* ─── PILL LOGIN BUTTON WITH NEON-MINT GLOW ─── */}
-        <div className="pt-2 flex justify-center">
-          <button
-            onClick={onNavigateAdminLogin}
-            className="group relative w-full sm:w-auto min-w-[240px] px-8 py-3.5 rounded-full bg-[#16351D] hover:bg-[#0D2212] text-white font-extrabold text-sm tracking-wide shadow-[0_0_28px_rgba(165,225,145,0.45)] hover:shadow-[0_0_40px_rgba(165,225,145,0.7)] flex items-center justify-center gap-3 transition-all duration-300 hover:scale-[1.03] active:scale-[0.98] border border-white/20 cursor-pointer overflow-hidden focus:outline-none focus:ring-4 focus:ring-[#2B5234]/30"
+        {/* Hero Title */}
+        <h1
+          className="text-[clamp(3.1rem,6vw,4.75rem)] font-extrabold tracking-[-0.035em] leading-[1.04] mb-2.5 luxe-anim-up"
+          style={{
+            animationDelay: '0.35s',
+            background: 'linear-gradient(135deg, #081c11 0%, #164429 48%, #0b2416 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent'
+          }}
+        >
+          Hospital
+          <span
+            className="italic font-bold pr-1"
+            style={{
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
+              background: 'linear-gradient(135deg, #9e7b36 0%, #c5a059 50%, #876627 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent'
+            }}
           >
-            {/* Subtle Shimmer Beam */}
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/15 to-transparent anim-sheen pointer-events-none"
-            />
+            OS
+          </span>
+        </h1>
 
-            {/* Lock Icon */}
-            <Lock className="w-4 h-4 text-white flex-shrink-0 transition-transform duration-300 group-hover:scale-110" />
+        {/* Mini Gold Heartbeat Divider */}
+        <div className="mt-1.5 mb-4 luxe-anim-fade">
+          <svg width="72" height="20" viewBox="0 0 72 20" fill="none">
+            <path d="M2 10H22L27 4L33 17L39 2L44 13L48 10H70" stroke="#c5a059" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
 
-            <span className="font-black text-sm tracking-wide">Login</span>
+        {/* Editorial Headline & Subcopy */}
+        <h2
+          className="text-[clamp(1.25rem,2.3vw,1.65rem)] font-bold text-[#0b2416] leading-[1.32] max-w-[640px] mb-3 luxe-anim-up"
+          style={{ animationDelay: '0.48s' }}
+        >
+          Autonomous Clinical Operations.
+          <br />
+          Multi-Hospital Governance.
+        </h2>
 
-            {/* Right Arrow */}
-            <ArrowRight className="w-4 h-4 text-white transition-transform duration-300 group-hover:translate-x-1" />
+        <p
+          className="text-[15.5px] leading-[1.6] text-[#4a6354] max-w-[520px] mb-7 luxe-anim-up"
+          style={{ animationDelay: '0.56s' }}
+        >
+          Enterprise hospital operating system engineered for unified healthcare networks, frontline clinicians, and executive administrators.
+        </p>
+
+        {/* Primary CTA Button */}
+        <div
+          className="flex items-center justify-center luxe-anim-up"
+          style={{ animationDelay: '0.64s' }}
+        >
+          <button onClick={onNavigateAdminLogin} className="luxe-btn-login group min-w-[240px] justify-center">
+            <Lock className="w-4 h-4" />
+            <span>Login</span>
+            <ArrowRight className="w-4 h-4 text-[#e5cfa0] transition-transform duration-300 group-hover:translate-x-1.5" />
           </button>
         </div>
-      </div>
+      </main>
+
+      <div className="h-4" />
     </div>
   );
 };

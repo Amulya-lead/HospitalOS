@@ -17,15 +17,14 @@ const AccountantPayrollDesk = React.lazy(() => import('./components/modules/Acco
 const HospitalAdminDashboard = React.lazy(() => import('./components/modules/HospitalAdminDashboard').then(m => ({ default: m.HospitalAdminDashboard })));
 const SuperAdminDashboard = React.lazy(() => import('./components/modules/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
 const PatientPortal = React.lazy(() => import('./components/modules/PatientPortal').then(m => ({ default: m.PatientPortal })));
-const ArchitectureCloudDesk = React.lazy(() => import('./components/modules/ArchitectureCloudDesk').then(m => ({ default: m.ArchitectureCloudDesk })));
 const NurseMedicationSchedule = React.lazy(() => import('./components/modules/NurseMedicationSchedule').then(m => ({ default: m.NurseMedicationSchedule })));
 const NurseShiftHandover = React.lazy(() => import('./components/modules/NurseShiftHandover').then(m => ({ default: m.NurseShiftHandover })));
 const InjectionsInfusionsDesk = React.lazy(() => import('./components/modules/InjectionsInfusionsDesk').then(m => ({ default: m.InjectionsInfusionsDesk })));
-const NarcoticsRegisterDesk = React.lazy(() => import('./components/modules/NarcoticsRegisterDesk').then(m => ({ default: m.NarcoticsRegisterDesk })));
 const DrugSafetyAllergyDesk = React.lazy(() => import('./components/modules/DrugSafetyAllergyDesk').then(m => ({ default: m.DrugSafetyAllergyDesk })));
 const NearExpiryVendorDesk = React.lazy(() => import('./components/modules/NearExpiryVendorDesk').then(m => ({ default: m.NearExpiryVendorDesk })));
 const DailyTransactionsLedger = React.lazy(() => import('./components/modules/DailyTransactionsLedger').then(m => ({ default: m.DailyTransactionsLedger })));
 const AdminDeletionAuditVault = React.lazy(() => import('./components/modules/AdminDeletionAuditVault').then(m => ({ default: m.AdminDeletionAuditVault })));
+const DynamicFormStudio = React.lazy(() => import('./components/modules/DynamicFormStudio').then(m => ({ default: m.DynamicFormStudio })));
 const HospitalDynamicGovernanceDesk = React.lazy(() => import('./components/modules/HospitalDynamicGovernanceDesk').then(m => ({ default: m.HospitalDynamicGovernanceDesk })));
 
 const ModuleLoader = () => (
@@ -48,7 +47,7 @@ const ModuleLoader = () => (
 type AppView = 'home' | 'login' | 'os';
 
 const MainAppContent: React.FC = () => {
-  const { activeModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
+  const { activeModule, setActiveModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
 
   const [loginTab, setLoginTab] = useState<'user' | 'admin'>('user');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -156,6 +155,7 @@ const MainAppContent: React.FC = () => {
 
     switch (effectiveModule) {
       case 'admin_payroll': return <HospitalAdminDashboard />;
+      case 'form_builder': return <DynamicFormStudio />;
       case 'deletion_audit': return <AdminDeletionAuditVault />;
       case 'governance_customizer': return <HospitalDynamicGovernanceDesk />;
       case 'patients': return <PatientManagement />;
@@ -163,7 +163,6 @@ const MainAppContent: React.FC = () => {
       case 'lims': return <LaboratoryLIMS />;
       case 'pharmacy': return <PharmacyManagement />;
       case 'injections': return <InjectionsInfusionsDesk />;
-      case 'narcotics_register': return <NarcoticsRegisterDesk />;
       case 'drug_safety': return <DrugSafetyAllergyDesk />;
       case 'expiry_tracker': return <NearExpiryVendorDesk />;
       case 'operations': return <HospitalOperations />;
@@ -175,13 +174,23 @@ const MainAppContent: React.FC = () => {
       case 'shift_handover': return <NurseShiftHandover />;
       case 'super_admin': return <SuperAdminDashboard />;
       case 'patient_portal': return <PatientPortal />;
-      case 'architecture': return <ArchitectureCloudDesk />;
       default: return <HospitalAdminDashboard />;
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#E5E8CE] text-[#111D12] selection:bg-[#1D3B23] selection:text-white">
+    <div className="min-h-screen flex flex-col bg-[#F8FAF6] text-[#111D12] selection:bg-[#1D3B23] selection:text-white relative">
+      {/* Ambient Atmospheric Luxury SaaS Mesh Background */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-[20%] -left-[10%] w-[50%] h-[50%] rounded-full bg-gradient-to-br from-[#1D3B23]/12 to-transparent blur-3xl opacity-75 ambient-float" />
+        <div className="absolute top-[30%] -right-[15%] w-[45%] h-[45%] rounded-full bg-gradient-to-bl from-[#39786B]/10 to-transparent blur-3xl opacity-65 ambient-float" style={{ animationDelay: '-6s' }} />
+        <div className="absolute -bottom-[20%] left-[20%] w-[60%] h-[40%] rounded-full bg-gradient-to-t from-[#1D3B23]/08 to-transparent blur-3xl opacity-55 ambient-float" style={{ animationDelay: '-12s' }} />
+        
+        {/* Subtle Architectural Medical Watermarks */}
+        <img src="/images/medical-cross.webp" alt="" className="absolute top-12 right-[18%] w-64 h-64 object-contain opacity-[0.025] select-none pointer-events-none" style={{ mixBlendMode: 'multiply' }} />
+        <img src="/images/ecg-wave.svg" alt="" className="absolute bottom-6 right-0 w-[580px] max-w-[48vw] object-contain opacity-[0.08] select-none pointer-events-none" />
+      </div>
+
       <Navbar
         onNavigateHome={() => setCurrentView('home')}
         onNavigateLogin={() => {
@@ -191,13 +200,13 @@ const MainAppContent: React.FC = () => {
         onToggleMobileSidebar={() => setMobileSidebarOpen(prev => !prev)}
       />
 
-      <div className="flex-1 flex relative">
+      <div className="flex-1 flex relative z-10">
         <Sidebar
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 scroll-smooth">
-          <div key={activeModule} className="max-w-7xl mx-auto glide-enter">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 scroll-smooth flex flex-col justify-between">
+          <div key={activeModule} className="max-w-7xl mx-auto w-full glide-enter pb-8">
             <Suspense fallback={<ModuleLoader />}>
               {renderActiveModule()}
             </Suspense>
