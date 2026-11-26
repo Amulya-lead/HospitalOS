@@ -96,10 +96,11 @@ export const HospitalAdminDashboard: React.FC = () => {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Fetch credentials for the current hospital
+  // Fetch credentials strictly isolated for the current hospital
   const hospitalCredentials = useMemo(() => {
+    if (!currentTenant?.id) return [];
     const all = getLocalCredentials();
-    return all.filter(c => !c.tenantId || c.tenantId === currentTenant?.id);
+    return all.filter(c => c.tenantId === currentTenant.id);
   }, [currentTenant?.id, refreshKey]);
 
   // Filtered by search and sector

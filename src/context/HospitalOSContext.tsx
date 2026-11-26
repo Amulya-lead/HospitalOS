@@ -591,23 +591,13 @@ function getTenantStorageKey(baseKey: string, tenantId: string): string {
 
 function readTenantStoredList<T>(baseKey: string, tenantId: string): T[] {
   purgeLegacyMockStorageOnce();
+  if (!tenantId) return [];
   try {
     const scopedKey = getTenantStorageKey(baseKey, tenantId);
     const stored = localStorage.getItem(scopedKey);
     if (stored) {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed)) return parsed;
-    }
-    if (tenantId) {
-      const legacy = localStorage.getItem(baseKey);
-      if (legacy) {
-        const parsedLegacy = JSON.parse(legacy);
-        if (Array.isArray(parsedLegacy)) {
-          localStorage.setItem(scopedKey, legacy);
-          localStorage.removeItem(baseKey);
-          return parsedLegacy;
-        }
-      }
     }
   } catch {
     // Ignore storage read errors
@@ -1272,6 +1262,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_staff', scopeId), JSON.stringify(staff)); } catch { }
     }, 600);
@@ -1280,6 +1271,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_beds', scopeId), JSON.stringify(beds)); } catch { }
     }, 600);
@@ -1288,6 +1280,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_patients', scopeId), JSON.stringify(patients)); } catch { }
     }, 600);
@@ -1296,6 +1289,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_pharmacy', scopeId), JSON.stringify(pharmacyItems)); } catch { }
     }, 600);
@@ -1304,6 +1298,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_injections', scopeId), JSON.stringify(injections)); } catch { }
     }, 600);
@@ -1312,6 +1307,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_injection_logs', scopeId), JSON.stringify(injectionLogs)); } catch { }
     }, 600);
@@ -1320,6 +1316,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_invoices', scopeId), JSON.stringify(invoices)); } catch { }
     }, 600);
@@ -1328,6 +1325,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_lab_tests', scopeId), JSON.stringify(labTests)); } catch { }
     }, 600);
@@ -1336,6 +1334,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(getTenantStorageKey('hospital_equipment_expenses', scopeId), JSON.stringify(equipmentExpenses)); } catch { }
     }, 600);
@@ -1753,10 +1752,24 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setAuditLogs([]);
     setTenants([]);
     setCurrentTenantId('');
+    setStaff([]);
+    setBeds([]);
+    setPatients([]);
+    setPharmacyItems([]);
+    setInjections([]);
+    setInjectionLogs([]);
+    setInvoices([]);
+    setLabTests([]);
+    setEquipmentExpenses([]);
     try {
       localStorage.removeItem('hospital_tenants');
       localStorage.removeItem('hospital_tenant_id');
       localStorage.removeItem('hospital_sync_ts_tenants');
+      [
+        'hospital_staff', 'hospital_beds', 'hospital_patients',
+        'hospital_pharmacy', 'hospital_injections', 'hospital_injection_logs',
+        'hospital_invoices', 'hospital_lab_tests', 'hospital_equipment_expenses'
+      ].forEach(k => localStorage.removeItem(k));
     } catch { }
     clearSupabaseMemoryCache();
     signOutSupabase().catch(() => { });
