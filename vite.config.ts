@@ -22,48 +22,55 @@ function sharedDbPlugin(): Plugin {
     return { primaryPath, secondaryPath }
   }
 
+  const attachMiddleware = (middlewares: any) => {
+    middlewares.use('/api/shared-db', (req: any, res: any) => {
+      const { primaryPath, secondaryPath } = getDbPaths()
+      if (req.method === 'GET') {
+        let content = ''
+        let primaryTime = 0
+        let secondaryTime = 0
+        try { if (fs.existsSync(primaryPath)) primaryTime = fs.statSync(primaryPath).mtimeMs } catch {}
+        try { if (fs.existsSync(secondaryPath)) secondaryTime = fs.statSync(secondaryPath).mtimeMs } catch {}
+
+        if (secondaryTime >= primaryTime && secondaryTime > 0) {
+          content = fs.readFileSync(secondaryPath, 'utf-8')
+        } else if (primaryTime > 0) {
+          content = fs.readFileSync(primaryPath, 'utf-8')
+        } else if (fs.existsSync(secondaryPath)) {
+          content = fs.readFileSync(secondaryPath, 'utf-8')
+        }
+        res.setHeader('Content-Type', 'application/json')
+        res.end(content || JSON.stringify({ hospitals: null, credentials: null }))
+      } else if (req.method === 'POST') {
+        let body = ''
+        req.on('data', (chunk: any) => { body += chunk })
+        req.on('end', () => {
+          try {
+            if (primaryPath) {
+              try { fs.writeFileSync(primaryPath, body, 'utf-8') } catch {}
+            }
+            if (secondaryPath) {
+              try { fs.writeFileSync(secondaryPath, body, 'utf-8') } catch {}
+            }
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ success: true }))
+          } catch (err: any) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: err?.message || 'Error writing database' }))
+          }
+        })
+      }
+    })
+  }
+
   return {
     name: 'shared-db-middleware',
     configureServer(server) {
-      server.middlewares.use('/api/shared-db', (req, res) => {
-        const { primaryPath, secondaryPath } = getDbPaths()
-        if (req.method === 'GET') {
-          let content = ''
-          let primaryTime = 0
-          let secondaryTime = 0
-          try { if (fs.existsSync(primaryPath)) primaryTime = fs.statSync(primaryPath).mtimeMs } catch {}
-          try { if (fs.existsSync(secondaryPath)) secondaryTime = fs.statSync(secondaryPath).mtimeMs } catch {}
-
-          if (secondaryTime >= primaryTime && secondaryTime > 0) {
-            content = fs.readFileSync(secondaryPath, 'utf-8')
-          } else if (primaryTime > 0) {
-            content = fs.readFileSync(primaryPath, 'utf-8')
-          } else if (fs.existsSync(secondaryPath)) {
-            content = fs.readFileSync(secondaryPath, 'utf-8')
-          }
-          res.setHeader('Content-Type', 'application/json')
-          res.end(content || JSON.stringify({ hospitals: null, credentials: null }))
-        } else if (req.method === 'POST') {
-          let body = ''
-          req.on('data', chunk => { body += chunk })
-          req.on('end', () => {
-            try {
-              if (primaryPath) {
-                try { fs.writeFileSync(primaryPath, body, 'utf-8') } catch {}
-              }
-              if (secondaryPath) {
-                try { fs.writeFileSync(secondaryPath, body, 'utf-8') } catch {}
-              }
-              res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ success: true }))
-            } catch (err: any) {
-              res.statusCode = 500
-              res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ error: err?.message || 'Error writing database' }))
-            }
-          })
-        }
-      })
+      attachMiddleware(server.middlewares)
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares)
     }
   }
 }

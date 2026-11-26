@@ -49,6 +49,7 @@ import {
   getSupabaseConfig,
   fetchTenantsFromDb,
   upsertTenantInDb,
+  upsertTenantImmediatelyInDb,
   deleteTenantFromDb,
   provisionHospitalStaffCredentials
 } from '../lib/supabase';
@@ -347,15 +348,18 @@ export const AdminPortalApp: React.FC = () => {
 
     // 3. Sync new hospital & admin credentials to Supabase Cloud for cross-laptop login
     if (getSupabaseConfig().isConfigured) {
-      upsertTenantInDb(created);
-      provisionHospitalStaffCredentials({
-        email: newAdminEmail.trim().toLowerCase(),
-        password: newAdminPassword.trim(),
-        tenantId: created.id,
-        role: 'admin'
-      }).then(res => {
+      upsertTenantImmediatelyInDb(created).then(() =>
+        provisionHospitalStaffCredentials({
+          email: newAdminEmail.trim().toLowerCase(),
+          password: newAdminPassword.trim(),
+          tenantId: created.id,
+          role: 'admin'
+        })
+      ).then(res => {
         if (res.emailConfirmationRequired) {
           showToast(`Hospital "${created.name}" synced! Note: Confirm admin email in Supabase Auth for cloud login.`);
+        } else if (res.error) {
+          showToast(`Saved locally. Cloud sync note: ${res.error}`);
         }
       }).catch(() => {});
     }
@@ -400,12 +404,18 @@ export const AdminPortalApp: React.FC = () => {
 
     // Sync Primary Admin credentials to Supabase Cloud for cross-laptop login
     if (getSupabaseConfig().isConfigured) {
-      if (targetHosp) upsertTenantInDb(targetHosp);
-      provisionHospitalStaffCredentials({
-        email: staffEmail.trim().toLowerCase(),
-        password: staffPassword.trim(),
-        tenantId: selectedHospitalId,
-        role: 'admin'
+      const syncPromise = targetHosp ? upsertTenantImmediatelyInDb(targetHosp) : Promise.resolve({});
+      syncPromise.then(() =>
+        provisionHospitalStaffCredentials({
+          email: staffEmail.trim().toLowerCase(),
+          password: staffPassword.trim(),
+          tenantId: selectedHospitalId,
+          role: 'admin'
+        })
+      ).then(res => {
+        if (res.emailConfirmationRequired) {
+          showToast(`Admin synced! Note: Confirm ${staffEmail} in Supabase Auth for cloud login.`);
+        }
       }).catch(() => {});
     }
 

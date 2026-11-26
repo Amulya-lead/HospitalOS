@@ -1044,6 +1044,28 @@ export const upsertTenantInDb = (tenant: Tenant) => {
   });
 };
 
+export const upsertTenantImmediatelyInDb = async (tenant: Tenant): Promise<{ error?: string }> => {
+  memoryCache.delete('tenants_all');
+  const client = getSupabaseClient();
+  if (!client) return { error: 'Supabase not configured' };
+  const { error } = await client.from('tenants').upsert({
+    id: tenant.id,
+    name: tenant.name,
+    type: tenant.type,
+    logo: tenant.logo,
+    tagline: tenant.tagline,
+    license_number: tenant.licenseNumber,
+    abdm_facility_id: tenant.abdmFacilityId,
+    nabh_accredited: tenant.nabhAccredited,
+    theme_color: tenant.themeColor,
+    branches: tenant.branches,
+    subscription_plan: tenant.subscriptionPlan || 'Pro',
+    status: tenant.status || 'Active',
+    release_channel: tenant.releaseChannel || 'Production'
+  });
+  return { error: error?.message };
+};
+
 export const deleteTenantFromDb = (tenantId: string) => {
   memoryCache.delete('tenants_all');
   backgroundQueue.enqueue(async () => {
