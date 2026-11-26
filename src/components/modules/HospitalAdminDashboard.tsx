@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ShieldCheck,
   Building2,
@@ -615,10 +616,9 @@ export const HospitalAdminDashboard: React.FC = () => {
       </div>
 
       {/* Modal: Issue Sector Credential */}
-      {isCreateModalOpen && (
+      {isCreateModalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overflow-y-auto animate-in fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsCreateModalOpen(false);
           }}
@@ -747,14 +747,14 @@ export const HospitalAdminDashboard: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal: Add Custom Role */}
-      {isAddRoleModalOpen && (
+      {isAddRoleModalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overflow-y-auto animate-in fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsAddRoleModalOpen(false);
           }}
@@ -897,14 +897,14 @@ export const HospitalAdminDashboard: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal: Reset Password */}
-      {resetModalEmail && (
+      {resetModalEmail && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overflow-y-auto animate-in fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setResetModalEmail(null);
           }}
@@ -949,14 +949,14 @@ export const HospitalAdminDashboard: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal: Delete Credential Confirmation */}
-      {deleteTargetCred && (
+      {deleteTargetCred && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)' }}
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overflow-y-auto animate-in fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeleteTargetCred(null);
           }}
@@ -992,7 +992,8 @@ export const HospitalAdminDashboard: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

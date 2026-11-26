@@ -22,6 +22,10 @@
   "build": {
     "appId": "com.hospitalos.desktop",
     "productName": "HospitalOS",
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -30,7 +34,13 @@
       "dist/**/*",
       "electron/**/*",
       "data/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/lucide-react/**/*",
+      "!node_modules/react/**/*",
+      "!node_modules/react-dom/**/*",
+      "!node_modules/@supabase/**/*",
+      "!node_modules/clsx/**/*",
+      "!node_modules/tailwind-merge/**/*"
     ],
     "win": {
       "icon": "build/icon.ico",

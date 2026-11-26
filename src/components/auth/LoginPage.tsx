@@ -64,7 +64,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       // 2. Fallback to Cloud Authentication
       const res = await loginWithSupabase(adminEmail.trim(), adminPassword.trim());
       if (!res.success) {
-        setErrorMsg(localRes.error || res.error || 'Authentication failed. Please verify your email and password.');
+        const displayErr =
+          res.error && !res.error.toLowerCase().includes('not configured') && !res.error.toLowerCase().includes('unreachable')
+            ? res.error
+            : (localRes.error || res.error || 'Authentication failed. Please verify your email and password.');
+        setErrorMsg(displayErr);
         return;
       }
 

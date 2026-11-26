@@ -1793,3 +1793,44 @@ export const upsertMedicationScheduleInDb = (item: DbMedicationItem, tenantId = 
   });
 };
 
+// --- Cross-Laptop Platform Shared DB Sync (Hospitals, Credentials, Dynamic Forms, OTA Release) ---
+const SHARED_SNAPSHOT_ID = 'hospitalos_shared_db_v1';
+const SHARED_SNAPSHOT_TENANT = 'PLATFORM_SHARED_DB';
+
+export const pushSharedSnapshotToSupabase = async (payload: any): Promise<boolean> => {
+  try {
+    const client = getSupabaseClient();
+    if (!client) return false;
+    const { error } = await client.from('system_events').upsert({
+      id: SHARED_SNAPSHOT_ID,
+      tenant_id: SHARED_SNAPSHOT_TENANT,
+      module: 'SECURITY',
+      title: 'Platform Shared State Snapshot',
+      description: JSON.stringify(payload),
+      severity: 'info',
+      actor: 'Platform Sync',
+      timestamp: new Date().toISOString()
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+};
+
+export const fetchSharedSnapshotFromSupabase = async (): Promise<any | null> => {
+  try {
+    const client = getSupabaseClient();
+    if (!client) return null;
+    const { data, error } = await client
+      .from('system_events')
+      .select('description')
+      .eq('id', SHARED_SNAPSHOT_ID)
+      .maybeSingle();
+    if (error || !data?.description) return null;
+    return JSON.parse(data.description);
+  } catch {
+    return null;
+  }
+};
+
+

@@ -1,5 +1,6 @@
 import { Tenant, UserRole, TenantAccountStatus, SubscriptionPlan, DynamicFormField } from '../types';
 import seedSharedDb from '../../data/hospitalos_shared_db.json';
+import { pushSharedSnapshotToSupabase, fetchSharedSnapshotFromSupabase } from './supabase';
 import {
   loadStoredFormFields,
   saveStoredFormFields,
@@ -299,18 +300,19 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
   if (isSyncing) return { synced: false };
   isSyncing = true;
   try {
-    let remoteData: {
+    let localRemoteData: {
       hospitals?: Tenant[];
       credentials?: LocalCredential[];
       deletedHospitalIds?: string[];
       deletedDynamicFieldKeys?: string[];
       dynamicFormFields?: DynamicFormField[];
       networkRelease?: NetworkReleaseInfo;
+      updatedAt?: number;
     } | null = null;
 
     // 1. If running inside Electron desktop app
     if (typeof window !== 'undefined' && window.hospitalDesktop?.readSharedDb) {
-      remoteData = await window.hospitalDesktop.readSharedDb();
+      localRemoteData = await window.hospitalDesktop.readSharedDb();
     } else if (typeof window !== 'undefined') {
       // 2. If running inside browser (Admin Portal or dev web app)
       try {
@@ -318,10 +320,25 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
         if (res.ok) {
           const json = await res.json();
           if (json && (json.hospitals || json.credentials || json.deletedHospitalIds || json.dynamicFormFields || json.deletedDynamicFieldKeys)) {
-            remoteData = json;
+            localRemoteData = json;
           }
         }
       } catch {}
+    }
+
+    // 3. Fetch latest cross-laptop snapshot from Supabase Cloud
+    let cloudData: any = null;
+    try {
+      cloudData = await fetchSharedSnapshotFromSupabase();
+    } catch {}
+
+    let remoteData = localRemoteData;
+    if (cloudData && (cloudData.hospitals || cloudData.credentials)) {
+      const localTs = Number(localRemoteData?.updatedAt || 0);
+      const cloudTs = Number(cloudData?.updatedAt || 0);
+      if (!localRemoteData || cloudTs >= localTs) {
+        remoteData = cloudData;
+      }
     }
 
     if (remoteData) {
@@ -418,7 +435,8 @@ export async function pushSharedDb(overrideFields?: DynamicFormField[]): Promise
       deletedHospitalIds,
       deletedDynamicFieldKeys,
       dynamicFormFields,
-      networkRelease
+      networkRelease,
+      updatedAt: Date.now()
     };
 
     if (typeof window !== 'undefined' && window.hospitalDesktop?.writeSharedDb) {
@@ -432,6 +450,9 @@ export async function pushSharedDb(overrideFields?: DynamicFormField[]): Promise
         });
       } catch {}
     }
+
+    // Push snapshot to Supabase Cloud so all laptops & portals stay synced
+    await pushSharedSnapshotToSupabase(payload);
   } catch (err) {
     console.error('pushSharedDb error:', err);
   }
