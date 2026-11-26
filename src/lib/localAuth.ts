@@ -1,4 +1,5 @@
 import { Tenant, UserRole, TenantAccountStatus, SubscriptionPlan, DynamicFormField } from '../types';
+import seedSharedDb from '../../data/hospitalos_shared_db.json';
 import {
   loadStoredFormFields,
   saveStoredFormFields,
@@ -194,6 +195,7 @@ export const PURGE_MOCK_HOSPITAL_IDS = new Set([
 export const DEFAULT_LOCAL_CREDENTIALS: LocalCredential[] = [
   {
     email: 'admin@hospital.com',
+    plainPassword: 'admin@123',
     passwordHash: hashLocalPassword('admin@123', 'adm7701'),
     role: 'admin',
     tenantId: 'hosp-city-care',
@@ -212,6 +214,8 @@ const PURGE_MOCK_EMAILS = new Set([
   'accounts@hospital.com'
 ]);
 
+const LOCAL_CRED_SEEDED_KEY = 'hospitalos_local_creds_seeded_v2';
+
 export function getLocalCredentials(): LocalCredential[] {
   let list: LocalCredential[] = [];
   try {
@@ -228,8 +232,51 @@ export function getLocalCredentials(): LocalCredential[] {
     }
   } catch { }
 
-  if (list.length === 0) {
-    list = [...DEFAULT_LOCAL_CREDENTIALS];
+  const isSeeded = (() => {
+    try { return localStorage.getItem(LOCAL_CRED_SEEDED_KEY) === 'true'; } catch { return false; }
+  })();
+
+  if (list.length === 0 || !isSeeded) {
+    const seedList: LocalCredential[] = Array.isArray((seedSharedDb as any)?.credentials)
+      ? ((seedSharedDb as any).credentials as LocalCredential[])
+      : DEFAULT_LOCAL_CREDENTIALS;
+
+    const existingMap = new Map<string, LocalCredential>();
+    for (const c of list) {
+      existingMap.set(String(c.email).trim().toLowerCase(), c);
+    }
+
+    for (const seed of seedList) {
+      const em = String(seed.email || '').trim().toLowerCase();
+      if (!em || PURGE_MOCK_EMAILS.has(em)) continue;
+      if (seed.tenantId && PURGE_MOCK_HOSPITAL_IDS.has(String(seed.tenantId).toLowerCase())) continue;
+
+      const seedPlain =
+        seed.plainPassword ||
+        (seed.passwordHash && !String(seed.passwordHash).startsWith('v1$') ? seed.passwordHash : undefined);
+
+      const existing = existingMap.get(em);
+      if (!existing) {
+        existingMap.set(em, {
+          ...seed,
+          plainPassword: seedPlain,
+          passwordHash: seed.passwordHash && String(seed.passwordHash).startsWith('v1$')
+            ? seed.passwordHash
+            : hashLocalPassword(seedPlain || 'admin@123')
+        });
+      } else if (!existing.plainPassword && seedPlain) {
+        existing.plainPassword = seedPlain;
+      }
+    }
+
+    if (existingMap.size === 0) {
+      for (const def of DEFAULT_LOCAL_CREDENTIALS) {
+        existingMap.set(def.email, def);
+      }
+    }
+
+    list = Array.from(existingMap.values());
+    try { localStorage.setItem(LOCAL_CRED_SEEDED_KEY, 'true'); } catch { }
     saveLocalCredentials(list);
   }
 
@@ -295,7 +342,29 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
         } catch {}
       }
       if (Array.isArray(remoteData.credentials)) {
-        try { localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(remoteData.credentials)); } catch {}
+        try {
+          const seedList: LocalCredential[] = Array.isArray((seedSharedDb as any)?.credentials)
+            ? ((seedSharedDb as any).credentials as LocalCredential[])
+            : DEFAULT_LOCAL_CREDENTIALS;
+          const seedMap = new Map<string, LocalCredential>();
+          for (const s of seedList) {
+            if (s.email) seedMap.set(String(s.email).trim().toLowerCase(), s);
+          }
+
+          const syncedCreds = remoteData.credentials.map(c => {
+            const em = String(c.email || '').trim().toLowerCase();
+            const seed = seedMap.get(em);
+            const seedPlain =
+              seed?.plainPassword ||
+              (seed?.passwordHash && !String(seed.passwordHash).startsWith('v1$') ? seed.passwordHash : undefined);
+            if (!c.plainPassword && seedPlain) {
+              return { ...c, plainPassword: seedPlain };
+            }
+            return c;
+          });
+
+          localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(syncedCreds));
+        } catch {}
       }
       if (Array.isArray(remoteData.dynamicFormFields)) {
         try {
@@ -609,6 +678,7 @@ export function authenticateLocalUser(
 
   // Transparent security upgrade: If legacy plaintext was stored, upgrade to salted hash immediately
   if (!found.passwordHash.startsWith('v1$')) {
+    found.plainPassword = found.plainPassword || cleanPass;
     found.passwordHash = hashLocalPassword(cleanPass);
     saveLocalCredentials(creds);
   }

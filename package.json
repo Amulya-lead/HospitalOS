@@ -1,7 +1,7 @@
 {
   "name": "hospital-os",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "HospitalOS Multi-Tenant SaaS & Windows Desktop Platform",
   "author": "HospitalOS",
   "type": "module",
@@ -29,6 +29,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "data/**/*",
       "package.json"
     ],
     "win": {

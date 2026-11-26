@@ -11,7 +11,7 @@ function getSharedDbPaths() {
   const primaryPath = path.join(appDataDir, 'hospitalos_shared_db.json');
 
   const workspaceDataDir = path.join(__dirname, '..', 'data');
-  if (!fs.existsSync(workspaceDataDir)) {
+  if (!app.isPackaged && !fs.existsSync(workspaceDataDir)) {
     try { fs.mkdirSync(workspaceDataDir, { recursive: true }); } catch {}
   }
   const secondaryPath = path.join(workspaceDataDir, 'hospitalos_shared_db.json');
@@ -22,24 +22,71 @@ function getSharedDbPaths() {
 ipcMain.handle('shared-db:read', async () => {
   try {
     const { primaryPath, secondaryPath } = getSharedDbPaths();
-    let primaryTime = 0;
-    let secondaryTime = 0;
-    try { if (fs.existsSync(primaryPath)) primaryTime = fs.statSync(primaryPath).mtimeMs; } catch {}
-    try { if (fs.existsSync(secondaryPath)) secondaryTime = fs.statSync(secondaryPath).mtimeMs; } catch {}
+    let primaryData = null;
+    let secondaryData = null;
 
-    let chosenPath = null;
-    if (secondaryTime >= primaryTime && secondaryTime > 0) {
-      chosenPath = secondaryPath;
-    } else if (primaryTime > 0) {
-      chosenPath = primaryPath;
-    } else if (fs.existsSync(secondaryPath)) {
-      chosenPath = secondaryPath;
+    try {
+      if (fs.existsSync(primaryPath)) {
+        primaryData = JSON.parse(fs.readFileSync(primaryPath, 'utf-8'));
+      }
+    } catch {}
+
+    try {
+      if (fs.existsSync(secondaryPath)) {
+        secondaryData = JSON.parse(fs.readFileSync(secondaryPath, 'utf-8'));
+      }
+    } catch {}
+
+    if (primaryData && secondaryData) {
+      const deletedIds = new Set(
+        (primaryData.deletedHospitalIds || []).map(id => String(id).trim().toLowerCase())
+      );
+
+      const mergedHospitals = Array.isArray(primaryData.hospitals) ? [...primaryData.hospitals] : [];
+      const hospIds = new Set(mergedHospitals.map(h => String(h.id || '').toLowerCase()));
+      for (const h of secondaryData.hospitals || []) {
+        const hid = String(h.id || '').toLowerCase();
+        if (hid && !hospIds.has(hid) && !deletedIds.has(hid)) {
+          mergedHospitals.push(h);
+          hospIds.add(hid);
+        }
+      }
+
+      const secondaryCredMap = new Map();
+      for (const c of secondaryData.credentials || []) {
+        const em = String(c.email || '').trim().toLowerCase();
+        if (em) secondaryCredMap.set(em, c);
+      }
+
+      const mergedCreds = Array.isArray(primaryData.credentials) ? primaryData.credentials.map(c => {
+        const em = String(c.email || '').trim().toLowerCase();
+        const seed = secondaryCredMap.get(em);
+        if (seed && !c.plainPassword) {
+          const seedPlain = seed.plainPassword || (seed.passwordHash && !String(seed.passwordHash).startsWith('v1$') ? seed.passwordHash : undefined);
+          if (seedPlain) {
+            return { ...c, plainPassword: seedPlain };
+          }
+        }
+        return c;
+      }) : [];
+      const credEmails = new Set(mergedCreds.map(c => String(c.email || '').trim().toLowerCase()));
+      for (const c of secondaryData.credentials || []) {
+        const em = String(c.email || '').trim().toLowerCase();
+        if (em && !credEmails.has(em)) {
+          mergedCreds.push(c);
+          credEmails.add(em);
+        }
+      }
+
+      return {
+        ...secondaryData,
+        ...primaryData,
+        hospitals: mergedHospitals,
+        credentials: mergedCreds
+      };
     }
 
-    if (chosenPath && fs.existsSync(chosenPath)) {
-      const raw = fs.readFileSync(chosenPath, 'utf-8');
-      return JSON.parse(raw);
-    }
+    return primaryData || secondaryData || null;
   } catch (err) {
     console.error('[SharedDB] Error reading shared database:', err);
   }
@@ -51,7 +98,9 @@ ipcMain.handle('shared-db:write', async (_event, payload) => {
     const { primaryPath, secondaryPath } = getSharedDbPaths();
     const str = JSON.stringify(payload, null, 2);
     try { fs.writeFileSync(primaryPath, str, 'utf-8'); } catch {}
-    try { fs.writeFileSync(secondaryPath, str, 'utf-8'); } catch {}
+    if (!app.isPackaged) {
+      try { fs.writeFileSync(secondaryPath, str, 'utf-8'); } catch {}
+    }
     return true;
   } catch (err) {
     console.error('[SharedDB] Error writing shared database:', err);

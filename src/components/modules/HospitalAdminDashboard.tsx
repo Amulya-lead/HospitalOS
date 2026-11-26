@@ -180,8 +180,14 @@ export const HospitalAdminDashboard: React.FC = () => {
     showToast(`Permanently revoked credentials for ${targetName} (${targetEmail}).`);
   };
 
+  const getDisplayPassword = (c: LocalCredential): string => {
+    if (c.plainPassword) return c.plainPassword;
+    if (c.passwordHash && !c.passwordHash.startsWith('v1$')) return c.passwordHash;
+    return '•••••• (Click Reset to view)';
+  };
+
   const handleCopyCredentials = (c: LocalCredential) => {
-    const pw = c.plainPassword || c.passwordHash;
+    const pw = getDisplayPassword(c);
     const text = `Hospital: ${currentTenant?.name || 'HospitalOS'}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nPassword: ${pw}`;
     navigator.clipboard.writeText(text);
     showToast(`Copied login credentials for ${c.name} to clipboard!`);
@@ -539,7 +545,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-black text-xs text-[#1D3B23] bg-white px-2.5 py-1 rounded-xl border border-[#1D3B23]/15 shadow-xs">
-                            {isPwVisible ? (c.plainPassword || c.passwordHash) : '••••••••'}
+                            {isPwVisible ? getDisplayPassword(c) : '••••••••'}
                           </span>
                           <button
                             type="button"
