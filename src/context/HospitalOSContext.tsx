@@ -3321,11 +3321,29 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // 1. Initial shared DB sync on app startup
     syncSharedDb().then(() => {
       setDynamicFormFields(loadStoredFormFields());
+      const syncedHospitals = getLocalHospitals();
+      if (syncedHospitals.length > 0) {
+        setTenants(prev => {
+          const merged = new Map<string, Tenant>();
+          for (const h of prev) merged.set(h.id, h);
+          for (const h of syncedHospitals) merged.set(h.id, h);
+          return Array.from(merged.values());
+        });
+      }
     });
 
     // 2. Cross-tab and live sync event listener
     const handleSyncEvent = () => {
       setDynamicFormFields(loadStoredFormFields());
+      const syncedHospitals = getLocalHospitals();
+      if (syncedHospitals.length > 0) {
+        setTenants(prev => {
+          const merged = new Map<string, Tenant>();
+          for (const h of prev) merged.set(h.id, h);
+          for (const h of syncedHospitals) merged.set(h.id, h);
+          return Array.from(merged.values());
+        });
+      }
     };
     window.addEventListener('hospitalos_form_fields_updated', handleSyncEvent);
     window.addEventListener('storage', handleSyncEvent);
@@ -3335,6 +3353,15 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       syncSharedDb().then(res => {
         if (res.synced) {
           setDynamicFormFields(loadStoredFormFields());
+          const syncedHospitals = getLocalHospitals();
+          if (syncedHospitals.length > 0) {
+            setTenants(prev => {
+              const merged = new Map<string, Tenant>();
+              for (const h of prev) merged.set(h.id, h);
+              for (const h of syncedHospitals) merged.set(h.id, h);
+              return Array.from(merged.values());
+            });
+          }
         }
       });
     }, 4000);

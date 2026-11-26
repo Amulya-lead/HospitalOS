@@ -45,6 +45,13 @@ import {
   syncSharedDb,
   pushSharedDb
 } from '../lib/localAuth';
+import {
+  getSupabaseConfig,
+  fetchTenantsFromDb,
+  upsertTenantInDb,
+  deleteTenantFromDb,
+  provisionHospitalStaffCredentials
+} from '../lib/supabase';
 import { BrandLogo } from '../components/common/BrandLogo';
 
 export const AdminPortalApp: React.FC = () => {
@@ -110,7 +117,23 @@ export const AdminPortalApp: React.FC = () => {
   const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
 
   useEffect(() => {
-    syncSharedDb().then(() => setRefreshKey(k => k + 1));
+    syncSharedDb().then(async () => {
+      if (getSupabaseConfig().isConfigured) {
+        try {
+          const cloudTenants = await fetchTenantsFromDb();
+          if (cloudTenants && cloudTenants.length > 0) {
+            const local = getLocalHospitals();
+            const map = new Map<string, Tenant>();
+            for (const h of local) map.set(h.id, h);
+            for (const h of cloudTenants) {
+              if (!map.has(h.id)) map.set(h.id, h);
+            }
+            saveLocalHospitals(Array.from(map.values()));
+          }
+        } catch {}
+      }
+      setRefreshKey(k => k + 1);
+    });
   }, []);
 
   const showToast = (msg: string) => {
@@ -176,6 +199,9 @@ export const AdminPortalApp: React.FC = () => {
   const confirmDeleteHospital = () => {
     if (!hospToDelete) return;
     deleteLocalHospital(hospToDelete.id);
+    if (getSupabaseConfig().isConfigured) {
+      deleteTenantFromDb(hospToDelete.id);
+    }
     setRefreshKey(k => k + 1);
     showToast(`Hospital "${hospToDelete.name}" permanently deleted.`);
     setHospToDelete(null);
@@ -236,7 +262,7 @@ export const AdminPortalApp: React.FC = () => {
           activeDoctors: 12
         }];
 
-    updateLocalHospital(
+    const updated = updateLocalHospital(
       editingHospital.id,
       {
         name: editHospName.trim(),
@@ -254,6 +280,18 @@ export const AdminPortalApp: React.FC = () => {
         password: editAdminPassword.trim() || undefined
       }
     );
+
+    if (updated && getSupabaseConfig().isConfigured) {
+      upsertTenantInDb(updated);
+      if (editAdminPassword.trim()) {
+        provisionHospitalStaffCredentials({
+          email: editAdminEmail.trim().toLowerCase(),
+          password: editAdminPassword.trim(),
+          tenantId: updated.id,
+          role: 'admin'
+        }).catch(() => {});
+      }
+    }
 
     setRefreshKey(k => k + 1);
     setEditingHospital(null);
@@ -307,6 +345,21 @@ export const AdminPortalApp: React.FC = () => {
       department: 'Hospital Administration & Governance'
     });
 
+    // 3. Sync new hospital & admin credentials to Supabase Cloud for cross-laptop login
+    if (getSupabaseConfig().isConfigured) {
+      upsertTenantInDb(created);
+      provisionHospitalStaffCredentials({
+        email: newAdminEmail.trim().toLowerCase(),
+        password: newAdminPassword.trim(),
+        tenantId: created.id,
+        role: 'admin'
+      }).then(res => {
+        if (res.emailConfirmationRequired) {
+          showToast(`Hospital "${created.name}" synced! Note: Confirm admin email in Supabase Auth for cloud login.`);
+        }
+      }).catch(() => {});
+    }
+
     setRefreshKey(k => k + 1);
     setIsOnboardingOpen(false);
     showToast(`Hospital "${created.name}" onboarded & Admin credentials created!`);
@@ -344,6 +397,17 @@ export const AdminPortalApp: React.FC = () => {
       deductions: parseFloat(staffDeductions) || 0,
       salaryStatus: 'Paid'
     });
+
+    // Sync Primary Admin credentials to Supabase Cloud for cross-laptop login
+    if (getSupabaseConfig().isConfigured) {
+      if (targetHosp) upsertTenantInDb(targetHosp);
+      provisionHospitalStaffCredentials({
+        email: staffEmail.trim().toLowerCase(),
+        password: staffPassword.trim(),
+        tenantId: selectedHospitalId,
+        role: 'admin'
+      }).catch(() => {});
+    }
 
     setRefreshKey(k => k + 1);
     setIsCredModalOpen(false);
