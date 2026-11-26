@@ -246,6 +246,9 @@ CREATE TABLE IF NOT EXISTS public.nurse_medication_schedules (
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 2b. Allow platform-level shared DB sync row in system_events without FK failure
+ALTER TABLE public.system_events DROP CONSTRAINT IF EXISTS system_events_tenant_id_fkey;
+
 -- 3. Configure Permissive Row Level Security (RLS) on all tables
 -- This ensures queries and writes from the anon client succeed without 42501 errors!
 DO $$
@@ -253,6 +256,7 @@ DECLARE
     tbl TEXT;
     all_tables TEXT[] := ARRAY[
         'tenants',
+        'hospital_members',
         'staff',
         'doctors',
         'patients',

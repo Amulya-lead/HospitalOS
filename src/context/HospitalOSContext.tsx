@@ -593,6 +593,30 @@ function readTenantStoredList<T>(baseKey: string, tenantId: string): T[] {
   purgeLegacyMockStorageOnce();
   if (!tenantId) return [];
   try {
+    // One-time cleanup: remove any identical cross-tenant copies leaked before strict isolation
+    if (!localStorage.getItem('hospitalos_tenant_isolation_clean_v1')) {
+      const keys = [
+        'hospital_staff', 'hospital_beds', 'hospital_patients',
+        'hospital_pharmacy', 'hospital_injections', 'hospital_injection_logs',
+        'hospital_invoices', 'hospital_lab_tests', 'hospital_equipment_expenses'
+      ];
+      for (const k of keys) {
+        localStorage.removeItem(k);
+        const primaryVal = localStorage.getItem(`${k}__hosp-city-care`);
+        if (primaryVal && primaryVal !== '[]') {
+          for (let i = 0; i < localStorage.length; i++) {
+            const lsKey = localStorage.key(i);
+            if (lsKey && lsKey.startsWith(`${k}__`) && lsKey !== `${k}__hosp-city-care`) {
+              if (localStorage.getItem(lsKey) === primaryVal) {
+                localStorage.removeItem(lsKey);
+              }
+            }
+          }
+        }
+      }
+      localStorage.setItem('hospitalos_tenant_isolation_clean_v1', 'true');
+    }
+
     const scopedKey = getTenantStorageKey(baseKey, tenantId);
     const stored = localStorage.getItem(scopedKey);
     if (stored) {
@@ -812,12 +836,14 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [labTests, setLabTests] = useState<LabTestOrder[]>(() => readTenantStoredList<LabTestOrder>('hospital_lab_tests', initialTenantId));
   const [invoices, setInvoices] = useState<BillingInvoice[]>(() => readTenantStoredList<BillingInvoice>('hospital_invoices', initialTenantId));
   const [equipmentExpenses, setEquipmentExpenses] = useState<EquipmentExpense[]>(() => readTenantStoredList<EquipmentExpense>('hospital_equipment_expenses', initialTenantId));
-  const [deletedRecords, setDeletedRecords] = useState<DeletedRecordEntry[]>(() => readStoredList<DeletedRecordEntry>('hospital_deleted_vault'));
+  const [deletedRecords, setDeletedRecords] = useState<DeletedRecordEntry[]>(() => readTenantStoredList<DeletedRecordEntry>('hospital_deleted_vault', initialTenantId));
   const [events, setEvents] = useState<SystemEventLog[]>([]);
 
   useEffect(() => {
-    writeStoredList('hospital_deleted_vault', deletedRecords);
-  }, [deletedRecords]);
+    const scopeId = currentTenantId;
+    if (!scopeId || prevTenantIdRef.current !== scopeId) return;
+    try { localStorage.setItem(getTenantStorageKey('hospital_deleted_vault', scopeId), JSON.stringify(deletedRecords)); } catch { }
+  }, [deletedRecords, currentTenantId]);
   const [emergencyAlert, setEmergencyAlert] = useState<string | null>(null);
   const prevTenantIdRef = useRef<string>(initialTenantId);
 
@@ -988,6 +1014,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setLabTests(readTenantStoredList<LabTestOrder>('hospital_lab_tests', currentTenantId));
     setInvoices(readTenantStoredList<BillingInvoice>('hospital_invoices', currentTenantId));
     setEquipmentExpenses(readTenantStoredList<EquipmentExpense>('hospital_equipment_expenses', currentTenantId));
+    setDeletedRecords(readTenantStoredList<DeletedRecordEntry>('hospital_deleted_vault', currentTenantId));
     setHospitalMembers([]);
     setAuditLogs([]);
     hydratedTablesRef.current.clear();
