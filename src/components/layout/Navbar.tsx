@@ -289,19 +289,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
         <div className="fixed inset-0 z-[9999] bg-[#0E190F]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
           <div className="bg-white rounded-3xl border border-[#CBD6BA] shadow-2xl max-w-xl w-full overflow-hidden my-auto">
             {/* Header */}
-            <div className="p-6 bg-gradient-to-r from-[#112415] via-[#1D3B23] to-[#24482B] text-white flex items-start justify-between">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[#E5E8CE] text-[10px] font-black uppercase tracking-wider border border-white/20">
-                  <Radio className="w-3 h-3 text-[#A3E635] animate-pulse" />
-                  <span>Multi-Hospital Network Auto-Update</span>
-                </div>
-                <h3 className="font-display font-black text-xl text-white flex items-center gap-2">
-                  <Zap className="w-5 h-5 text-[#A3E635]" />
-                  <span>HospitalOS Update &amp; Extension Center</span>
+            <div className="p-5 bg-gradient-to-r from-[#112415] via-[#1D3B23] to-[#24482B] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Zap className="w-5 h-5 text-[#A3E635]" />
+                <h3 className="font-display font-black text-lg text-white">
+                  HospitalOS Updates
                 </h3>
-                <p className="text-xs text-white/80 font-medium">
-                  Whenever Platform Administration adds new features, forms, or interface changes, all 10 hospitals update automatically.
-                </p>
               </div>
 
               <button
@@ -314,68 +307,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
 
             {/* Body */}
             <div className="p-6 space-y-4 bg-[#FAFBF6]">
-              {/* Version & Sync Status */}
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-white rounded-2xl border border-[#CBD6BA] space-y-0.5">
+              <div className="p-3.5 bg-white rounded-2xl border border-[#CBD6BA] flex items-center justify-between text-xs">
+                <div>
                   <span className="text-[10px] font-bold text-[#2D4530] uppercase block">Installed Version</span>
-                  <span className="font-black text-sm text-[#111D12]">v{appVersion} Enterprise</span>
-                  <span className="text-[10px] text-emerald-700 font-bold block">✓ Latest Release Active</span>
+                  <span className="font-black text-sm text-[#111D12]">v{appVersion}</span>
                 </div>
-
-                <div className="p-3 bg-white rounded-2xl border border-[#CBD6BA] space-y-0.5">
-                  <span className="text-[10px] font-bold text-[#2D4530] uppercase block">Multi-Hospital Fleet</span>
-                  <span className="font-black text-sm text-[#111D12]">10 Hospitals Synced</span>
-                  <span className="text-[10px] text-emerald-700 font-bold block">✓ Central Cloud Connected</span>
-                </div>
-              </div>
-
-              {/* Status Box */}
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Over-The-Air (OTA) Continuous Updating: ACTIVE</span>
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 uppercase">
-                    Auto-Applied
-                  </span>
-                </div>
-                <p className="text-xs text-emerald-900 leading-relaxed">
-                  {desktopUpdate.message || 'All interface extensions, dynamic form definitions, and clinical features are automatically propagated across all 10 hospital instances.'}
-                </p>
-                {updateFeedback && (
-                  <p className="text-xs font-bold text-emerald-900 pt-1 border-t border-emerald-200 animate-in fade-in">
-                    {updateFeedback}
-                  </p>
-                )}
-              </div>
-
-              {/* Latest Capabilities Included in this Release */}
-              <div className="p-4 bg-white rounded-2xl border border-[#CBD6BA] space-y-2 text-xs">
-                <span className="text-[10px] font-black uppercase text-[#2D4530] tracking-wider block">
-                  Active Features &amp; Interface Extensions in v{appVersion}
+                <span className="text-[11px] font-bold text-emerald-700">
+                  {desktopUpdate.status === 'checking' ? 'Checking...' : 'Ready'}
                 </span>
-                <ul className="space-y-1.5 text-[#111D12]">
-                  <li className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    <span><strong>Dynamic Forms Studio:</strong> Custom field additions, mandatory rules, and preview.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    <span><strong>Pharmacy Pricing &amp; Schemes:</strong> Distributor schemes, discounts, and price fluctuation edits.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    <span><strong>Injections &amp; IV Drips Desk:</strong> High-alert medications, ISMP checks, and lot tracking.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    <span><strong>Day-to-Day Patient Backups:</strong> Real-time auto-backup with instant inline patient details editing.</span>
-                  </li>
-                </ul>
               </div>
 
-              {/* Action Button: Check & Update App Now (Like clicking update on mobile/desktop apps) */}
+              {(updateFeedback || desktopUpdate.message) && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-900">
+                  {updateFeedback || desktopUpdate.message}
+                </div>
+              )}
+
+              {/* Action Button: Check & Update App Now */}
               <div className="pt-2">
                 <button
                   type="button"

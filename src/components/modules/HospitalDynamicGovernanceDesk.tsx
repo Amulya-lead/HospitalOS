@@ -257,31 +257,6 @@ export const HospitalDynamicGovernanceDesk: React.FC = () => {
         <div className="absolute -right-12 -bottom-16 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
       </div>
 
-      {/* ================= REAL-TIME AUTO-UPDATE NOTIFICATION BANNER ================= */}
-      <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <span className="relative flex h-3 w-3 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-600"></span>
-          </span>
-          <div>
-            <p className="font-display font-black text-xs text-emerald-950 flex items-center gap-1.5">
-              <span>Automatic Real-Time Updating Active</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-bold uppercase">
-                Zero Clicks Needed
-              </span>
-            </p>
-            <p className="text-[11px] text-emerald-800 font-medium">
-              Whatever update you do to patients, bedside vitals, beds, or invoices is automatically updated into today&apos;s backup in real time.
-            </p>
-          </div>
-        </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-emerald-300 text-[11px] font-bold text-emerald-900 shrink-0 self-start sm:self-auto">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Auto-Synced with Live Records</span>
-        </div>
-      </div>
-
       {/* ================= NOTIFICATION TOAST ================= */}
       {notice && (
         <div
