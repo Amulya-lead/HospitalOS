@@ -281,9 +281,10 @@ export function getLocalCredentials(): LocalCredential[] {
     saveLocalCredentials(list);
   }
 
+  const deletedIds = getDeletedHospitalIds();
   return list.filter(
     c => !PURGE_MOCK_EMAILS.has(String(c.email).toLowerCase()) &&
-    (!c.tenantId || !PURGE_MOCK_HOSPITAL_IDS.has(String(c.tenantId).toLowerCase()))
+    (!c.tenantId || (!PURGE_MOCK_HOSPITAL_IDS.has(String(c.tenantId).toLowerCase()) && !deletedIds.has(String(c.tenantId).trim().toLowerCase())))
   );
 }
 
@@ -646,40 +647,20 @@ export function authenticateLocalUser(
   const cleanEmail = email.trim().toLowerCase();
   const cleanPass = pass.trim();
   const creds = getLocalCredentials();
-  let found = creds.find(c => c.email.toLowerCase() === cleanEmail);
-
-  // Self-healing fallback: Ensure default admin@hospital.com is always available
-  if (!found && cleanEmail === 'admin@hospital.com') {
-    const defaultAdmin: LocalCredential = {
-      email: 'admin@hospital.com',
-      passwordHash: hashLocalPassword('admin@123', 'adm7701'),
-      role: 'admin',
-      tenantId: 'hosp-city-care',
-      name: 'Primary Hospital Administrator',
-      department: 'Hospital Administration & Governance'
-    };
-    addLocalCredential(defaultAdmin);
-    found = defaultAdmin;
-  }
-
-  // Self-healing fallback: Ensure staff@hospital.com is available for testing
-  if (!found && cleanEmail === 'staff@hospital.com') {
-    const defaultStaff: LocalCredential = {
-      email: 'staff@hospital.com',
-      passwordHash: hashLocalPassword('staff123', 'stf4402'),
-      role: 'nurse',
-      tenantId: 'hosp-city-care',
-      name: 'Ward Staff Nurse',
-      department: 'ICU & Inpatient Ward'
-    };
-    addLocalCredential(defaultStaff);
-    found = defaultStaff;
-  }
+  const found = creds.find(c => c.email.toLowerCase() === cleanEmail);
 
   if (!found) {
-    return { 
-      success: false, 
-      error: 'No account registered with this email. Please check your credentials or contact your administrator.' 
+    // Check if the user entered a hospital identifier that was deleted
+    const deletedIds = getDeletedHospitalIds();
+    if (hospitalIdentifier && deletedIds.has(hospitalIdentifier.trim().toLowerCase())) {
+      return {
+        success: false,
+        error: 'This hospital account is no more. It has been permanently deleted by Platform Administration.'
+      };
+    }
+    return {
+      success: false,
+      error: 'Account not registered or this hospital account is no more.'
     };
   }
 
@@ -704,14 +685,21 @@ export function authenticateLocalUser(
     saveLocalCredentials(creds);
   }
 
-  // Check if hospital is suspended
+  // Check if hospital is deleted or suspended
   if (found.tenantId) {
+    const deletedIds = getDeletedHospitalIds();
     const hospitals = getLocalHospitals();
     const hosp = hospitals.find(h => h.id === found.tenantId);
-    if (hosp && hosp.status === 'Suspended') {
+    if (deletedIds.has(found.tenantId.trim().toLowerCase()) || !hosp) {
       return {
         success: false,
-        error: `Access Suspended: ${hosp.name} account has been suspended by Platform Administration. Please contact support.`
+        error: 'This hospital account is no more. It has been permanently deleted by Platform Administration.'
+      };
+    }
+    if (String(hosp.status).toLowerCase() === 'suspended') {
+      return {
+        success: false,
+        error: `This hospital is suspended (${hosp.name}). All credentials are blocked by Platform Administration.`
       };
     }
   }

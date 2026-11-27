@@ -119,6 +119,7 @@ import {
   addLocalHospital,
   authenticateLocalUser,
   deleteLocalHospital,
+  getDeletedHospitalIds,
   updateLocalHospital,
   syncSharedDb,
   pushSharedDb,
@@ -1006,9 +1007,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     prevTenantIdRef.current = currentTenantId;
 
     if (currentTenantId) {
-      window.hospitalDesktop?.sqliteOpenTenant?.(currentTenantId).catch(() => {});
+      window.hospitalDesktop?.sqliteOpenTenant?.(currentTenantId).catch(() => { });
     } else {
-      window.hospitalDesktop?.sqliteCloseTenant?.(false).catch(() => {});
+      window.hospitalDesktop?.sqliteCloseTenant?.(false).catch(() => { });
     }
 
     setStaff(readTenantStoredList<StaffEmployee>('hospital_staff', currentTenantId));
@@ -1026,6 +1027,20 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setAuditLogs([]);
     hydratedTablesRef.current.clear();
   }, [currentTenantId]);
+
+  // 1c. Enforce live session termination if hospital is suspended or deleted
+  useEffect(() => {
+    if (!isAuthenticated || currentRole === 'super_admin' || !currentTenantId) return;
+    const deletedIds = getDeletedHospitalIds();
+    const activeHosp = tenants.find(t => t.id === currentTenantId);
+    if (deletedIds.has(currentTenantId.toLowerCase())) {
+      logout();
+      return;
+    }
+    if (activeHosp && String(activeHosp.status).toLowerCase() === 'suspended') {
+      logout();
+    }
+  }, [isAuthenticated, currentRole, currentTenantId, tenants]);
 
   // 2. Role & Tenant-Aware Staggered Cloud Hydration (Strictly scoped by currentTenantId)
   useEffect(() => {
@@ -1373,7 +1388,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             }
             return prev;
           });
-          window.hospitalDesktop?.sqlitePutRecords?.(currentTenantId, 'patients', cloudPatients).catch(() => {});
+          window.hospitalDesktop?.sqlitePutRecords?.(currentTenantId, 'patients', cloudPatients).catch(() => { });
         }
         setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         setSyncStatus('synced');
@@ -2576,7 +2591,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       reorderLevel: Number(itemData.reorderLevel) || 10,
       unitCost: Number(itemData.unitCost) || 0,
       mrp: Number(itemData.mrp) || 0,
-      expiryDate: itemData.expiryDate || new Date(Date.now() + 365*24*3600*1000).toISOString().slice(0, 10),
+      expiryDate: itemData.expiryDate || new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().slice(0, 10),
       manufacturer: itemData.manufacturer || 'Standard Pharma',
       storageCondition: itemData.storageCondition || 'Room Temp (15-25°C)',
       reconstitutionNotes: itemData.reconstitutionNotes || '',
@@ -3284,7 +3299,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const res = await window.hospitalDesktop.checkForUpdates();
         if (res) {
           if (res.status === 'available') {
-            window.hospitalDesktop.downloadUpdate?.().catch(() => {});
+            window.hospitalDesktop.downloadUpdate?.().catch(() => { });
           }
           setDesktopUpdate({
             ...res,

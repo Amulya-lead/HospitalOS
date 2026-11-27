@@ -268,6 +268,12 @@ export const AdminPortalApp: React.FC = () => {
   const handleToggleHospitalStatus = (tenantId: string, currentStatus?: TenantAccountStatus) => {
     const newStatus: TenantAccountStatus = currentStatus === 'Suspended' ? 'Active' : 'Suspended';
     updateHospitalStatus(tenantId, newStatus);
+    if (getSupabaseConfig().isConfigured) {
+      const updatedHosp = getLocalHospitals().find(h => h.id === tenantId);
+      if (updatedHosp) {
+        upsertTenantImmediatelyInDb({ ...updatedHosp, status: newStatus }).catch(() => {});
+      }
+    }
     setRefreshKey(k => k + 1);
     showToast(`Hospital status updated to ${newStatus}.`);
   };
