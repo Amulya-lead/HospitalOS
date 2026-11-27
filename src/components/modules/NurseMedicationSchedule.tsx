@@ -132,11 +132,12 @@ export const NurseMedicationSchedule: React.FC = () => {
     dynamicFormFields
   } = useHospitalOS();
   const currentTenantId = currentTenant?.id || 'hosp-default';
+  const tenantMarKey = `hospital_nursing_mar_records__${currentTenantId}`;
 
-  // Load schedule records from localStorage
+  // Load schedule records from localStorage (scoped per tenant)
   const [scheduleItems, setScheduleItems] = useState<MedicationScheduleItem[]>(() => {
     try {
-      const saved = localStorage.getItem('hospital_nursing_mar_records');
+      const saved = localStorage.getItem(tenantMarKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -146,6 +147,23 @@ export const NurseMedicationSchedule: React.FC = () => {
     }
     return DEFAULT_SCHEDULE_ITEMS;
   });
+
+  // Reload tenant-scoped MAR records when active hospital switches
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(tenantMarKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setScheduleItems(parsed);
+          return;
+        }
+      }
+    } catch (e) {
+      console.error('Error reloading medication schedule:', e);
+    }
+    setScheduleItems(DEFAULT_SCHEDULE_ITEMS);
+  }, [tenantMarKey]);
 
   // Multi-Computer Cloud Hydration
   useEffect(() => {
@@ -177,7 +195,7 @@ export const NurseMedicationSchedule: React.FC = () => {
   useEffect(() => {
     const handleStorageChange = () => {
       try {
-        const saved = localStorage.getItem('hospital_nursing_mar_records');
+        const saved = localStorage.getItem(tenantMarKey);
         if (saved) setScheduleItems(JSON.parse(saved));
       } catch (e) {}
     };
@@ -188,13 +206,13 @@ export const NurseMedicationSchedule: React.FC = () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('mar_schedule_updated', handleStorageChange);
     };
-  }, []);
+  }, [tenantMarKey]);
 
   // Save changes
   const saveSchedule = (items: MedicationScheduleItem[]) => {
     setScheduleItems(items);
     try {
-      localStorage.setItem('hospital_nursing_mar_records', JSON.stringify(items));
+      localStorage.setItem(tenantMarKey, JSON.stringify(items));
       window.dispatchEvent(new Event('mar_schedule_updated'));
       if (currentTenantId && items.length > 0) {
         items.slice(0, 5).forEach(item => upsertMedicationScheduleInDb(item, currentTenantId));

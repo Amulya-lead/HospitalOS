@@ -142,11 +142,12 @@ export const InsuranceClaims: React.FC = () => {
     return getFieldsForForm ? getFieldsForForm('insurance_claim').filter(f => !f.isSystemDefault && f.isVisible) : [];
   }, [getFieldsForForm, dynamicFormFields]);
   const tenantClaimsKey = `${STORAGE_KEY}__${currentTenant.id || 'default'}`;
+  const tenantSchemesKey = `hospitalos_insurance_schemes__${currentTenant.id || 'default'}`;
 
   // 1. Storage persistence (strictly scoped by active hospital tenant)
   const [claims, setClaims] = useState<InsuranceClaimItem[]>(() => {
     try {
-      const saved = localStorage.getItem(tenantClaimsKey) || localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(tenantClaimsKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -157,14 +158,28 @@ export const InsuranceClaims: React.FC = () => {
     return DEFAULT_INITIAL_CLAIMS;
   });
 
-  // Dynamic Insurance Schemes System
+  // Dynamic Insurance Schemes System (scoped per tenant)
   const [schemes, setSchemes] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('hospitalos_insurance_schemes');
+      const saved = localStorage.getItem(tenantSchemesKey);
       if (saved) return JSON.parse(saved);
     } catch { }
     return DEFAULT_SCHEMES;
   });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(tenantSchemesKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setSchemes(parsed);
+          return;
+        }
+      }
+    } catch { }
+    setSchemes(DEFAULT_SCHEMES);
+  }, [tenantSchemesKey]);
 
   const [isAddSchemeOpen, setIsAddSchemeOpen] = useState(false);
   const [newSchemeName, setNewSchemeName] = useState('');
@@ -178,7 +193,7 @@ export const InsuranceClaims: React.FC = () => {
       const updated = [...schemes, name];
       setSchemes(updated);
       try {
-        localStorage.setItem('hospitalos_insurance_schemes', JSON.stringify(updated));
+        localStorage.setItem(tenantSchemesKey, JSON.stringify(updated));
       } catch { }
     }
     setProvider(name);

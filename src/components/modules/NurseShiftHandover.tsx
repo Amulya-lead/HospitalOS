@@ -82,11 +82,12 @@ export const NurseShiftHandover: React.FC = () => {
     dynamicFormFields
   } = useHospitalOS();
   const currentTenantId = currentTenant?.id || 'hosp-default';
+  const tenantSbarKey = `hospital_nursing_sbar_handoffs__${currentTenantId}`;
 
-  // Load handovers from localStorage
+  // Load handovers from localStorage (scoped per tenant)
   const [notes, setNotes] = useState<ShiftHandoverNote[]>(() => {
     try {
-      const saved = localStorage.getItem('hospital_nursing_sbar_handoffs');
+      const saved = localStorage.getItem(tenantSbarKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -115,6 +116,23 @@ export const NurseShiftHandover: React.FC = () => {
     }
     return DEFAULT_HANDOVER_NOTES;
   });
+
+  // Reload tenant-scoped handover notes when active hospital switches
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(tenantSbarKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setNotes(parsed);
+          return;
+        }
+      }
+    } catch (e) {
+      console.error('Error reloading handover notes:', e);
+    }
+    setNotes(DEFAULT_HANDOVER_NOTES);
+  }, [tenantSbarKey]);
 
   // Cloud Hydration for Multi-Computer Sync
   useEffect(() => {
@@ -146,7 +164,7 @@ export const NurseShiftHandover: React.FC = () => {
   useEffect(() => {
     const handleStorageChange = () => {
       try {
-        const saved = localStorage.getItem('hospital_nursing_sbar_handoffs');
+        const saved = localStorage.getItem(tenantSbarKey);
         if (saved) setNotes(JSON.parse(saved));
       } catch (e) {}
     };
@@ -157,12 +175,12 @@ export const NurseShiftHandover: React.FC = () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('sbar_notes_updated', handleStorageChange);
     };
-  }, []);
+  }, [tenantSbarKey]);
 
   const saveNotes = (updated: ShiftHandoverNote[]) => {
     setNotes(updated);
     try {
-      localStorage.setItem('hospital_nursing_sbar_handoffs', JSON.stringify(updated));
+      localStorage.setItem(tenantSbarKey, JSON.stringify(updated));
       window.dispatchEvent(new Event('sbar_notes_updated'));
       if (updated[0] && currentTenantId) {
         upsertHandoverNoteInDb(updated[0], currentTenantId);

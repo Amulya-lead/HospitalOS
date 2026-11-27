@@ -36,7 +36,7 @@ export interface BedOccupancyLog {
   transferredTo?: string;
 }
 
-export function getBedPatientHistory(bed: Bed, patients: Patient[]): BedOccupancyLog[] {
+export function getBedPatientHistory(bed: Bed, patients: Patient[], tenantId?: string): BedOccupancyLog[] {
   const history: BedOccupancyLog[] = [];
   const seenIds = new Set<string>();
 
@@ -116,9 +116,9 @@ export function getBedPatientHistory(bed: Bed, patients: Patient[]): BedOccupanc
     }
   });
 
-  // 3. LocalStorage persistence for bed occupancy events
+  // 3. LocalStorage persistence for bed occupancy events (scoped by tenant)
   try {
-    const raw = localStorage.getItem(`hospital_bed_history_${bed.bedNumber}`);
+    const raw = localStorage.getItem(`hospital_bed_history_${tenantId || 'default'}_${bed.bedNumber}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -171,7 +171,7 @@ function computeNEWS2(vitals?: Patient['vitals']) {
 }
 
 export const HospitalOperations: React.FC = () => {
-  const { beds, addBed, removeBed, updateBedStatus, patients, setActiveModule, recordPatientWardTransfer, currentUser } = useHospitalOS();
+  const { beds, addBed, removeBed, updateBedStatus, patients, setActiveModule, recordPatientWardTransfer, currentUser, currentTenant } = useHospitalOS();
 
   const [selectedWardFilter, setSelectedWardFilter] = useState<string>('ALL');
   const [isAddBedModalOpen, setIsAddBedModalOpen] = useState(false);
@@ -286,9 +286,9 @@ export const HospitalOperations: React.FC = () => {
 
     updateBedStatus(assignBedModal.id, 'Occupied', ptId, chosenName);
 
-    // Save to persistent bed history
+    // Save to persistent bed history (scoped by tenant)
     try {
-      const storageKey = `hospital_bed_history_${assignBedModal.bedNumber}`;
+      const storageKey = `hospital_bed_history_${currentTenant?.id || 'default'}_${assignBedModal.bedNumber}`;
       const existing: BedOccupancyLog[] = JSON.parse(localStorage.getItem(storageKey) || '[]');
       const newEntry: BedOccupancyLog = {
         id: `admit-${Date.now()}`,
@@ -476,7 +476,7 @@ export const HospitalOperations: React.FC = () => {
                     )}
 
                     {(() => {
-                      const hist = getBedPatientHistory(bed, patients);
+                      const hist = getBedPatientHistory(bed, patients, currentTenant?.id);
                       if (hist.length === 0) return null;
                       return (
                         <div className="pt-1.5 border-t border-hospital-200/60 flex items-center justify-between">
@@ -726,7 +726,7 @@ export const HospitalOperations: React.FC = () => {
 
                 {/* Prior Patient Admission History for this bed */}
                 {(() => {
-                  const pastHistory = getBedPatientHistory(assignBedModal, patients);
+                  const pastHistory = getBedPatientHistory(assignBedModal, patients, currentTenant?.id);
                   return (
                     <div className="p-3 rounded-xl bg-hospital-50 border border-hospital-200/90 space-y-2 text-xs">
                       <div className="flex items-center justify-between">
@@ -946,7 +946,7 @@ export const HospitalOperations: React.FC = () => {
               </h4>
 
               {(() => {
-                const historyLogs = getBedPatientHistory(historyModalBed, patients);
+                const historyLogs = getBedPatientHistory(historyModalBed, patients, currentTenant?.id);
                 if (historyLogs.length === 0) {
                   return (
                     <div className="p-8 text-center bg-[#FDFEFB] rounded-2xl border border-[#CBD6BA]">

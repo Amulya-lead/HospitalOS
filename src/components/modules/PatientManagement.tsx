@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Users,
@@ -471,14 +471,22 @@ export const PatientManagement: React.FC = () => {
     setExpandedPatientIds(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // Receptionist Token Queue states
+  // Receptionist Token Queue states (scoped per tenant)
+  const tenantIdScope = currentTenant?.id || 'default';
+  const servingTokenKey = `hospital_serving_token__${tenantIdScope}`;
+  const nextTokenKey = `hospital_next_token__${tenantIdScope}`;
   const [isTokenBoardOpen, setIsTokenBoardOpen] = useState(false);
   const [servingToken, setServingToken] = useState(() => {
-    return parseInt(localStorage.getItem('hospital_serving_token') || '101');
+    return parseInt(localStorage.getItem(servingTokenKey) || '101');
   });
   const [nextIssueToken, setNextIssueToken] = useState(() => {
-    return parseInt(localStorage.getItem('hospital_next_token') || '105');
+    return parseInt(localStorage.getItem(nextTokenKey) || '105');
   });
+
+  useEffect(() => {
+    setServingToken(parseInt(localStorage.getItem(servingTokenKey) || '101'));
+    setNextIssueToken(parseInt(localStorage.getItem(nextTokenKey) || '105'));
+  }, [servingTokenKey, nextTokenKey]);
   const [selectedVisitorPatient, setSelectedVisitorPatient] = useState<Patient | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -524,14 +532,14 @@ export const PatientManagement: React.FC = () => {
   const handleCallNextToken = () => {
     const next = servingToken + 1;
     setServingToken(next);
-    localStorage.setItem('hospital_serving_token', String(next));
+    localStorage.setItem(servingTokenKey, String(next));
     showToast(`Called Token #${next} for OPD Chamber consultation.`);
   };
 
   const handleIssueNewToken = () => {
     const issued = nextIssueToken;
     setNextIssueToken(n => n + 1);
-    localStorage.setItem('hospital_next_token', String(issued + 1));
+    localStorage.setItem(nextTokenKey, String(issued + 1));
     showToast(`Generated OPD Token #${issued} for arriving patient.`);
   };
 
@@ -541,11 +549,11 @@ export const PatientManagement: React.FC = () => {
 
   const storedRxList: { patientId: string; department: string }[] = useMemo(() => {
     try {
-      const raw = localStorage.getItem('hospital_os_doctor_prescriptions');
+      const raw = localStorage.getItem(`hospital_os_doctor_prescriptions__${tenantIdScope}`);
       if (raw) return JSON.parse(raw);
     } catch { }
     return [];
-  }, []);
+  }, [tenantIdScope]);
 
   const doctorDepartment = useMemo(() => {
     if (!currentUser || (currentUser.role !== 'doctor' && currentRole !== 'doctor')) return null;

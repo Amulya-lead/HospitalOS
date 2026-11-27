@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Stethoscope,
@@ -123,10 +123,13 @@ export const DoctorManagement: React.FC = () => {
   const [isWritePrescriptionOpen, setIsWritePrescriptionOpen] = useState(false);
   const [viewingPrescription, setViewingPrescription] = useState<PrescriptionSlip | null>(null);
 
-  // Prescriptions list state with persistence (no mock seed data)
+  const tenantRxKey = `${STORAGE_KEY_PRESCRIPTIONS}__${currentTenant?.id || 'default'}`;
+  const loadedTenantRxKeyRef = useRef<string>(tenantRxKey);
+
+  // Prescriptions list state with persistence (strictly scoped per tenant, no mock seed data)
   const [prescriptions, setPrescriptions] = useState<PrescriptionSlip[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_PRESCRIPTIONS);
+      const saved = localStorage.getItem(tenantRxKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -140,14 +143,33 @@ export const DoctorManagement: React.FC = () => {
     return [];
   });
 
-  // Sync prescriptions to localStorage
+  // Reload prescriptions when active hospital tenant switches
   useEffect(() => {
+    loadedTenantRxKeyRef.current = tenantRxKey;
     try {
-      localStorage.setItem(STORAGE_KEY_PRESCRIPTIONS, JSON.stringify(prescriptions));
+      const saved = localStorage.getItem(tenantRxKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setPrescriptions(parsed.filter(rx => rx && rx.id !== 'RX-82914'));
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed reloading prescriptions from localStorage', e);
+    }
+    setPrescriptions([]);
+  }, [tenantRxKey]);
+
+  // Sync prescriptions to tenant-scoped localStorage
+  useEffect(() => {
+    if (loadedTenantRxKeyRef.current !== tenantRxKey) return;
+    try {
+      localStorage.setItem(tenantRxKey, JSON.stringify(prescriptions));
     } catch (e) {
       console.warn('Failed saving prescriptions', e);
     }
-  }, [prescriptions]);
+  }, [prescriptions, tenantRxKey]);
 
   // Form State for Writing Prescription (Starts clean with zero autofill)
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
@@ -405,7 +427,7 @@ export const DoctorManagement: React.FC = () => {
     const updatedPrescriptions = [newRx, ...prescriptions];
     setPrescriptions(updatedPrescriptions);
     try {
-      localStorage.setItem(STORAGE_KEY_PRESCRIPTIONS, JSON.stringify(updatedPrescriptions));
+      localStorage.setItem(tenantRxKey, JSON.stringify(updatedPrescriptions));
     } catch (e) {
       console.warn('Failed saving prescriptions to localStorage', e);
     }
