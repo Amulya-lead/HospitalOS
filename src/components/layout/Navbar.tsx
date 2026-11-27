@@ -41,7 +41,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     syncWithCloudNow,
     customRoles,
     desktopUpdate,
-    checkDesktopUpdates
+    checkDesktopUpdates,
+    installDesktopUpdate
   } = useHospitalOS();
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -60,12 +61,29 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
+  const isReadyToInstallBinary =
+    Boolean(window.hospitalDesktop?.isDesktop) &&
+    desktopUpdate?.status === 'downloaded' &&
+    String(desktopUpdate?.message || '').toLowerCase().includes('ready to install');
+
   const handleManualCheckUpdate = async () => {
     setIsCheckingUpdate(true);
-    setUpdateFeedback('Checking multi-hospital cloud network for new functionalities...');
+    if (isReadyToInstallBinary) {
+      setUpdateFeedback('Restarting HospitalOS to apply the downloaded update...');
+      try {
+        await installDesktopUpdate();
+        return;
+      } catch {
+        setUpdateFeedback('Unable to restart automatically. Please close and reopen HospitalOS.');
+        setIsCheckingUpdate(false);
+        return;
+      }
+    }
+
+    setUpdateFeedback('Syncing extensions, dynamic forms, cloud data, and app updates...');
     try {
-      await checkDesktopUpdates();
-      setUpdateFeedback('✓ Your hospital is fully updated with all latest interface extensions and functionalities!');
+      await Promise.all([checkDesktopUpdates(), syncWithCloudNow()]);
+      setUpdateFeedback('✓ Your hospital is fully updated with all latest interface extensions, data, and app releases!');
     } catch {
       setUpdateFeedback('Connected to network. All current extensions active.');
     } finally {
@@ -370,7 +388,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
                   ) : (
                     <RefreshCw className="w-4 h-4 text-[#A3E635]" />
                   )}
-                  <span>{isCheckingUpdate ? 'Checking Network Updates...' : 'Check & Update App & Extensions Now'}</span>
+                  <span>
+                    {isCheckingUpdate
+                      ? 'Updating App & Extensions...'
+                      : isReadyToInstallBinary
+                      ? 'Restart & Install New Version Now'
+                      : 'Check & Update App & Extensions Now'}
+                  </span>
                 </button>
               </div>
             </div>

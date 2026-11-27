@@ -3173,10 +3173,13 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (window.hospitalDesktop?.checkForUpdates) {
         const res = await window.hospitalDesktop.checkForUpdates();
         if (res) {
+          if (res.status === 'available') {
+            window.hospitalDesktop.downloadUpdate?.().catch(() => {});
+          }
           setDesktopUpdate({
             ...res,
             version: res.version || netRel.version,
-            message: res.message || `Version ${netRel.version} automatically synchronized across all 10 hospitals.`
+            message: res.message || `Version ${netRel.version} automatically synchronized across all hospitals.`
           });
           return;
         }
