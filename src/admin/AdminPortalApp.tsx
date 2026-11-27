@@ -115,18 +115,36 @@ export const AdminPortalApp: React.FC = () => {
   const [editHospLogo, setEditHospLogo] = useState('🏥');
   const [editHospBeds, setEditHospBeds] = useState('0');
   const [liveBedCounts, setLiveBedCounts] = useState<Record<string, number>>({});
+  const [bedsLoadedFromCloud, setBedsLoadedFromCloud] = useState(false);
   const [editAdminName, setEditAdminName] = useState('');
   const [editAdminEmail, setEditAdminEmail] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
   const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
 
   useEffect(() => {
+    // Clean up any legacy leaked beds in localStorage on admin.html
+    try {
+      if (!localStorage.getItem('hospitalos_admin_beds_clean_v1')) {
+        const primaryVal = localStorage.getItem('hospital_beds__hosp-city-care');
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('hospital_beds__') && k !== 'hospital_beds__hosp-city-care') {
+            if (primaryVal && localStorage.getItem(k) === primaryVal) {
+              localStorage.removeItem(k);
+            }
+          }
+        }
+        localStorage.removeItem('hospital_beds');
+        localStorage.setItem('hospitalos_admin_beds_clean_v1', 'true');
+      }
+    } catch {}
+
     const loadLiveBedCounts = async () => {
       const client = getSupabaseClient();
       if (!client) return;
       try {
-        const { data } = await client.from('beds').select('tenant_id');
-        if (Array.isArray(data)) {
+        const { data, error } = await client.from('beds').select('tenant_id');
+        if (!error && Array.isArray(data)) {
           const counts: Record<string, number> = {};
           for (const row of data as { tenant_id?: string }[]) {
             if (row.tenant_id) {
@@ -134,6 +152,7 @@ export const AdminPortalApp: React.FC = () => {
             }
           }
           setLiveBedCounts(counts);
+          setBedsLoadedFromCloud(true);
         }
       } catch {}
     };
@@ -870,12 +889,15 @@ export const AdminPortalApp: React.FC = () => {
                             <div className="font-bold text-[#111D12]">{hosp.branches?.length || 1} Branches</div>
                             <div className="text-[#2D4530] text-[11px]">
                               {(() => {
-                                if (liveBedCounts[hosp.id] !== undefined) return liveBedCounts[hosp.id];
+                                if (hospCreds.length === 0) return 0;
+                                if (bedsLoadedFromCloud) return liveBedCounts[hosp.id] || 0;
                                 try {
                                   const rawBeds = localStorage.getItem(`hospital_beds__${hosp.id}`);
                                   if (rawBeds) {
                                     const parsed = JSON.parse(rawBeds);
-                                    if (Array.isArray(parsed)) return parsed.length;
+                                    if (Array.isArray(parsed)) {
+                                      return parsed.filter((b: any) => b && b.id !== 'BED-101' && b.id !== 'BED-102').length;
+                                    }
                                   }
                                 } catch {}
                                 return 0;
