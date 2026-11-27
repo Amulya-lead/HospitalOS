@@ -158,6 +158,30 @@ export const AdminPortalApp: React.FC = () => {
     };
 
     loadLiveBedCounts();
+
+    // Live WebSocket subscription (zero-refresh ticker for hospitals, beds, and shared sync)
+    const client = getSupabaseClient();
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRealtimeRefresh = () => {
+      if (rtTimer) clearTimeout(rtTimer);
+      rtTimer = setTimeout(() => {
+        loadLiveBedCounts();
+        syncSharedDb().then(() => setRefreshKey(k => k + 1));
+      }, 600);
+    };
+
+    const rtChannel = client
+      ? client
+          .channel('superadmin_live_ticker')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'tenants' }, scheduleRealtimeRefresh)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'beds' }, () => {
+            if (rtTimer) clearTimeout(rtTimer);
+            rtTimer = setTimeout(loadLiveBedCounts, 400);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'system_events', filter: 'id=eq.hospitalos_shared_db_v1' }, scheduleRealtimeRefresh)
+          .subscribe()
+      : null;
+
     syncSharedDb().then(async () => {
       if (getSupabaseConfig().isConfigured) {
         try {
@@ -175,6 +199,13 @@ export const AdminPortalApp: React.FC = () => {
       }
       setRefreshKey(k => k + 1);
     });
+
+    return () => {
+      if (rtTimer) clearTimeout(rtTimer);
+      if (rtChannel && client) {
+        try { client.removeChannel(rtChannel); } catch {}
+      }
+    };
   }, []);
 
   const showToast = (msg: string) => {

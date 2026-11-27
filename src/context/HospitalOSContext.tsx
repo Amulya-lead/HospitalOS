@@ -1197,7 +1197,24 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           setPatients(prev => prev.filter(p => p.id !== event.oldRecord.id));
         }
       } else if (event.table === 'beds') {
-        if (event.newRecord) {
+        if (event.eventType === 'INSERT' && event.newRecord) {
+          setBeds(prev => {
+            if (prev.some(b => b.id === event.newRecord.id)) return prev;
+            return [{
+              id: event.newRecord.id,
+              bedNumber: event.newRecord.bed_number,
+              wardType: event.newRecord.ward_type,
+              floor: event.newRecord.floor || 'Ground Floor',
+              status: event.newRecord.status || 'Available',
+              patientId: event.newRecord.patient_id,
+              patientName: event.newRecord.patient_name,
+              admittedAt: event.newRecord.admitted_at,
+              dailyRate: Number(event.newRecord.daily_rate) || 0,
+              oxygenEquipped: Boolean(event.newRecord.oxygen_equipped),
+              ventilatorEquipped: Boolean(event.newRecord.ventilator_equipped)
+            }, ...prev];
+          });
+        } else if (event.eventType === 'UPDATE' && event.newRecord) {
           setBeds(prev => prev.map(b => b.id === event.newRecord.id ? {
             ...b,
             status: event.newRecord.status,
@@ -1205,6 +1222,99 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             patientName: event.newRecord.patient_name,
             admittedAt: event.newRecord.admitted_at
           } : b));
+        } else if (event.eventType === 'DELETE' && event.oldRecord) {
+          setBeds(prev => prev.filter(b => b.id !== event.oldRecord.id));
+        }
+      } else if (event.table === 'staff') {
+        if (event.eventType === 'INSERT' && event.newRecord) {
+          setStaff(prev => {
+            if (prev.some(s => s.id === event.newRecord.id)) return prev;
+            return [{
+              id: event.newRecord.id,
+              name: event.newRecord.name,
+              designation: event.newRecord.designation,
+              department: event.newRecord.department,
+              role: event.newRecord.role,
+              phone: event.newRecord.phone || '',
+              email: event.newRecord.email || '',
+              joiningDate: event.newRecord.joining_date || '',
+              shift: event.newRecord.shift || 'Morning (08:00 - 16:00)',
+              attendanceStatus: event.newRecord.attendance_status || 'Present',
+              baseSalary: Number(event.newRecord.base_salary) || 0,
+              incentives: Number(event.newRecord.incentives) || 0,
+              bonuses: Number(event.newRecord.bonuses) || 0,
+              deductions: Number(event.newRecord.deductions) || 0,
+              salaryStatus: event.newRecord.salary_status || 'Pending'
+            }, ...prev];
+          });
+        } else if (event.eventType === 'UPDATE' && event.newRecord) {
+          setStaff(prev => prev.map(s => s.id === event.newRecord.id ? {
+            ...s,
+            name: event.newRecord.name || s.name,
+            designation: event.newRecord.designation || s.designation,
+            department: event.newRecord.department || s.department,
+            role: event.newRecord.role || s.role,
+            attendanceStatus: event.newRecord.attendance_status || s.attendanceStatus,
+            salaryStatus: event.newRecord.salary_status || s.salaryStatus
+          } : s));
+        } else if (event.eventType === 'DELETE' && event.oldRecord) {
+          setStaff(prev => prev.filter(s => s.id !== event.oldRecord.id));
+        }
+      } else if (event.table === 'lab_tests') {
+        if (event.eventType === 'INSERT' && event.newRecord) {
+          setLabTests(prev => prev.some(l => l.id === event.newRecord.id) ? prev : [{
+            id: event.newRecord.id,
+            barcode: event.newRecord.barcode || `BAR-${event.newRecord.id}`,
+            patientId: event.newRecord.patient_id,
+            patientName: event.newRecord.patient_name,
+            patientAge: Number(event.newRecord.patient_age) || 0,
+            patientGender: event.newRecord.patient_gender || 'Other',
+            testName: event.newRecord.test_name,
+            category: event.newRecord.category || 'General',
+            sampleType: event.newRecord.sample_type || 'Blood',
+            priority: event.newRecord.priority || 'Routine',
+            orderedByDoctor: event.newRecord.ordered_by_doctor || '',
+            orderedAt: event.newRecord.ordered_at || '',
+            status: event.newRecord.status || 'Pending',
+            parameters: Array.isArray(event.newRecord.parameters) ? event.newRecord.parameters : [],
+            criticalAlert: Boolean(event.newRecord.critical_alert),
+            cost: Number(event.newRecord.cost ?? event.newRecord.fee) || 0
+          }, ...prev]);
+        } else if (event.eventType === 'UPDATE' && event.newRecord) {
+          setLabTests(prev => prev.map(l => l.id === event.newRecord.id ? {
+            ...l,
+            status: event.newRecord.status || l.status,
+            parameters: Array.isArray(event.newRecord.parameters) ? event.newRecord.parameters : l.parameters,
+            criticalAlert: event.newRecord.critical_alert !== undefined ? Boolean(event.newRecord.critical_alert) : l.criticalAlert
+          } : l));
+        } else if (event.eventType === 'DELETE' && event.oldRecord) {
+          setLabTests(prev => prev.filter(l => l.id !== event.oldRecord.id));
+        }
+      } else if (event.table === 'pharmacy_items') {
+        if (event.eventType === 'INSERT' && event.newRecord) {
+          setPharmacyItems(prev => prev.some(p => p.id === event.newRecord.id) ? prev : [{
+            id: event.newRecord.id,
+            name: event.newRecord.name,
+            genericName: event.newRecord.generic_name || '',
+            category: event.newRecord.category || 'General',
+            batchNo: event.newRecord.batch_no || '',
+            stockQty: Number(event.newRecord.stock_qty) || 0,
+            reorderLevel: Number(event.newRecord.reorder_level) || 10,
+            unitPrice: Number(event.newRecord.unit_price) || 0,
+            mrp: Number(event.newRecord.mrp ?? event.newRecord.unit_price) || 0,
+            expiryDate: event.newRecord.expiry_date || '',
+            supplier: event.newRecord.supplier || '',
+            rackLocation: event.newRecord.rack_location || '',
+            requiresPrescription: Boolean(event.newRecord.requires_prescription)
+          }, ...prev]);
+        } else if (event.eventType === 'UPDATE' && event.newRecord) {
+          setPharmacyItems(prev => prev.map(p => p.id === event.newRecord.id ? {
+            ...p,
+            stockQty: event.newRecord.stock_qty !== undefined ? Number(event.newRecord.stock_qty) : p.stockQty,
+            unitPrice: event.newRecord.unit_price !== undefined ? Number(event.newRecord.unit_price) : p.unitPrice
+          } : p));
+        } else if (event.eventType === 'DELETE' && event.oldRecord) {
+          setPharmacyItems(prev => prev.filter(p => p.id !== event.oldRecord.id));
         }
       } else if (event.table === 'invoices') {
         if (event.eventType === 'INSERT' && event.newRecord) {

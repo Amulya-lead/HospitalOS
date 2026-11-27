@@ -148,3 +148,22 @@ CREATE INDEX IF NOT EXISTS idx_staff_tenant_role ON public.staff (tenant_id, rol
 
 -- 6. Purge plaintext credential snapshot from system_events
 DELETE FROM public.system_events WHERE id = 'hospitalos_shared_db_v1';
+
+-- 7. Enable Supabase Realtime publication for live WebSocket push updates (zero polling)
+DO $$
+DECLARE
+    tbl TEXT;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY[
+        'tenants', 'staff', 'doctors', 'patients', 'beds',
+        'pharmacy_items', 'invoices', 'lab_tests',
+        'nurse_handover_notes', 'nurse_medication_schedules'
+    ]
+    LOOP
+        BEGIN
+            EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', tbl);
+        EXCEPTION WHEN duplicate_object THEN
+            NULL;
+        END;
+    END LOOP;
+END $$;
