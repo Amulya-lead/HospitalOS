@@ -79,6 +79,37 @@ const LOCAL_CRED_STORAGE_KEY = 'hospital_local_credentials_v2';
 const LOCAL_HOSPITALS_KEY = 'hospital_local_tenants_v2';
 const LOCAL_HOSPITALS_INIT_KEY = 'hospital_tenants_initialized_v2';
 const DELETED_HOSPITALS_KEY = 'hospital_deleted_tenants_v2';
+const DELETED_CREDENTIALS_KEY = 'hospital_deleted_credentials_v1';
+
+export function getDeletedCredentialEmails(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_CREDENTIALS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return new Set(arr.map((e: string) => String(e).trim().toLowerCase()));
+      }
+    }
+  } catch {}
+  return new Set();
+}
+
+export function markCredentialAsDeleted(email: string): void {
+  const deleted = getDeletedCredentialEmails();
+  deleted.add(email.trim().toLowerCase());
+  try {
+    localStorage.setItem(DELETED_CREDENTIALS_KEY, JSON.stringify(Array.from(deleted)));
+  } catch {}
+}
+
+export function unmarkCredentialAsDeleted(email: string): void {
+  const deleted = getDeletedCredentialEmails();
+  if (deleted.delete(email.trim().toLowerCase())) {
+    try {
+      localStorage.setItem(DELETED_CREDENTIALS_KEY, JSON.stringify(Array.from(deleted)));
+    } catch {}
+  }
+}
 
 export function getDeletedHospitalIds(): Set<string> {
   try {
@@ -305,6 +336,7 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
       hospitals?: Tenant[];
       credentials?: LocalCredential[];
       deletedHospitalIds?: string[];
+      deletedCredentialEmails?: string[];
       deletedDynamicFieldKeys?: string[];
       dynamicFormFields?: DynamicFormField[];
       networkRelease?: NetworkReleaseInfo;
@@ -359,8 +391,17 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
           localStorage.setItem(LOCAL_HOSPITALS_INIT_KEY, 'true');
         } catch {}
       }
+      if (Array.isArray(remoteData.deletedCredentialEmails)) {
+        try {
+          const localDelCreds = getDeletedCredentialEmails();
+          remoteData.deletedCredentialEmails.forEach((em: string) => localDelCreds.add(String(em).trim().toLowerCase()));
+          localStorage.setItem(DELETED_CREDENTIALS_KEY, JSON.stringify(Array.from(localDelCreds)));
+        } catch {}
+      }
       if (Array.isArray(remoteData.credentials)) {
         try {
+          const deletedHospIds = getDeletedHospitalIds();
+          const deletedCredEmails = getDeletedCredentialEmails();
           const seedList: LocalCredential[] = Array.isArray((seedSharedDb as any)?.credentials)
             ? ((seedSharedDb as any).credentials as LocalCredential[])
             : DEFAULT_LOCAL_CREDENTIALS;
@@ -369,19 +410,45 @@ export async function syncSharedDb(): Promise<{ synced: boolean; source?: string
             if (s.email) seedMap.set(String(s.email).trim().toLowerCase(), s);
           }
 
-          const syncedCreds = remoteData.credentials.map(c => {
-            const em = String(c.email || '').trim().toLowerCase();
+          // Preserve any locally created credentials not yet in remoteData
+          const mergedCredMap = new Map<string, LocalCredential>();
+          try {
+            const existingRaw = localStorage.getItem(LOCAL_CRED_STORAGE_KEY);
+            if (existingRaw) {
+              const existingParsed = JSON.parse(existingRaw);
+              if (Array.isArray(existingParsed)) {
+                for (const ec of existingParsed) {
+                  const em = String(ec?.email || '').trim().toLowerCase();
+                  const tid = String(ec?.tenantId || '').trim().toLowerCase();
+                  if (!em || deletedCredEmails.has(em) || PURGE_MOCK_EMAILS.has(em)) continue;
+                  if (tid && (deletedHospIds.has(tid) || PURGE_MOCK_HOSPITAL_IDS.has(tid))) continue;
+                  mergedCredMap.set(em, ec);
+                }
+              }
+            }
+          } catch {}
+
+          for (const c of remoteData.credentials) {
+            const em = String(c?.email || '').trim().toLowerCase();
+            const tid = String(c?.tenantId || '').trim().toLowerCase();
+            if (!em || deletedCredEmails.has(em) || PURGE_MOCK_EMAILS.has(em)) continue;
+            if (tid && (deletedHospIds.has(tid) || PURGE_MOCK_HOSPITAL_IDS.has(tid))) continue;
+
+            const existingLocal = mergedCredMap.get(em);
             const seed = seedMap.get(em);
             const seedPlain =
               seed?.plainPassword ||
               (seed?.passwordHash && !String(seed.passwordHash).startsWith('v1$') ? seed.passwordHash : undefined);
-            if (!c.plainPassword && seedPlain) {
-              return { ...c, plainPassword: seedPlain };
-            }
-            return c;
-          });
+            const resolvedPlain = c.plainPassword || existingLocal?.plainPassword || seedPlain;
 
-          localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(syncedCreds));
+            mergedCredMap.set(em, {
+              ...existingLocal,
+              ...c,
+              ...(resolvedPlain ? { plainPassword: resolvedPlain } : {})
+            });
+          }
+
+          localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(Array.from(mergedCredMap.values())));
         } catch {}
       }
       if (Array.isArray(remoteData.dynamicFormFields)) {
@@ -416,6 +483,7 @@ export async function pushSharedDb(overrideFields?: DynamicFormField[]): Promise
     const hospitals = getLocalHospitals();
     const credentials = getLocalCredentials();
     const deletedHospitalIds = Array.from(getDeletedHospitalIds());
+    const deletedCredentialEmails = Array.from(getDeletedCredentialEmails());
     const deletedDynamicFieldKeys = Array.from(getDeletedDynamicFieldKeys());
 
     let dynamicFormFields: DynamicFormField[] = [];
@@ -434,6 +502,7 @@ export async function pushSharedDb(overrideFields?: DynamicFormField[]): Promise
       hospitals,
       credentials,
       deletedHospitalIds,
+      deletedCredentialEmails,
       deletedDynamicFieldKeys,
       dynamicFormFields,
       networkRelease,
@@ -584,6 +653,7 @@ export function updateLocalHospital(
 }
 
 export function addLocalCredential(cred: LocalCredential): void {
+  unmarkCredentialAsDeleted(cred.email);
   const current = getLocalCredentials();
   const filtered = current.filter(c => c.email.toLowerCase() !== cred.email.toLowerCase());
   const rawPlain = cred.plainPassword || (!cred.passwordHash.startsWith('v1$') ? cred.passwordHash : undefined);
@@ -622,6 +692,7 @@ export function getHospitalCredentials(tenantId: string): LocalCredential[] {
 }
 
 export function deleteLocalCredential(email: string): void {
+  markCredentialAsDeleted(email);
   const current = getLocalCredentials();
   const filtered = current.filter(c => c.email.toLowerCase() !== email.toLowerCase());
   saveLocalCredentials(filtered);
