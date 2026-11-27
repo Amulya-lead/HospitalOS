@@ -265,8 +265,12 @@ class BatchWriteBuffer {
       tableMap = new Map<string, any>();
       this.buffers.set(table, tableMap);
     }
+    const enrichedPayload = {
+      ...payload,
+      idempotency_key: payload.idempotency_key || `${table}:${payload.tenant_id || 'unknown'}:${rowId}:${Date.now()}`
+    };
     // Coalesce: latest payload overwrites older pending update for same ID
-    tableMap.set(rowId, payload);
+    tableMap.set(rowId, enrichedPayload);
     persistOutboxBuffers(this.buffers);
 
     if (tableMap.size >= this.maxBatchSize) {
@@ -1801,12 +1805,19 @@ export const pushSharedSnapshotToSupabase = async (payload: any): Promise<boolea
   try {
     const client = getSupabaseClient();
     if (!client) return false;
+    // Never upload plaintext passwords to cloud system_events
+    const sanitizedPayload = {
+      ...payload,
+      credentials: Array.isArray(payload?.credentials)
+        ? payload.credentials.map(({ plainPassword: _omit, ...rest }: any) => rest)
+        : []
+    };
     const { error } = await client.from('system_events').upsert({
       id: SHARED_SNAPSHOT_ID,
       tenant_id: SHARED_SNAPSHOT_TENANT,
       module: 'SECURITY',
       title: 'Platform Shared State Snapshot',
-      description: JSON.stringify(payload),
+      description: JSON.stringify(sanitizedPayload),
       severity: 'info',
       actor: 'Platform Sync',
       timestamp: new Date().toISOString()

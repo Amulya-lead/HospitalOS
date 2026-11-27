@@ -31,6 +31,21 @@ interface HospitalDesktopBridge {
   setReleaseChannel?: (channel: string) => Promise<void>;
   readSharedDb?: () => Promise<{ hospitals?: any[]; credentials?: any[]; deletedHospitalIds?: string[] } | null>;
   writeSharedDb?: (data: { hospitals?: any[]; credentials?: any[]; deletedHospitalIds?: string[] }) => Promise<boolean>;
+  sqliteOpenTenant?: (tenantId: string) => Promise<{ tenantId: string; reopened: boolean }>;
+  sqlitePutRecords?: (tenantId: string, collection: string, records: any[]) => Promise<{ count: number }>;
+  sqliteGetRecords?: (tenantId: string, collection: string, limit?: number, offset?: number) => Promise<any[]>;
+  sqliteEnqueueOutbox?: (payload: {
+    tenantId: string;
+    userId: string;
+    tableName: string;
+    recordId: string;
+    operation?: string;
+    payload: Record<string, any>;
+    idempotencyKey?: string;
+  }) => Promise<{ idempotencyKey: string }>;
+  sqliteGetOutboxBatch?: (tenantId: string, limit?: number) => Promise<any[]>;
+  sqliteMarkOutboxSynced?: (tenantId: string, keys: string[]) => Promise<void>;
+  sqliteCloseTenant?: (purgeCache?: boolean) => Promise<void>;
   onUpdateStatus?: (listener: (payload: DesktopUpdateStatusPayload) => void) => () => void;
 }
 

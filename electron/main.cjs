@@ -1,6 +1,53 @@
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { TenantSqliteManager } = require('./sqliteManager.cjs');
+
+let sqliteManager = null;
+function getSqliteManager() {
+  if (!sqliteManager) {
+    const appData = process.env.APPDATA || process.env.USERPROFILE || process.env.HOME || app.getPath('userData');
+    const baseDir = path.join(appData, 'HospitalOS');
+    let secret = null;
+    try {
+      const keyFile = path.join(baseDir, '.dbkey');
+      if (safeStorage && safeStorage.isEncryptionAvailable()) {
+        if (fs.existsSync(keyFile)) {
+          secret = safeStorage.decryptString(fs.readFileSync(keyFile));
+        } else {
+          if (!fs.existsSync(baseDir)) fs.mkdirSync(baseDir, { recursive: true });
+          const rawKey = require('crypto').randomBytes(32).toString('hex');
+          fs.writeFileSync(keyFile, safeStorage.encryptString(rawKey));
+          secret = rawKey;
+        }
+      }
+    } catch {}
+    sqliteManager = new TenantSqliteManager(baseDir, secret);
+  }
+  return sqliteManager;
+}
+
+ipcMain.handle('sqlite:open-tenant', async (_e, tenantId) => {
+  return getSqliteManager().openTenant(tenantId);
+});
+ipcMain.handle('sqlite:put-records', async (_e, { tenantId, collection, records }) => {
+  return getSqliteManager().putCollectionRecords(tenantId, collection, records);
+});
+ipcMain.handle('sqlite:get-records', async (_e, { tenantId, collection, limit, offset }) => {
+  return getSqliteManager().getCollectionRecords(tenantId, collection, limit, offset);
+});
+ipcMain.handle('sqlite:enqueue-outbox', async (_e, { tenantId, userId, tableName, recordId, operation, payload, idempotencyKey }) => {
+  return getSqliteManager().enqueueOutbox(tenantId, userId, tableName, recordId, operation, payload, idempotencyKey);
+});
+ipcMain.handle('sqlite:get-outbox-batch', async (_e, { tenantId, limit }) => {
+  return getSqliteManager().getPendingOutboxBatch(tenantId, limit);
+});
+ipcMain.handle('sqlite:mark-outbox-synced', async (_e, { tenantId, keys }) => {
+  return getSqliteManager().markOutboxSynced(tenantId, keys);
+});
+ipcMain.handle('sqlite:close-tenant', async (_e, purgeCache) => {
+  return getSqliteManager().closeTenant(Boolean(purgeCache));
+});
 
 function getSharedDbPaths() {
   const appData = process.env.APPDATA || process.env.USERPROFILE || process.env.HOME || app.getPath('userData');

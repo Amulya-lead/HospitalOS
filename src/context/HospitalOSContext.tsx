@@ -1005,6 +1005,12 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (prevTenantIdRef.current === currentTenantId) return;
     prevTenantIdRef.current = currentTenantId;
 
+    if (currentTenantId) {
+      window.hospitalDesktop?.sqliteOpenTenant?.(currentTenantId).catch(() => {});
+    } else {
+      window.hospitalDesktop?.sqliteCloseTenant?.(false).catch(() => {});
+    }
+
     setStaff(readTenantStoredList<StaffEmployee>('hospital_staff', currentTenantId));
     setBeds(readTenantStoredList<Bed>('hospital_beds', currentTenantId));
     setPatients(readTenantStoredList<Patient>('hospital_patients', currentTenantId));
@@ -1239,12 +1245,13 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setTimeout(() => setSyncStatus('synced'), 400);
     });
 
-    // 2. Periodic 25-Second Delta Reconciler (Ensures synchronization even if network dropped briefly)
+    // 2. Fallback Delta Reconciler (120s instead of 25s; Realtime handles live multi-PC updates)
     const periodicPoll = setInterval(async () => {
       if (!navigator.onLine) {
         setSyncStatus('offline');
         return;
       }
+      if (document.visibilityState === 'hidden') return;
       try {
         const cloudPatients = await fetchPatientsFromDb(currentTenantId);
         if (cloudPatients && cloudPatients.length > 0) {
@@ -1256,13 +1263,14 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             }
             return prev;
           });
+          window.hospitalDesktop?.sqlitePutRecords?.(currentTenantId, 'patients', cloudPatients).catch(() => {});
         }
         setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         setSyncStatus('synced');
       } catch (e) {
         // Fallback silently to local cache
       }
-    }, 25000);
+    }, 120000);
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -3390,8 +3398,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     window.addEventListener('hospitalos_form_fields_updated', handleSyncEvent);
     window.addEventListener('storage', handleSyncEvent);
 
-    // 3. Periodic background sync (every 4 seconds) to catch changes made from Admin Studio/Portal
-    const interval = setInterval(() => {
+    // 3. Low-frequency background sync (every 120 seconds instead of 4s) + focus sync
+    const runSharedSync = () => {
+      if (document.visibilityState === 'hidden') return;
       syncSharedDb().then(res => {
         if (res.synced) {
           setDynamicFormFields(loadStoredFormFields());
@@ -3406,11 +3415,14 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
         }
       });
-    }, 4000);
+    };
+    const interval = setInterval(runSharedSync, 120000);
+    window.addEventListener('focus', runSharedSync);
 
     return () => {
       window.removeEventListener('hospitalos_form_fields_updated', handleSyncEvent);
       window.removeEventListener('storage', handleSyncEvent);
+      window.removeEventListener('focus', runSharedSync);
       clearInterval(interval);
     };
   }, []);
