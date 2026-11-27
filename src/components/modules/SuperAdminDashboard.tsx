@@ -20,7 +20,8 @@ import {
   Edit3,
   Check,
   Eye,
-  EyeOff
+  EyeOff,
+  Copy
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole } from '../../types';
@@ -61,6 +62,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [editAdminEmail, setEditAdminEmail] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
   const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
+  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
 
   // Password reset modal inside Super Admin
   const [isResetPwOpen, setIsResetPwOpen] = useState(false);
@@ -127,6 +129,7 @@ export const SuperAdminDashboard: React.FC = () => {
       return {
         ...t,
         meta,
+        employees,
         employeeCount: employees.length > 0 ? employees.length : 1,
         branchCount: t.branches?.length || 1,
         primaryAdmin
@@ -494,7 +497,7 @@ export const SuperAdminDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div>
                     <span className="text-[11px] text-hospital-600 block">Owner / Admin Name:</span>
                     <span className="font-bold text-hospital-950">{activeHospital.primaryAdmin.name}</span>
@@ -503,7 +506,93 @@ export const SuperAdminDashboard: React.FC = () => {
                     <span className="text-[11px] text-hospital-600 block">Login Email:</span>
                     <span className="font-mono font-bold text-hospital-950">{activeHospital.primaryAdmin.email}</span>
                   </div>
+                  <div>
+                    <span className="text-[11px] text-hospital-600 block">Admin Password:</span>
+                    {(() => {
+                      const pa: any = activeHospital.primaryAdmin;
+                      const pw = pa.plainPassword || (pa.passwordHash && !String(pa.passwordHash).startsWith('v1$') ? pa.passwordHash : 'Reset to view');
+                      const isShown = Boolean(visiblePasswords[pa.email]);
+                      return (
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="font-mono font-bold text-[#1D4840] bg-white px-2 py-0.5 rounded-md border border-hospital-200">
+                            {isShown ? pw : '••••••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setVisiblePasswords(prev => ({ ...prev, [pa.email]: !isShown }))}
+                            className="p-1 rounded hover:bg-hospital-200/60 text-hospital-700 cursor-pointer"
+                            title={isShown ? 'Hide Password' : 'Show Password'}
+                          >
+                            {isShown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(`Hospital: ${activeHospital.name}\nEmail: ${pa.email}\nPassword: ${pw}`);
+                              showToast(`Copied credentials for ${pa.email}`);
+                            }}
+                            className="p-1 rounded hover:bg-hospital-200/60 text-hospital-700 cursor-pointer"
+                            title="Copy Login Credentials"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
+              </div>
+
+              {/* All Hospital Credentials & Passwords */}
+              <div className="p-4 rounded-xl bg-white border border-hospital-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-hospital-950 uppercase tracking-wider">
+                    All Registered Credentials ({activeHospital.employees?.length || 0})
+                  </h4>
+                </div>
+                {(!activeHospital.employees || activeHospital.employees.length === 0) ? (
+                  <p className="text-[11px] text-hospital-600">No credentials registered for this hospital yet.</p>
+                ) : (
+                  <div className="divide-y divide-hospital-100 max-h-56 overflow-y-auto">
+                    {activeHospital.employees.map((cred: any) => {
+                      const pw = cred.plainPassword || (cred.passwordHash && !String(cred.passwordHash).startsWith('v1$') ? cred.passwordHash : 'Reset to view');
+                      const isShown = Boolean(visiblePasswords[cred.email]);
+                      return (
+                        <div key={cred.email} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-bold text-hospital-950">{cred.name}</span>
+                            <span className="ml-2 px-1.5 py-0.5 rounded bg-hospital-100 text-[10px] font-bold uppercase text-hospital-800">{cred.role}</span>
+                            <div className="font-mono text-[11px] text-hospital-700">{cred.email}</div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-[#1D4840] bg-hospital-50 px-2 py-0.5 rounded border border-hospital-200 text-[11px]">
+                              {isShown ? pw : '••••••••'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setVisiblePasswords(prev => ({ ...prev, [cred.email]: !isShown }))}
+                              className="p-1 rounded hover:bg-hospital-100 text-hospital-700 cursor-pointer"
+                              title={isShown ? 'Hide Password' : 'Show Password'}
+                            >
+                              {isShown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(`Hospital: ${activeHospital.name}\nRole: ${cred.role}\nEmail: ${cred.email}\nPassword: ${pw}`);
+                                showToast(`Copied login for ${cred.email}`);
+                              }}
+                              className="p-1 rounded hover:bg-hospital-100 text-hospital-700 cursor-pointer"
+                              title="Copy Credentials"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Status Summary */}

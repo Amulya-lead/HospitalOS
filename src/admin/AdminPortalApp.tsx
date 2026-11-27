@@ -103,6 +103,7 @@ export const AdminPortalApp: React.FC = () => {
 
   // Edit Hospital & Primary Admin Modal
   const [editingHospital, setEditingHospital] = useState<Tenant | null>(null);
+  const [visibleCredPasswords, setVisibleCredPasswords] = useState<Record<string, boolean>>({});
   const [editHospName, setEditHospName] = useState('');
   const [editHospType, setEditHospType] = useState<Tenant['type']>('hospital');
   const [editHospPlan, setEditHospPlan] = useState<SubscriptionPlan>('Enterprise');
@@ -140,6 +141,20 @@ export const AdminPortalApp: React.FC = () => {
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
+  };
+
+  const getReadablePassword = (cred?: LocalCredential): string => {
+    if (!cred) return 'Not issued';
+    if (cred.plainPassword) return cred.plainPassword;
+    if (cred.passwordHash && !cred.passwordHash.startsWith('v1$')) return cred.passwordHash;
+    return 'Reset via Edit';
+  };
+
+  const handleCopyHospitalCredentials = (hospName: string, cred: LocalCredential) => {
+    const pw = getReadablePassword(cred);
+    const text = `Hospital: ${hospName}\nAdmin Name: ${cred.name}\nEmail: ${cred.email}\nPassword: ${pw}`;
+    navigator.clipboard.writeText(text);
+    showToast(`Copied admin credentials for ${hospName}!`);
   };
 
   const hospitals: Tenant[] = useMemo(() => {
@@ -745,6 +760,7 @@ export const AdminPortalApp: React.FC = () => {
                   <thead>
                     <tr className="bg-[#F4F6EA] border-b-2 border-[#CBD6BA] text-[11px] font-black uppercase text-[#111D12] tracking-wider">
                       <th className="py-3.5 px-5">Hospital Facility</th>
+                      <th className="py-3.5 px-4">Primary Admin &amp; Password</th>
                       <th className="py-3.5 px-4">License / ABDM</th>
                       <th className="py-3.5 px-4">Branches &amp; Beds</th>
                       <th className="py-3.5 px-4">Plan Tier</th>
@@ -755,7 +771,7 @@ export const AdminPortalApp: React.FC = () => {
                   <tbody className="divide-y divide-[#CBD6BA]/50 text-xs font-medium">
                     {filteredHospitals.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-12 text-center text-[#2D4530]">
+                        <td colSpan={7} className="py-12 text-center text-[#2D4530]">
                           <Building2 className="w-8 h-8 text-[#789575] mx-auto mb-2 opacity-60" />
                           <div className="font-bold text-sm text-[#111D12]">No Hospital Facilities Found</div>
                           <p className="text-xs text-[#2D4530] mt-1 max-w-sm mx-auto">
@@ -767,6 +783,9 @@ export const AdminPortalApp: React.FC = () => {
                       filteredHospitals.map(hosp => {
                         const isSuspended = hosp.status === 'Suspended';
                         const hospCreds = credentials.filter(c => c.tenantId === hosp.id);
+                        const primaryAdmin = hospCreds.find(c => c.role === 'admin') || hospCreds[0];
+                        const isPwVisible = Boolean(visibleCredPasswords[hosp.id]);
+                        const readablePw = getReadablePassword(primaryAdmin);
 
                         return (
                         <tr key={hosp.id} className="hover:bg-[#F9FAF4] transition">
@@ -780,6 +799,46 @@ export const AdminPortalApp: React.FC = () => {
                                 <div className="text-[10px] text-[#2D4530] font-mono">ID: {hosp.id} &bull; {hosp.type.toUpperCase()}</div>
                               </div>
                             </div>
+                          </td>
+
+                          <td className="py-4 px-4">
+                            {primaryAdmin ? (
+                              <div className="space-y-1">
+                                <div className="font-mono font-bold text-[11px] text-[#111D12]">{primaryAdmin.email}</div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-black text-[11px] text-[#1D3B23] bg-[#F4F6EA] px-2 py-0.5 rounded-lg border border-[#CBD6BA]">
+                                    {isPwVisible ? readablePw : '••••••••'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setVisibleCredPasswords(prev => ({ ...prev, [hosp.id]: !isPwVisible }))}
+                                    className="p-1 rounded-md hover:bg-[#E5E8CE] text-[#2D4530] hover:text-[#111D12] transition cursor-pointer"
+                                    title={isPwVisible ? 'Hide Password' : 'Show Password'}
+                                  >
+                                    {isPwVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyHospitalCredentials(hosp.name, primaryAdmin)}
+                                    className="p-1 rounded-md hover:bg-[#E5E8CE] text-[#2D4530] hover:text-[#111D12] transition cursor-pointer"
+                                    title="Copy Admin Email & Password"
+                                  >
+                                    <Copy className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedHospitalId(hosp.id);
+                                  setIsCredModalOpen(true);
+                                }}
+                                className="text-[11px] font-bold text-[#1D3B23] underline cursor-pointer"
+                              >
+                                + Issue Admin Login
+                              </button>
+                            )}
                           </td>
 
                           <td className="py-4 px-4 font-mono text-[11px]">
