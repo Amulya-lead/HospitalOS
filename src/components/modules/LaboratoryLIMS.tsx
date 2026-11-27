@@ -508,7 +508,7 @@ export const LaboratoryLIMS: React.FC = () => {
               Hospital Diagnostic Units &amp; Section Queues
             </h3>
             <p className="text-[11px] text-[#2D4530] font-medium">
-              Filter clinical orders by hospital unit queue, or click <strong className="text-[#1D3B23]">+ Add Tab</strong> to create a new clinical section for your hospital.
+              Filter clinical orders by hospital unit queue.
             </p>
           </div>
         </div>
@@ -526,59 +526,8 @@ export const LaboratoryLIMS: React.FC = () => {
             >
               {cat}
             </button>
-            {cat !== 'ALL' && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleRemoveTab(cat);
-                }}
-                className="ml-0.5 opacity-0 group-hover:opacity-100 hover:text-red-700 text-hospital-600 transition p-0.5 cursor-pointer"
-                title={`Remove ${cat} tab`}
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
           </div>
         ))}
-
-        {/* Dynamic Add Extra Tab Control */}
-        {isAddingTab ? (
-          <form onSubmit={handleAddTabSubmit} className="inline-flex items-center gap-1.5 bg-white border-2 border-[#1D3B23] rounded-lg px-2 py-1 shadow-sm">
-            <input
-              type="text"
-              autoFocus
-              value={newTabName}
-              onChange={(e) => setNewTabName(e.target.value)}
-              className="text-xs font-bold text-[#111D12] bg-transparent outline-none w-36"
-            />
-            <button
-              type="submit"
-              className="p-1 rounded bg-[#1D3B23] text-white hover:bg-[#122617] text-[10px] font-bold cursor-pointer"
-              title="Save Tab"
-            >
-              <Check className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => { setIsAddingTab(false); setNewTabName(''); }}
-              className="p-1 rounded text-gray-500 hover:text-gray-800 text-[10px] cursor-pointer"
-              title="Cancel"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setIsAddingTab(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] border border-[#CBD6BA] shadow-2xs transition active:scale-95 cursor-pointer whitespace-nowrap"
-            title="Add extra hospital lab tab"
-          >
-            <Plus className="w-3.5 h-3.5 text-[#1D3B23]" />
-            <span>Add Tab</span>
-          </button>
-        )}
       </div>
     </div>
 
@@ -988,30 +937,6 @@ export const LaboratoryLIMS: React.FC = () => {
             {/* Scrollable Form Body with Pinned Action Footer */}
             <form onSubmit={handleCreateOrderSubmit} className="flex-1 overflow-y-auto flex flex-col">
               <div className="p-5 space-y-4 flex-1 overflow-y-auto">
-                {/* Hospital Controlled Field Requirements Bar */}
-                <div className="bg-[#F5F8ED] border border-[#CBD6BA] rounded-xl p-2.5 px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <div>
-                    <span className="font-bold text-[#1D3B23]">Hospital Field Rules (Configurable):</span>
-                    <p className="text-[11px] text-[#2D4530]">
-                      Click any field's badge to toggle between <strong>Compulsory</strong> and <strong>Optional</strong> as decided by your hospital.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 self-end sm:self-auto flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const allOpt = Object.keys(defaultFieldRules).reduce((acc, k) => ({ ...acc, [k]: false }), {});
-                        setFieldRules(allOpt);
-                        try { localStorage.setItem(`hospital_lab_field_rules_${tenantId}`, JSON.stringify(allOpt)); } catch { }
-                        showToast('All fields set to Optional');
-                      }}
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-white border border-[#CBD6BA] text-[#111D12] hover:bg-stone-50 cursor-pointer"
-                    >
-                      Make All Optional
-                    </button>
-                  </div>
-                </div>
-
                 {/* Select or type patient */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -1043,22 +968,9 @@ export const LaboratoryLIMS: React.FC = () => {
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[11px] font-bold text-[#111D12]">
-                              Patient Full Name
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => toggleFieldRule('patientName')}
-                              className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                                fieldRules.patientName
-                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                              }`}
-                            >
-                              {fieldRules.patientName ? 'Compulsory' : 'Optional'}
-                            </button>
-                          </div>
+                          <label className="text-[11px] font-bold text-[#111D12] block mb-1">
+                            Patient Full Name
+                          </label>
                           <input
                             type="text"
                             value={walkinPatientName}
@@ -1068,22 +980,9 @@ export const LaboratoryLIMS: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[11px] font-bold text-[#111D12]">
-                              Patient Age (Years)
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => toggleFieldRule('patientAge')}
-                              className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                                fieldRules.patientAge
-                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                              }`}
-                            >
-                              {fieldRules.patientAge ? 'Compulsory' : 'Optional'}
-                            </button>
-                          </div>
+                          <label className="text-[11px] font-bold text-[#111D12] block mb-1">
+                            Patient Age (Years)
+                          </label>
                           <input
                             type="number"
                             value={walkinPatientAge}
@@ -1093,22 +992,9 @@ export const LaboratoryLIMS: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[11px] font-bold text-[#111D12]">
-                              Gender
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => toggleFieldRule('gender')}
-                              className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                                fieldRules.gender
-                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                              }`}
-                            >
-                              {fieldRules.gender ? 'Compulsory' : 'Optional'}
-                            </button>
-                          </div>
+                          <label className="text-[11px] font-bold text-[#111D12] block mb-1">
+                            Gender
+                          </label>
                           <select
                             value={walkinPatientGender}
                             onChange={(e) => setWalkinPatientGender(e.target.value)}
@@ -1128,20 +1014,7 @@ export const LaboratoryLIMS: React.FC = () => {
                 {/* Custom Typed Diagnostic Test Inputs */}
                 <div className="space-y-3 pt-1">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-[#111D12]">Diagnostic Test Name</label>
-                      <button
-                        type="button"
-                        onClick={() => toggleFieldRule('testName')}
-                        className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                          fieldRules.testName
-                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                            : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                        }`}
-                      >
-                        {fieldRules.testName ? 'Compulsory' : 'Optional'}
-                      </button>
-                    </div>
+                    <label className="text-xs font-bold text-[#111D12] block mb-1">Diagnostic Test Name</label>
                     <input
                       type="text"
                       value={customTestName}
@@ -1153,20 +1026,7 @@ export const LaboratoryLIMS: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-xs font-bold text-[#111D12]">Hospital Lab Unit / Category</label>
-                        <button
-                          type="button"
-                          onClick={() => toggleFieldRule('category')}
-                          className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                            fieldRules.category
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                          }`}
-                        >
-                          {fieldRules.category ? 'Compulsory' : 'Optional'}
-                        </button>
-                      </div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">Hospital Lab Unit / Category</label>
                       <input
                         type="text"
                         value={customCategory}
@@ -1177,20 +1037,7 @@ export const LaboratoryLIMS: React.FC = () => {
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-xs font-bold text-[#111D12]">Vacutainer / Specimen</label>
-                        <button
-                          type="button"
-                          onClick={() => toggleFieldRule('sampleType')}
-                          className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                            fieldRules.sampleType
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                          }`}
-                        >
-                          {fieldRules.sampleType ? 'Compulsory' : 'Optional'}
-                        </button>
-                      </div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">Vacutainer / Specimen</label>
                       <input
                         type="text"
                         value={customSampleType}
@@ -1201,20 +1048,7 @@ export const LaboratoryLIMS: React.FC = () => {
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-xs font-bold text-[#111D12]">Test Cost (₹)</label>
-                        <button
-                          type="button"
-                          onClick={() => toggleFieldRule('cost')}
-                          className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                            fieldRules.cost
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                          }`}
-                        >
-                          {fieldRules.cost ? 'Compulsory' : 'Optional'}
-                        </button>
-                      </div>
+                      <label className="text-xs font-bold text-[#111D12] block mb-1">Test Cost (₹)</label>
                       <input
                         type="number"
                         value={customCost}
@@ -1227,20 +1061,7 @@ export const LaboratoryLIMS: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                     <div className="sm:col-span-1">
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-bold text-[#2D4530]">Specific Parameter</label>
-                        <button
-                          type="button"
-                          onClick={() => toggleFieldRule('specificParameter')}
-                          className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                            fieldRules.specificParameter
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-stone-100 text-stone-600 border-stone-200'
-                          }`}
-                        >
-                          {fieldRules.specificParameter ? 'Compulsory' : 'Optional'}
-                        </button>
-                      </div>
+                      <label className="text-[11px] font-bold text-[#2D4530] block mb-1">Specific Parameter</label>
                       <input
                         type="text"
                         value={customParamName}
@@ -1250,20 +1071,7 @@ export const LaboratoryLIMS: React.FC = () => {
                       />
                     </div>
                     <div className="sm:col-span-1">
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-bold text-[#2D4530]">Reference Range</label>
-                        <button
-                          type="button"
-                          onClick={() => toggleFieldRule('referenceRange')}
-                          className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                            fieldRules.referenceRange
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-stone-100 text-stone-600 border-stone-200'
-                          }`}
-                        >
-                          {fieldRules.referenceRange ? 'Compulsory' : 'Optional'}
-                        </button>
-                      </div>
+                      <label className="text-[11px] font-bold text-[#2D4530] block mb-1">Reference Range</label>
                       <input
                         type="text"
                         value={customParamNormal}
@@ -1273,20 +1081,7 @@ export const LaboratoryLIMS: React.FC = () => {
                       />
                     </div>
                     <div className="sm:col-span-1">
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-bold text-[#2D4530]">Unit</label>
-                        <button
-                          type="button"
-                          onClick={() => toggleFieldRule('unit')}
-                          className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                            fieldRules.unit
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-stone-100 text-stone-600 border-stone-200'
-                          }`}
-                        >
-                          {fieldRules.unit ? 'Compulsory' : 'Optional'}
-                        </button>
-                      </div>
+                      <label className="text-[11px] font-bold text-[#2D4530] block mb-1">Unit</label>
                       <input
                         type="text"
                         value={customParamUnit}
@@ -1302,17 +1097,6 @@ export const LaboratoryLIMS: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-xs font-bold text-[#111D12]">Referring Clinician</label>
-                    <button
-                      type="button"
-                      onClick={() => toggleFieldRule('referringClinician')}
-                      className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold border transition cursor-pointer select-none ${
-                        fieldRules.referringClinician
-                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                          : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                      }`}
-                    >
-                      {fieldRules.referringClinician ? 'Compulsory' : 'Optional'}
-                    </button>
                   </div>
                   <input
                     type="text"
