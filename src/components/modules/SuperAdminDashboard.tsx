@@ -57,7 +57,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [editHospCity, setEditHospCity] = useState('');
   const [editHospLicense, setEditHospLicense] = useState('');
   const [editHospTagline, setEditHospTagline] = useState('');
-  const [editHospBeds, setEditHospBeds] = useState('50');
+  const [editHospBeds, setEditHospBeds] = useState('0');
   const [editAdminName, setEditAdminName] = useState('');
   const [editAdminEmail, setEditAdminEmail] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
@@ -164,7 +164,7 @@ export const SuperAdminDashboard: React.FC = () => {
     setEditHospCity(hosp.branches?.[0]?.city || 'Metropolis');
     setEditHospLicense(hosp.licenseNumber || '');
     setEditHospTagline(hosp.tagline || '');
-    setEditHospBeds(String(hosp.branches?.[0]?.beds || 50));
+    setEditHospBeds(String(hosp.branches?.[0]?.beds ?? 0));
     setEditAdminName(hosp.primaryAdmin?.name || `${hosp.name} Administrator`);
     setEditAdminEmail(hosp.primaryAdmin?.email || `admin@${hosp.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`);
     setEditAdminPassword('');
@@ -205,7 +205,7 @@ export const SuperAdminDashboard: React.FC = () => {
           id: `br-${activeHospital.id}`,
           name: `${editHospName} Main Wing`,
           city: editHospCity.trim() || 'Metropolis',
-          beds: parseInt(editHospBeds, 10) || 50,
+          beds: parseInt(editHospBeds, 10) || 0,
           activeDoctors: 12
         }];
 

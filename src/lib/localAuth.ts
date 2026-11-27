@@ -168,7 +168,7 @@ export const DEFAULT_LOCAL_HOSPITALS: Tenant[] = [
     tagline: 'Autonomous Clinical Healthcare Network',
     licenseNumber: 'REG-CARE-8842',
     branches: [
-      { id: 'br-main', name: 'Main Multi-Speciality Wing', city: 'Metropolis', beds: 120, activeDoctors: 24 }
+      { id: 'br-main', name: 'Main Multi-Speciality Wing', city: 'Metropolis', beds: 0, activeDoctors: 0 }
     ],
     currentBranchId: 'br-main',
     abdmFacilityId: 'IN-CITYCARE-01',
@@ -508,7 +508,7 @@ export function addLocalHospital(hospital: Partial<Tenant>): Tenant {
     logo: hospital.logo || '🏥',
     tagline: hospital.tagline || 'Autonomous Clinical Healthcare Facility',
     licenseNumber: hospital.licenseNumber || `REG-${Math.floor(1000 + Math.random() * 9000)}`,
-    branches: hospital.branches || [{ id: `br-${id}`, name: 'Main Wing', city: 'Metropolis', beds: 50, activeDoctors: 12 }],
+    branches: hospital.branches || [{ id: `br-${id}`, name: 'Main Wing', city: 'Metropolis', beds: 0, activeDoctors: 0 }],
     currentBranchId: hospital.currentBranchId || `br-${id}`,
     abdmFacilityId: hospital.abdmFacilityId || `IN-${id.toUpperCase()}`,
     nabhAccredited: Boolean(hospital.nabhAccredited),

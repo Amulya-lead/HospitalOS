@@ -47,6 +47,7 @@ import {
 } from '../lib/localAuth';
 import {
   getSupabaseConfig,
+  getSupabaseClient,
   fetchTenantsFromDb,
   upsertTenantInDb,
   upsertTenantImmediatelyInDb,
@@ -112,13 +113,32 @@ export const AdminPortalApp: React.FC = () => {
   const [editHospLicense, setEditHospLicense] = useState('');
   const [editHospTagline, setEditHospTagline] = useState('');
   const [editHospLogo, setEditHospLogo] = useState('🏥');
-  const [editHospBeds, setEditHospBeds] = useState('50');
+  const [editHospBeds, setEditHospBeds] = useState('0');
+  const [liveBedCounts, setLiveBedCounts] = useState<Record<string, number>>({});
   const [editAdminName, setEditAdminName] = useState('');
   const [editAdminEmail, setEditAdminEmail] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
   const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
 
   useEffect(() => {
+    const loadLiveBedCounts = async () => {
+      const client = getSupabaseClient();
+      if (!client) return;
+      try {
+        const { data } = await client.from('beds').select('tenant_id');
+        if (Array.isArray(data)) {
+          const counts: Record<string, number> = {};
+          for (const row of data as { tenant_id?: string }[]) {
+            if (row.tenant_id) {
+              counts[row.tenant_id] = (counts[row.tenant_id] || 0) + 1;
+            }
+          }
+          setLiveBedCounts(counts);
+        }
+      } catch {}
+    };
+
+    loadLiveBedCounts();
     syncSharedDb().then(async () => {
       if (getSupabaseConfig().isConfigured) {
         try {
@@ -274,8 +294,8 @@ export const AdminPortalApp: React.FC = () => {
           id: `br-${editingHospital.id}`,
           name: `${editHospName} Main Wing`,
           city: editHospCity.trim() || 'Metropolis',
-          beds: parseInt(editHospBeds, 10) || 50,
-          activeDoctors: 12
+          beds: parseInt(editHospBeds, 10) || 0,
+          activeDoctors: 0
         }];
 
     const updated = updateLocalHospital(
@@ -341,8 +361,8 @@ export const AdminPortalApp: React.FC = () => {
           id: `br-${Date.now()}`,
           name: 'Main Multi-Speciality Wing',
           city: newHospCity.trim() || 'Regional Center',
-          beds: 60,
-          activeDoctors: 15
+          beds: 0,
+          activeDoctors: 0
         }
       ],
       subscriptionPlan: newHospPlan,
@@ -849,7 +869,17 @@ export const AdminPortalApp: React.FC = () => {
                           <td className="py-4 px-4">
                             <div className="font-bold text-[#111D12]">{hosp.branches?.length || 1} Branches</div>
                             <div className="text-[#2D4530] text-[11px]">
-                              {hosp.branches?.[0]?.beds || 50} Beds &bull; {hospCreds.length} Staff Credentials
+                              {(() => {
+                                if (liveBedCounts[hosp.id] !== undefined) return liveBedCounts[hosp.id];
+                                try {
+                                  const rawBeds = localStorage.getItem(`hospital_beds__${hosp.id}`);
+                                  if (rawBeds) {
+                                    const parsed = JSON.parse(rawBeds);
+                                    if (Array.isArray(parsed)) return parsed.length;
+                                  }
+                                } catch {}
+                                return 0;
+                              })()} Beds &bull; {hospCreds.length} Staff Credentials
                             </div>
                           </td>
 
