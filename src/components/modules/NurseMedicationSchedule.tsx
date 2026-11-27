@@ -134,18 +134,18 @@ export const NurseMedicationSchedule: React.FC = () => {
   const currentTenantId = currentTenant?.id || 'hosp-default';
   const tenantMarKey = `hospital_nursing_mar_records__${currentTenantId}`;
 
-  // Load schedule records from localStorage (scoped per tenant)
+  // Load schedule records from localStorage (scoped per tenant, zero mock data)
   const [scheduleItems, setScheduleItems] = useState<MedicationScheduleItem[]>(() => {
     try {
       const saved = localStorage.getItem(tenantMarKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {
       console.error('Error loading medication schedule:', e);
     }
-    return DEFAULT_SCHEDULE_ITEMS;
+    return [];
   });
 
   // Reload tenant-scoped MAR records when active hospital switches
@@ -154,7 +154,7 @@ export const NurseMedicationSchedule: React.FC = () => {
       const saved = localStorage.getItem(tenantMarKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           setScheduleItems(parsed);
           return;
         }
@@ -162,7 +162,7 @@ export const NurseMedicationSchedule: React.FC = () => {
     } catch (e) {
       console.error('Error reloading medication schedule:', e);
     }
-    setScheduleItems(DEFAULT_SCHEDULE_ITEMS);
+    setScheduleItems([]);
   }, [tenantMarKey]);
 
   // Multi-Computer Cloud Hydration
@@ -766,13 +766,13 @@ export const NurseMedicationSchedule: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Reset all medication doses to the default daily schedule?')) {
-                saveSchedule(DEFAULT_SCHEDULE_ITEMS);
-                showToast('Schedule reset to default morning timetable.');
+              if (window.confirm('Clear all medication schedule entries for this hospital?')) {
+                saveSchedule([]);
+                showToast('Medication schedule cleared.');
               }
             }}
             className="h-9 px-2.5 rounded-xl bg-[#F5F7EC] hover:bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA] text-xs font-bold flex items-center gap-1 transition cursor-pointer"
-            title="Reset to default mock timetable"
+            title="Clear schedule"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reset</span>

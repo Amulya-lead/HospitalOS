@@ -144,18 +144,18 @@ export const InsuranceClaims: React.FC = () => {
   const tenantClaimsKey = `${STORAGE_KEY}__${currentTenant.id || 'default'}`;
   const tenantSchemesKey = `hospitalos_insurance_schemes__${currentTenant.id || 'default'}`;
 
-  // 1. Storage persistence (strictly scoped by active hospital tenant)
+  // 1. Storage persistence (strictly scoped by active hospital tenant, zero mock data)
   const [claims, setClaims] = useState<InsuranceClaimItem[]>(() => {
     try {
       const saved = localStorage.getItem(tenantClaimsKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {
       console.warn('Failed to load insurance claims from localStorage', e);
     }
-    return DEFAULT_INITIAL_CLAIMS;
+    return [];
   });
 
   // Dynamic Insurance Schemes System (scoped per tenant)
@@ -207,13 +207,13 @@ export const InsuranceClaims: React.FC = () => {
       const saved = localStorage.getItem(tenantClaimsKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           setClaims(parsed);
           return;
         }
       }
     } catch { }
-    setClaims(DEFAULT_INITIAL_CLAIMS);
+    setClaims([]);
   }, [tenantClaimsKey]);
 
   useEffect(() => {

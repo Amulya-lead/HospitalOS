@@ -114,7 +114,7 @@ export const NurseShiftHandover: React.FC = () => {
     } catch (e) {
       console.error('Error loading handover notes:', e);
     }
-    return DEFAULT_HANDOVER_NOTES;
+    return [];
   });
 
   // Reload tenant-scoped handover notes when active hospital switches
@@ -123,7 +123,7 @@ export const NurseShiftHandover: React.FC = () => {
       const saved = localStorage.getItem(tenantSbarKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           setNotes(parsed);
           return;
         }
@@ -131,7 +131,7 @@ export const NurseShiftHandover: React.FC = () => {
     } catch (e) {
       console.error('Error reloading handover notes:', e);
     }
-    setNotes(DEFAULT_HANDOVER_NOTES);
+    setNotes([]);
   }, [tenantSbarKey]);
 
   // Cloud Hydration for Multi-Computer Sync
