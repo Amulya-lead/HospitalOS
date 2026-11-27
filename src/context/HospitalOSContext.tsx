@@ -1015,6 +1015,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setInvoices(readTenantStoredList<BillingInvoice>('hospital_invoices', currentTenantId));
     setEquipmentExpenses(readTenantStoredList<EquipmentExpense>('hospital_equipment_expenses', currentTenantId));
     setDeletedRecords(readTenantStoredList<DeletedRecordEntry>('hospital_deleted_vault', currentTenantId));
+    setDailyBackups(loadStoredDailyBackups(currentTenantId));
     setHospitalMembers([]);
     setAuditLogs([]);
     hydratedTablesRef.current.clear();
@@ -1788,6 +1789,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setInvoices([]);
     setLabTests([]);
     setEquipmentExpenses([]);
+    setDailyBackups([]);
     try {
       localStorage.removeItem('hospital_tenants');
       localStorage.removeItem('hospital_tenant_id');
@@ -3495,8 +3497,8 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
-  // Daily Automated Backup & Disaster Recovery Vault
-  const [dailyBackups, setDailyBackups] = useState<HospitalDailyBackupSnapshot[]>(() => loadStoredDailyBackups());
+  // Daily Automated Backup & Disaster Recovery Vault (strictly scoped per tenantId)
+  const [dailyBackups, setDailyBackups] = useState<HospitalDailyBackupSnapshot[]>(() => loadStoredDailyBackups(initialTenantId));
 
   const createBackupSnapshot = (note?: string, isAuto: boolean = false): HospitalDailyBackupSnapshot => {
     const now = new Date();
@@ -3537,7 +3539,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     setDailyBackups(prev => {
       const next = [snap, ...prev.filter(b => b.id !== snap.id)].slice(0, 30);
-      saveStoredDailyBackups(next);
+      saveStoredDailyBackups(next, currentTenantId);
       return next;
     });
 
@@ -3621,7 +3623,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteBackupSnapshot = (backupId: string) => {
     setDailyBackups(prev => {
       const next = prev.filter(b => b.id !== backupId);
-      saveStoredDailyBackups(next);
+      saveStoredDailyBackups(next, currentTenantId);
       return next;
     });
   };
@@ -3641,7 +3643,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       setDailyBackups(prev => {
         const next = [parsed, ...prev.filter(b => b.id !== parsed.id)];
-        saveStoredDailyBackups(next);
+        saveStoredDailyBackups(next, currentTenantId);
         return next;
       });
       restoreBackupSnapshot(parsed.id);
@@ -3708,7 +3710,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         const otherSnaps = prev.filter(b => b.id !== existingId && b.dateKey !== today);
         const next = [updatedSnap, ...otherSnaps].slice(0, 30);
-        saveStoredDailyBackups(next);
+        saveStoredDailyBackups(next, currentTenantId);
         return next;
       });
     }, 400);

@@ -161,20 +161,38 @@ export function saveStoredFieldConfigs(configs: HospitalFieldConfig[]): void {
   } catch { }
 }
 
-export function loadStoredDailyBackups(): HospitalDailyBackupSnapshot[] {
+export function loadStoredDailyBackups(tenantId?: string): HospitalDailyBackupSnapshot[] {
+  if (!tenantId) return [];
+  const scopedKey = `${DAILY_BACKUPS_STORAGE_KEY}__${tenantId}`;
   try {
-    const raw = localStorage.getItem(DAILY_BACKUPS_STORAGE_KEY);
+    const raw = localStorage.getItem(scopedKey);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return parsed.filter(b => !b.tenantId || b.tenantId === tenantId);
+    }
+
+    // One-time migration from legacy unscoped key: only keep snapshots matching this exact tenantId
+    const legacyRaw = localStorage.getItem(DAILY_BACKUPS_STORAGE_KEY);
+    if (legacyRaw) {
+      const parsedLegacy = JSON.parse(legacyRaw);
+      if (Array.isArray(parsedLegacy)) {
+        const ownSnaps = parsedLegacy.filter(b => b && b.tenantId === tenantId);
+        if (ownSnaps.length > 0) {
+          localStorage.setItem(scopedKey, JSON.stringify(ownSnaps));
+        }
+        return ownSnaps;
+      }
     }
   } catch { }
   return [];
 }
 
-export function saveStoredDailyBackups(backups: HospitalDailyBackupSnapshot[]): void {
+export function saveStoredDailyBackups(backups: HospitalDailyBackupSnapshot[], tenantId?: string): void {
+  const scope = tenantId || backups[0]?.tenantId;
+  if (!scope) return;
   try {
-    localStorage.setItem(DAILY_BACKUPS_STORAGE_KEY, JSON.stringify(backups));
+    const scopedOnly = backups.filter(b => !b.tenantId || b.tenantId === scope);
+    localStorage.setItem(`${DAILY_BACKUPS_STORAGE_KEY}__${scope}`, JSON.stringify(scopedOnly));
   } catch { }
 }
 
