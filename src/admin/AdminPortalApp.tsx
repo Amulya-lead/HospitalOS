@@ -25,10 +25,8 @@ import {
   Check,
   X,
   Radio,
-  Edit3,
-  Video
+  Edit3
 } from 'lucide-react';
-import { GroupVideoMeetingModal } from '../components/common/GroupVideoMeetingModal';
 import { Tenant, SubscriptionPlan, TenantAccountStatus, UserRole } from '../types';
 import {
   getLocalHospitals,
@@ -122,7 +120,6 @@ export const AdminPortalApp: React.FC = () => {
   const [editAdminEmail, setEditAdminEmail] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
   const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
-  const [isMeetingOpen, setIsMeetingOpen] = useState(false);
 
   useEffect(() => {
     // Clean up any legacy leaked beds in localStorage on admin.html
@@ -713,15 +710,6 @@ export const AdminPortalApp: React.FC = () => {
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#1D3B23]" />
               <span>Sync Hospital Network</span>
-            </button>
-
-            <button
-              onClick={() => setIsMeetingOpen(true)}
-              className="px-3.5 py-2 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-white/20"
-              title="Start or join a group video conference"
-            >
-              <Video className="w-3.5 h-3.5 text-[#A3E635]" />
-              <span>Group Meeting</span>
             </button>
 
             <button
@@ -1655,15 +1643,6 @@ export const AdminPortalApp: React.FC = () => {
         </div>,
         document.body
       )}
-
-      <GroupVideoMeetingModal
-        isOpen={isMeetingOpen}
-        onClose={() => setIsMeetingOpen(false)}
-        userName="Platform Super Admin"
-        hospitalName="Central Control Plane"
-        targetTenantId="ALL"
-        notifyDoctorsOnStart={true}
-      />
     </div>
   );
 };

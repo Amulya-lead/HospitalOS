@@ -72,7 +72,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     const matchesTenant = (payload: any) =>
       payload &&
       payload.roomCode &&
-      (payload.targetTenantId === 'ALL' || payload.targetTenantId === currentTenant?.id);
+      Boolean(currentTenant?.id) &&
+      payload.targetTenantId === currentTenant?.id;
 
     try {
       const saved = localStorage.getItem('hospitalos_active_doctor_meeting');
