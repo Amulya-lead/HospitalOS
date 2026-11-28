@@ -422,9 +422,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
           onClose={() => setIsDoctorMeetingOpen(false)}
           userName={currentUser.name}
           hospitalName={currentTenant.name}
-          initialRoomCode={doctorMeetingAlert?.roomCode}
+          initialRoomCode={undefined}
           targetTenantId={currentTenant.id}
           notifyDoctorsOnStart={false}
+          canCreateMeeting={false}
           participantEmail={currentUser.email}
         />
       )}

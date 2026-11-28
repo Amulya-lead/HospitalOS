@@ -43,6 +43,7 @@ interface GroupVideoMeetingModalProps {
   initialRoomCode?: string;
   targetTenantId?: string;
   notifyDoctorsOnStart?: boolean;
+  canCreateMeeting?: boolean;
   participantEmail?: string;
 }
 
@@ -103,6 +104,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
   initialRoomCode,
   targetTenantId,
   notifyDoctorsOnStart = true,
+  canCreateMeeting = true,
   participantEmail
 }) => {
   const [roomCode, setRoomCode] = useState(() => initialRoomCode || `HOSP-${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
@@ -596,38 +598,40 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
         {/* Body */}
         {!inCall ? (
-          <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-6 bg-[#FAFBF6]">
-            <div className="p-6 rounded-2xl bg-white border border-[#CBD6BA] space-y-4 shadow-xs">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#1D3B23] text-[11px] font-black uppercase">
-                <Plus className="w-3.5 h-3.5" />
-                <span>Host New Meeting</span>
-              </div>
-              <h4 className="font-display font-black text-base text-[#111D12]">
-                Start Instant Multi-Hospital Video Call
-              </h4>
-              <p className="text-xs text-[#2D4530]">
-                Launch a live room and share the room code with Hospital Admins, Doctors, or Staff on any computer.
-              </p>
-              <div className="p-3 rounded-xl bg-[#F5F8ED] border border-[#CBD6BA] flex items-center justify-between">
-                <span className="text-xs font-mono font-black text-[#1D3B23]">{roomCode}</span>
+          <div className={`p-8 grid gap-6 bg-[#FAFBF6] ${canCreateMeeting ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 max-w-md mx-auto w-full'}`}>
+            {canCreateMeeting && (
+              <div className="p-6 rounded-2xl bg-white border border-[#CBD6BA] space-y-4 shadow-xs">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#1D3B23] text-[11px] font-black uppercase">
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Host New Meeting</span>
+                </div>
+                <h4 className="font-display font-black text-base text-[#111D12]">
+                  Start Instant Hospital Video Call
+                </h4>
+                <p className="text-xs text-[#2D4530]">
+                  Launch a live room and share the room code with your hospital doctors.
+                </p>
+                <div className="p-3 rounded-xl bg-[#F5F8ED] border border-[#CBD6BA] flex items-center justify-between">
+                  <span className="text-xs font-mono font-black text-[#1D3B23]">{roomCode}</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    className="text-xs font-bold text-[#1D3B23] hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={handleCopyInvite}
-                  className="text-xs font-bold text-[#1D3B23] hover:underline flex items-center gap-1 cursor-pointer"
+                  onClick={() => startOrJoinMeeting(roomCode)}
+                  className="w-full py-3 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                  <Video className="w-4 h-4 text-[#A3E635]" />
+                  <span>Start Group Meeting Now</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => startOrJoinMeeting(roomCode)}
-                className="w-full py-3 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Video className="w-4 h-4 text-[#A3E635]" />
-                <span>Start Group Meeting Now</span>
-              </button>
-            </div>
+            )}
 
             <div className="p-6 rounded-2xl bg-white border border-[#CBD6BA] space-y-4 shadow-xs">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E5E8CE] text-[#111D12] text-[11px] font-black uppercase">
@@ -638,7 +642,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
                 Enter Meeting Room Code
               </h4>
               <p className="text-xs text-[#2D4530]">
-                Enter the code shared by Platform Super Admin or another Hospital Administrator to join their conference.
+                Enter the room code shared by Hospital Admin to join the live meeting.
               </p>
               <input
                 type="text"
