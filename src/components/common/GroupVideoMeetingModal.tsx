@@ -49,10 +49,26 @@ interface GroupVideoMeetingModalProps {
 }
 
 const RTC_CONFIG: RTCConfiguration = {
+  iceCandidatePoolSize: 4,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
   ]
+};
+
+const MEDIA_CONSTRAINTS: MediaStreamConstraints = {
+  video: {
+    width: { ideal: 640, max: 640 },
+    height: { ideal: 360, max: 360 },
+    frameRate: { ideal: 20, max: 24 }
+  },
+  audio: {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true
+  }
 };
 
 const RemoteVideoTile: React.FC<{ participant: ParticipantStream }> = ({ participant }) => {
@@ -127,6 +143,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const channelRef = useRef<any>(null);
 
   useEffect(() => {
@@ -195,8 +212,8 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
         localStorage.removeItem('hospitalos_active_doctor_meeting');
         window.dispatchEvent(new CustomEvent('hospitalos:doctor-meeting-ended', { detail: { roomCode } }));
         const client = getSupabaseClient();
-        if (client) {
-          const alertCh = client.channel('hospitalos_doctor_meeting_alerts');
+        if (client && targetTenantId) {
+          const alertCh = client.channel(`hospitalos_doctor_meeting_alerts__${targetTenantId}`);
           alertCh.subscribe((st) => {
             if (st === 'SUBSCRIBED') {
               alertCh.send({ type: 'broadcast', event: 'doctor-meeting-ended', payload: { roomCode } });
@@ -206,6 +223,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
         }
       } catch {}
     }
+    pendingIceRef.current.clear();
     setParticipants([]);
     setScreenSharing(false);
     setInCall(false);
@@ -244,7 +262,17 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => {
-        pc.addTrack(track, localStreamRef.current!);
+        const sender = pc.addTrack(track, localStreamRef.current!);
+        if (track.kind === 'video') {
+          try {
+            const params = sender.getParameters();
+            if (!params.encodings || params.encodings.length === 0) {
+              params.encodings = [{}];
+            }
+            params.encodings[0].maxBitrate = 350000;
+            sender.setParameters(params).catch(() => {});
+          } catch {}
+        }
       });
     }
 
@@ -284,9 +312,12 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      if (pc.connectionState === 'disconnected') {
+        try { pc.restartIce(); } catch {}
+      } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         setParticipants(prev => prev.filter(p => p.peerId !== targetPeerId));
         peersRef.current.delete(targetPeerId);
+        pendingIceRef.current.delete(targetPeerId);
       }
     };
 
@@ -318,13 +349,13 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
     setStatusNote(null);
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia(MEDIA_CONSTRAINTS);
       localStreamRef.current = stream;
       setMicOn(true);
       setCamOn(true);
     } catch {
       try {
-        const audioOnly = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+        const audioOnly = await navigator.mediaDevices.getUserMedia({ video: false, audio: MEDIA_CONSTRAINTS.audio });
         localStreamRef.current = audioOnly;
         setMicOn(true);
         setCamOn(false);
@@ -344,7 +375,8 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
       return;
     }
 
-    const channel = client.channel(`hospitalos_meeting_${cleanCode}`, {
+    const scopedRoomChannel = `hospitalos_meeting_${targetTenantId || 'default'}_${cleanCode}`;
+    const channel = client.channel(scopedRoomChannel, {
       config: { broadcast: { self: false } }
     });
     channelRef.current = channel;
@@ -385,6 +417,11 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
           false
         );
         await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+        const queued = pendingIceRef.current.get(payload.from) || [];
+        for (const cand of queued) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+        }
+        pendingIceRef.current.delete(payload.from);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         channel.send({
@@ -402,13 +439,22 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
         const pc = peersRef.current.get(payload.from);
         if (pc && pc.signalingState !== 'stable') {
           await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          const queued = pendingIceRef.current.get(payload.from) || [];
+          for (const cand of queued) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+          }
+          pendingIceRef.current.delete(payload.from);
         }
       })
       .on('broadcast', { event: 'webrtc-ice' }, async ({ payload }: any) => {
         if (!payload || payload.to !== peerIdRef.current || !payload.candidate) return;
         const pc = peersRef.current.get(payload.from);
-        if (pc) {
+        if (pc && pc.remoteDescription) {
           try { await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch {}
+        } else {
+          const list = pendingIceRef.current.get(payload.from) || [];
+          list.push(payload.candidate);
+          pendingIceRef.current.set(payload.from, list);
         }
       })
       .on('broadcast', { event: 'peer-leave' }, ({ payload }: any) => {
@@ -460,8 +506,8 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
         localStorage.setItem('hospitalos_active_doctor_meeting', JSON.stringify(alertPayload));
         window.dispatchEvent(new CustomEvent('hospitalos:doctor-meeting-alert', { detail: alertPayload }));
       } catch {}
-      if (client) {
-        const alertCh = client.channel('hospitalos_doctor_meeting_alerts');
+      if (client && targetTenantId) {
+        const alertCh = client.channel(`hospitalos_doctor_meeting_alerts__${targetTenantId}`);
         alertCh.subscribe((st) => {
           if (st === 'SUBSCRIBED') {
             alertCh.send({

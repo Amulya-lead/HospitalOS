@@ -110,9 +110,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     window.addEventListener('storage', onStorage);
 
     const client = getSupabaseClient();
-    const channel = client
+    const channel = client && currentTenant?.id
       ? client
-          .channel('hospitalos_doctor_meeting_alerts')
+          .channel(`hospitalos_doctor_meeting_alerts__${currentTenant.id}`)
           .on('broadcast', { event: 'doctor-meeting-alert' }, ({ payload }: any) => {
             if (matchesTenant(payload)) {
               setDoctorMeetingAlert(payload);
