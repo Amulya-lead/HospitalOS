@@ -29,8 +29,10 @@ import {
   Shield,
   ShieldPlus,
   Sparkles,
-  X
+  X,
+  Video
 } from 'lucide-react';
+import { GroupVideoMeetingModal } from '../common/GroupVideoMeetingModal';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
 import { ALL_AVAILABLE_MODULES } from '../../lib/dynamicGovernance';
@@ -57,6 +59,7 @@ export const HospitalAdminDashboard: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffRole, setNewStaffRole] = useState<UserRole>('owner');
+  const [isMeetingOpen, setIsMeetingOpen] = useState(false);
   const [newStaffDept, setNewStaffDept] = useState('Hospital Board of Trustees');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
@@ -317,6 +320,14 @@ export const HospitalAdminDashboard: React.FC = () => {
           >
             <ShieldPlus className="w-4 h-4 text-[#1D3B23]" />
             <span>+ Create Custom Role</span>
+          </button>
+
+          <button
+            onClick={() => setIsMeetingOpen(true)}
+            className="px-5 py-3.5 rounded-2xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
+          >
+            <Video className="w-4 h-4 text-[#A3E635]" />
+            <span>Group Meeting</span>
           </button>
         </div>
       </div>
@@ -996,6 +1007,13 @@ export const HospitalAdminDashboard: React.FC = () => {
         </div>,
         document.body
       )}
+
+      <GroupVideoMeetingModal
+        isOpen={isMeetingOpen}
+        onClose={() => setIsMeetingOpen(false)}
+        userName="Hospital Admin"
+        hospitalName={currentTenant?.name || 'Hospital'}
+      />
     </div>
   );
 };
