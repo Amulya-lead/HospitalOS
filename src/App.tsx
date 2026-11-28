@@ -26,6 +26,7 @@ const DailyTransactionsLedger = React.lazy(() => import('./components/modules/Da
 const AdminDeletionAuditVault = React.lazy(() => import('./components/modules/AdminDeletionAuditVault').then(m => ({ default: m.AdminDeletionAuditVault })));
 const DynamicFormStudio = React.lazy(() => import('./components/modules/DynamicFormStudio').then(m => ({ default: m.DynamicFormStudio })));
 const HospitalDynamicGovernanceDesk = React.lazy(() => import('./components/modules/HospitalDynamicGovernanceDesk').then(m => ({ default: m.HospitalDynamicGovernanceDesk })));
+const MeetingsHub = React.lazy(() => import('./components/modules/MeetingsHub').then(m => ({ default: m.MeetingsHub })));
 
 const ModuleLoader = () => (
   <div className="space-y-5 glide-enter p-1">
@@ -155,6 +156,8 @@ const MainAppContent: React.FC = () => {
 
     switch (effectiveModule) {
       case 'admin_payroll': return <HospitalAdminDashboard />;
+      case 'group_meeting': return <MeetingsHub />;
+      case 'meetings': return <MeetingsHub />;
       case 'form_builder': return <DynamicFormStudio />;
       case 'deletion_audit': return <AdminDeletionAuditVault />;
       case 'governance_customizer': return <HospitalDynamicGovernanceDesk />;

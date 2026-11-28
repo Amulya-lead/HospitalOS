@@ -579,7 +579,9 @@ export type NavigationModule =
   | 'patient_portal'
   | 'medication_schedule'
   | 'shift_handover'
-  | 'form_builder';
+  | 'form_builder'
+  | 'group_meeting'
+  | 'meetings';
 
 export type RoleModuleMap = Record<UserRole, NavigationModule[]>;
 

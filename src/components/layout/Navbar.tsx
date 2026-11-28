@@ -23,6 +23,7 @@ import { UserRole } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
 import { GroupVideoMeetingModal } from '../common/GroupVideoMeetingModal';
 import { getSupabaseClient } from '../../lib/supabase';
+import { recordMeetingStarted, recordMeetingEnded } from '../../lib/meetingHistory';
 
 interface NavbarProps {
   onNavigateHome: () => void;
@@ -113,10 +114,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
       ? client
           .channel('hospitalos_doctor_meeting_alerts')
           .on('broadcast', { event: 'doctor-meeting-alert' }, ({ payload }: any) => {
-            if (matchesTenant(payload)) setDoctorMeetingAlert(payload);
+            if (matchesTenant(payload)) {
+              setDoctorMeetingAlert(payload);
+              if (currentTenant?.id) {
+                recordMeetingStarted(currentTenant.id, {
+                  roomCode: payload.roomCode,
+                  hostName: payload.hostName,
+                  hospitalName: payload.hospitalName,
+                  startedAt: payload.startedAt
+                });
+              }
+            }
           })
           .on('broadcast', { event: 'doctor-meeting-ended' }, ({ payload }: any) => {
             setDoctorMeetingAlert(prev => (prev && payload?.roomCode === prev.roomCode ? null : prev));
+            if (currentTenant?.id && payload?.roomCode) {
+              recordMeetingEnded(currentTenant.id, payload.roomCode);
+            }
           })
           .subscribe()
       : null;
@@ -411,6 +425,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
           initialRoomCode={doctorMeetingAlert?.roomCode}
           targetTenantId={currentTenant.id}
           notifyDoctorsOnStart={false}
+          participantEmail={currentUser.email}
         />
       )}
 

@@ -673,13 +673,15 @@ export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
   ],
   admin: [
     'admin_payroll',
+    'group_meeting',
     'form_builder',
     'deletion_audit',
     'governance_customizer'
   ],
   doctor: [
     'doctors',
-    'patients'
+    'patients',
+    'meetings'
   ],
   nurse: [
     'operations',
@@ -1562,10 +1564,11 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return ['daily_transactions', 'salaries'];
     }
 
-    // Admin portal: Strictly administrative governance desks only
+    // Admin portal: Strictly administrative governance desks + Group Meeting
     if (role === 'admin') {
       return [
         'admin_payroll',
+        'group_meeting',
         'form_builder',
         'deletion_audit',
         'governance_customizer'
@@ -1585,6 +1588,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else {
         mods = ROLE_ALLOWED_MODULES[role] || ['patients'];
       }
+    }
+    if (role === 'doctor' && !mods.includes('meetings')) {
+      return [...mods, 'meetings'];
     }
     return mods;
   };

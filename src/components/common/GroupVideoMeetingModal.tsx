@@ -16,6 +16,7 @@ import {
   Plus
 } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabase';
+import { recordMeetingStarted, recordMeetingJoined, recordMeetingEnded } from '../../lib/meetingHistory';
 
 interface ParticipantStream {
   peerId: string;
@@ -42,6 +43,7 @@ interface GroupVideoMeetingModalProps {
   initialRoomCode?: string;
   targetTenantId?: string;
   notifyDoctorsOnStart?: boolean;
+  participantEmail?: string;
 }
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -100,7 +102,8 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
   hospitalName,
   initialRoomCode,
   targetTenantId,
-  notifyDoctorsOnStart = true
+  notifyDoctorsOnStart = true,
+  participantEmail
 }) => {
   const [roomCode, setRoomCode] = useState(() => initialRoomCode || `HOSP-${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
   const [joinCodeInput, setJoinCodeInput] = useState(initialRoomCode || '');
@@ -156,6 +159,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
       channelRef.current = null;
     }
     if (notifyDoctorsOnStart) {
+      if (targetTenantId) recordMeetingEnded(targetTenantId, roomCode);
       try {
         localStorage.removeItem('hospitalos_active_doctor_meeting');
         window.dispatchEvent(new CustomEvent('hospitalos:doctor-meeting-ended', { detail: { roomCode } }));
@@ -402,8 +406,15 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
     setInCall(true);
 
-    // Notify ONLY Doctors across the hospital / platform that a group meeting is live
+    // Notify ONLY Doctors across the hospital that a group meeting is live
     if (notifyDoctorsOnStart) {
+      if (targetTenantId) {
+        recordMeetingStarted(targetTenantId, {
+          roomCode: cleanCode,
+          hostName: userName,
+          hospitalName
+        });
+      }
       const alertPayload = {
         roomCode: cleanCode,
         hostName: userName,
@@ -428,6 +439,8 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
           }
         });
       }
+    } else if (targetTenantId && participantEmail) {
+      recordMeetingJoined(targetTenantId, cleanCode, participantEmail);
     }
   };
 

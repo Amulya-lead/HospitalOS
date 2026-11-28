@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Users, 
   Stethoscope, 
@@ -27,9 +27,11 @@ import {
   Sun,
   MapPin,
   Activity,
-  Heart
+  Heart,
+  Video
 } from 'lucide-react';
 import { useHospitalOS, NavigationModule } from '../../context/HospitalOSContext';
+import { getMeetingHistory } from '../../lib/meetingHistory';
 
 interface SidebarItem {
   id: NavigationModule;
@@ -144,7 +146,7 @@ const DESK_ICON_ACCENTS: Partial<Record<NavigationModule, { active: string; idle
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
-  const { activeModule, setActiveModule, metrics, currentRole, getAllowedModulesForRole, injections } = useHospitalOS();
+  const { activeModule, setActiveModule, metrics, currentRole, currentTenant, getAllowedModulesForRole, injections } = useHospitalOS();
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
@@ -165,6 +167,26 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
   };
 
   const allowedModules = getAllowedModulesForRole(currentRole);
+  const [hasLiveMeeting, setHasLiveMeeting] = useState(false);
+
+  useEffect(() => {
+    const checkLive = () => {
+      const tid = currentTenant?.id || '';
+      const live = getMeetingHistory(tid).some(m => m.status === 'live');
+      setHasLiveMeeting(live);
+    };
+    checkLive();
+    window.addEventListener('hospitalos:meeting-history-updated', checkLive);
+    window.addEventListener('hospitalos:doctor-meeting-alert', checkLive);
+    window.addEventListener('hospitalos:doctor-meeting-ended', checkLive);
+    window.addEventListener('storage', checkLive);
+    return () => {
+      window.removeEventListener('hospitalos:meeting-history-updated', checkLive);
+      window.removeEventListener('hospitalos:doctor-meeting-alert', checkLive);
+      window.removeEventListener('hospitalos:doctor-meeting-ended', checkLive);
+      window.removeEventListener('storage', checkLive);
+    };
+  }, [currentTenant?.id]);
 
   const allNavItems: SidebarItem[] = [
     {
@@ -174,6 +196,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       icon: ShieldCheck,
       badge: 'Admin Desk',
       badgeColor: 'bg-[#1D3B23] text-white'
+    },
+    {
+      id: 'group_meeting',
+      label: 'Group Meeting',
+      sublabel: 'Host Doctor Video Conference',
+      icon: Video,
+      badge: hasLiveMeeting ? 'LIVE' : 'Video',
+      badgeColor: hasLiveMeeting ? 'bg-emerald-600 text-white animate-pulse' : 'bg-[#1D3B23] text-white'
     },
     {
       id: 'form_builder',
@@ -206,6 +236,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       icon: Users,
       badge: `${metrics.totalPatientsToday}`,
       badgeColor: 'bg-[#E5E8CE] text-[#111D12]'
+    },
+    {
+      id: 'meetings',
+      label: 'Meetings',
+      sublabel: 'Live Calls & History',
+      icon: Video,
+      badge: hasLiveMeeting ? 'LIVE' : 'History',
+      badgeColor: hasLiveMeeting ? 'bg-emerald-600 text-white animate-pulse' : 'bg-[#E5E8CE] text-[#111D12]'
     },
     {
       id: 'operations',
