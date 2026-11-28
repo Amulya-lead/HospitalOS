@@ -620,11 +620,6 @@ export const DoctorManagement: React.FC = () => {
                 : 'All Hospital Departments'}
             </span>
           </div>
-          {effectiveDoctorDept !== 'ALL' && (
-            <span className="text-xs font-semibold text-[#2D4530]">
-              &bull; Only <strong>{effectiveDoctorDept}</strong> doctor sees these patients and prescriptions
-            </span>
-          )}
         </div>
 
         {/* Quick Department Filter Chips */}
