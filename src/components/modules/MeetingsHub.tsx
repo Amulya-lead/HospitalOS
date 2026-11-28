@@ -194,6 +194,7 @@ export const MeetingsHub: React.FC = () => {
         targetTenantId={tenantId}
         notifyDoctorsOnStart={!isDoctor}
         canCreateMeeting={!isDoctor}
+        canJoinMeeting={isDoctor}
         participantEmail={currentUser?.email}
       />
     </div>

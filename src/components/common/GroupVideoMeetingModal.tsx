@@ -44,6 +44,7 @@ interface GroupVideoMeetingModalProps {
   targetTenantId?: string;
   notifyDoctorsOnStart?: boolean;
   canCreateMeeting?: boolean;
+  canJoinMeeting?: boolean;
   participantEmail?: string;
 }
 
@@ -105,6 +106,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
   targetTenantId,
   notifyDoctorsOnStart = true,
   canCreateMeeting = true,
+  canJoinMeeting = true,
   participantEmail
 }) => {
   const [roomCode, setRoomCode] = useState(() => initialRoomCode || `HOSP-${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
@@ -567,7 +569,13 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
                 HospitalOS Group Video Conference
               </h3>
               <p className="text-xs text-white/80">
-                {inCall ? `Room: ${roomCode} · ${participants.length + 1} Connected` : 'Start an instant group meeting or join with a room code'}
+                {inCall
+                  ? `Room: ${roomCode} · ${participants.length + 1} Connected`
+                  : canCreateMeeting && !canJoinMeeting
+                  ? 'Start a live video conference for your hospital doctors'
+                  : !canCreateMeeting && canJoinMeeting
+                  ? 'Enter the room code to join the live meeting'
+                  : 'Start an instant group meeting or join with a room code'}
               </p>
             </div>
           </div>
@@ -598,7 +606,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
         {/* Body */}
         {!inCall ? (
-          <div className={`p-8 grid gap-6 bg-[#FAFBF6] ${canCreateMeeting ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 max-w-md mx-auto w-full'}`}>
+          <div className={`p-8 grid gap-6 bg-[#FAFBF6] ${canCreateMeeting && canJoinMeeting ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 max-w-md mx-auto w-full'}`}>
             {canCreateMeeting && (
               <div className="p-6 rounded-2xl bg-white border border-[#CBD6BA] space-y-4 shadow-xs">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#1D3B23] text-[11px] font-black uppercase">
@@ -633,34 +641,36 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
               </div>
             )}
 
-            <div className="p-6 rounded-2xl bg-white border border-[#CBD6BA] space-y-4 shadow-xs">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E5E8CE] text-[#111D12] text-[11px] font-black uppercase">
-                <Users className="w-3.5 h-3.5" />
-                <span>Join Existing Room</span>
+            {canJoinMeeting && (
+              <div className="p-6 rounded-2xl bg-white border border-[#CBD6BA] space-y-4 shadow-xs">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E5E8CE] text-[#111D12] text-[11px] font-black uppercase">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Join Existing Room</span>
+                </div>
+                <h4 className="font-display font-black text-base text-[#111D12]">
+                  Enter Meeting Room Code
+                </h4>
+                <p className="text-xs text-[#2D4530]">
+                  Enter the room code shared by Hospital Admin to join the live meeting.
+                </p>
+                <input
+                  type="text"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="e.g. HOSP-A1B2"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFBF6] border border-[#CBD6BA] text-xs font-mono font-bold text-[#111D12] uppercase focus:outline-none focus:border-[#1D3B23]"
+                />
+                <button
+                  type="button"
+                  disabled={!joinCodeInput.trim()}
+                  onClick={() => startOrJoinMeeting(joinCodeInput)}
+                  className="w-full py-3 rounded-xl bg-[#2D5436] hover:bg-[#1D3B23] disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Join Group Meeting</span>
+                </button>
               </div>
-              <h4 className="font-display font-black text-base text-[#111D12]">
-                Enter Meeting Room Code
-              </h4>
-              <p className="text-xs text-[#2D4530]">
-                Enter the room code shared by Hospital Admin to join the live meeting.
-              </p>
-              <input
-                type="text"
-                value={joinCodeInput}
-                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                placeholder="e.g. HOSP-A1B2"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAFBF6] border border-[#CBD6BA] text-xs font-mono font-bold text-[#111D12] uppercase focus:outline-none focus:border-[#1D3B23]"
-              />
-              <button
-                type="button"
-                disabled={!joinCodeInput.trim()}
-                onClick={() => startOrJoinMeeting(joinCodeInput)}
-                className="w-full py-3 rounded-xl bg-[#2D5436] hover:bg-[#1D3B23] disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Users className="w-4 h-4" />
-                <span>Join Group Meeting</span>
-              </button>
-            </div>
+            )}
           </div>
         ) : (
           <div className="flex-1 flex flex-col min-h-0 bg-[#0A140D]">
