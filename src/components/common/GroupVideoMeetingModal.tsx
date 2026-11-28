@@ -134,18 +134,45 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
   const cleanupCall = () => {
     peersRef.current.forEach(pc => {
-      try { pc.close(); } catch {}
+      try {
+        pc.getSenders().forEach(sender => {
+          try {
+            if (sender.track) {
+              sender.track.enabled = false;
+              sender.track.stop();
+            }
+          } catch {}
+        });
+        pc.close();
+      } catch {}
     });
     peersRef.current.clear();
 
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(t => t.stop());
-      localStreamRef.current = null;
+    const stopStream = (stream: MediaStream | null) => {
+      if (!stream) return;
+      stream.getTracks().forEach(t => {
+        try {
+          t.enabled = false;
+          t.stop();
+        } catch {}
+      });
+    };
+
+    if (localVideoRef.current) {
+      try {
+        const attached = localVideoRef.current.srcObject as MediaStream | null;
+        stopStream(attached);
+        localVideoRef.current.pause();
+        localVideoRef.current.srcObject = null;
+        localVideoRef.current.load();
+      } catch {}
     }
-    if (screenStreamRef.current) {
-      screenStreamRef.current.getTracks().forEach(t => t.stop());
-      screenStreamRef.current = null;
-    }
+
+    stopStream(localStreamRef.current);
+    localStreamRef.current = null;
+
+    stopStream(screenStreamRef.current);
+    screenStreamRef.current = null;
     if (channelRef.current) {
       try {
         channelRef.current.send({
@@ -184,10 +211,13 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
     if (!isOpen && inCall) {
       cleanupCall();
     }
+  }, [isOpen, inCall]);
+
+  useEffect(() => {
     return () => {
-      if (!isOpen) cleanupCall();
+      cleanupCall();
     };
-  }, [isOpen]);
+  }, []);
 
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) {
@@ -756,7 +786,10 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
               <button
                 type="button"
-                onClick={cleanupCall}
+                onClick={() => {
+                  cleanupCall();
+                  onClose();
+                }}
                 className="px-5 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black flex items-center gap-2 transition cursor-pointer"
               >
                 <PhoneOff className="w-4 h-4" />
