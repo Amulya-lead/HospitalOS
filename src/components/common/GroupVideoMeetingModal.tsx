@@ -40,6 +40,8 @@ interface GroupVideoMeetingModalProps {
   userName: string;
   hospitalName: string;
   initialRoomCode?: string;
+  targetTenantId?: string;
+  notifyDoctorsOnStart?: boolean;
 }
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -96,7 +98,9 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
   onClose,
   userName,
   hospitalName,
-  initialRoomCode
+  initialRoomCode,
+  targetTenantId,
+  notifyDoctorsOnStart = true
 }) => {
   const [roomCode, setRoomCode] = useState(() => initialRoomCode || `HOSP-${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
   const [joinCodeInput, setJoinCodeInput] = useState(initialRoomCode || '');
@@ -150,6 +154,22 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
         client?.removeChannel(channelRef.current);
       } catch {}
       channelRef.current = null;
+    }
+    if (notifyDoctorsOnStart) {
+      try {
+        localStorage.removeItem('hospitalos_active_doctor_meeting');
+        window.dispatchEvent(new CustomEvent('hospitalos:doctor-meeting-ended', { detail: { roomCode } }));
+        const client = getSupabaseClient();
+        if (client) {
+          const alertCh = client.channel('hospitalos_doctor_meeting_alerts');
+          alertCh.subscribe((st) => {
+            if (st === 'SUBSCRIBED') {
+              alertCh.send({ type: 'broadcast', event: 'doctor-meeting-ended', payload: { roomCode } });
+              setTimeout(() => { try { client.removeChannel(alertCh); } catch {} }, 800);
+            }
+          });
+        }
+      } catch {}
     }
     setParticipants([]);
     setScreenSharing(false);
@@ -381,6 +401,34 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
       });
 
     setInCall(true);
+
+    // Notify ONLY Doctors across the hospital / platform that a group meeting is live
+    if (notifyDoctorsOnStart) {
+      const alertPayload = {
+        roomCode: cleanCode,
+        hostName: userName,
+        hospitalName,
+        targetTenantId: targetTenantId || 'ALL',
+        startedAt: new Date().toISOString()
+      };
+      try {
+        localStorage.setItem('hospitalos_active_doctor_meeting', JSON.stringify(alertPayload));
+        window.dispatchEvent(new CustomEvent('hospitalos:doctor-meeting-alert', { detail: alertPayload }));
+      } catch {}
+      if (client) {
+        const alertCh = client.channel('hospitalos_doctor_meeting_alerts');
+        alertCh.subscribe((st) => {
+          if (st === 'SUBSCRIBED') {
+            alertCh.send({
+              type: 'broadcast',
+              event: 'doctor-meeting-alert',
+              payload: alertPayload
+            });
+            setTimeout(() => { try { client.removeChannel(alertCh); } catch {} }, 1500);
+          }
+        });
+      }
+    }
   };
 
   const toggleMic = () => {

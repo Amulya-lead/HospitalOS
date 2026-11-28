@@ -1013,6 +1013,8 @@ export const HospitalAdminDashboard: React.FC = () => {
         onClose={() => setIsMeetingOpen(false)}
         userName="Hospital Admin"
         hospitalName={currentTenant?.name || 'Hospital'}
+        targetTenantId={currentTenant?.id}
+        notifyDoctorsOnStart={true}
       />
     </div>
   );

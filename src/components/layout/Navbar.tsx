@@ -15,11 +15,14 @@ import {
   X,
   Radio,
   Sparkles,
-  Layers
+  Layers,
+  Video
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole } from '../../types';
 import { BrandLogo } from '../common/BrandLogo';
+import { GroupVideoMeetingModal } from '../common/GroupVideoMeetingModal';
+import { getSupabaseClient } from '../../lib/supabase';
 
 interface NavbarProps {
   onNavigateHome: () => void;
@@ -49,7 +52,83 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
+  const [doctorMeetingAlert, setDoctorMeetingAlert] = useState<{
+    roomCode: string;
+    hostName: string;
+    hospitalName: string;
+    targetTenantId: string;
+    startedAt: string;
+  } | null>(null);
+  const [isDoctorMeetingOpen, setIsDoctorMeetingOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
+
+  // Doctor-only live video conference notification listener
+  useEffect(() => {
+    if (currentRole !== 'doctor') {
+      setDoctorMeetingAlert(null);
+      return;
+    }
+
+    const matchesTenant = (payload: any) =>
+      payload &&
+      payload.roomCode &&
+      (payload.targetTenantId === 'ALL' || payload.targetTenantId === currentTenant?.id);
+
+    try {
+      const saved = localStorage.getItem('hospitalos_active_doctor_meeting');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (matchesTenant(parsed)) setDoctorMeetingAlert(parsed);
+      }
+    } catch {}
+
+    const onLocalAlert = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (matchesTenant(detail)) setDoctorMeetingAlert(detail);
+    };
+    const onLocalEnded = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      setDoctorMeetingAlert(prev => (prev && detail?.roomCode === prev.roomCode ? null : prev));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'hospitalos_active_doctor_meeting') {
+        if (!e.newValue) {
+          setDoctorMeetingAlert(null);
+        } else {
+          try {
+            const parsed = JSON.parse(e.newValue);
+            if (matchesTenant(parsed)) setDoctorMeetingAlert(parsed);
+          } catch {}
+        }
+      }
+    };
+
+    window.addEventListener('hospitalos:doctor-meeting-alert', onLocalAlert);
+    window.addEventListener('hospitalos:doctor-meeting-ended', onLocalEnded);
+    window.addEventListener('storage', onStorage);
+
+    const client = getSupabaseClient();
+    const channel = client
+      ? client
+          .channel('hospitalos_doctor_meeting_alerts')
+          .on('broadcast', { event: 'doctor-meeting-alert' }, ({ payload }: any) => {
+            if (matchesTenant(payload)) setDoctorMeetingAlert(payload);
+          })
+          .on('broadcast', { event: 'doctor-meeting-ended' }, ({ payload }: any) => {
+            setDoctorMeetingAlert(prev => (prev && payload?.roomCode === prev.roomCode ? null : prev));
+          })
+          .subscribe()
+      : null;
+
+    return () => {
+      window.removeEventListener('hospitalos:doctor-meeting-alert', onLocalAlert);
+      window.removeEventListener('hospitalos:doctor-meeting-ended', onLocalEnded);
+      window.removeEventListener('storage', onStorage);
+      if (channel && client) {
+        try { client.removeChannel(channel); } catch {}
+      }
+    };
+  }, [currentRole, currentTenant?.id]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -283,6 +362,56 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
           </div>
         </div>
       </header>
+
+      {/* Doctor-Only Live Group Meeting / Video Conference Notification */}
+      {currentRole === 'doctor' && doctorMeetingAlert && (
+        <div className="bg-gradient-to-r from-[#112415] via-[#1D3B23] to-[#24482B] text-white px-4 py-2.5 border-b border-[#A3E635]/30 shadow-md">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#A3E635] opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#A3E635]"></span>
+              </span>
+              <Video className="w-4 h-4 text-[#A3E635] shrink-0" />
+              <span className="font-black">Group Video Conference Live:</span>
+              <span className="text-white/90">
+                {doctorMeetingAlert.hostName} ({doctorMeetingAlert.hospitalName}) · Room{' '}
+                <strong className="font-mono text-[#A3E635]">{doctorMeetingAlert.roomCode}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsDoctorMeetingOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-[#A3E635] hover:bg-[#bef264] text-[#111D12] text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Video className="w-3.5 h-3.5" />
+                <span>Join Meeting</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDoctorMeetingAlert(null)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {currentRole === 'doctor' && (
+        <GroupVideoMeetingModal
+          isOpen={isDoctorMeetingOpen}
+          onClose={() => setIsDoctorMeetingOpen(false)}
+          userName={currentUser.name}
+          hospitalName={currentTenant.name}
+          initialRoomCode={doctorMeetingAlert?.roomCode}
+          targetTenantId={currentTenant.id}
+          notifyDoctorsOnStart={false}
+        />
+      )}
 
       {/* ================= MODAL: MULTI-HOSPITAL OVER-THE-AIR UPDATE CENTER ================= */}
       {isUpdateModalOpen && createPortal(

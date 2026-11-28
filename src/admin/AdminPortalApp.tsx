@@ -1661,6 +1661,8 @@ export const AdminPortalApp: React.FC = () => {
         onClose={() => setIsMeetingOpen(false)}
         userName="Platform Super Admin"
         hospitalName="Central Control Plane"
+        targetTenantId="ALL"
+        notifyDoctorsOnStart={true}
       />
     </div>
   );
