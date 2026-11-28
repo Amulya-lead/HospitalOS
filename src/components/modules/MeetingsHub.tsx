@@ -13,6 +13,7 @@ export const MeetingsHub: React.FC = () => {
   const [history, setHistory] = useState<HospitalMeetingRecord[]>(() => getMeetingHistory(tenantId));
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedRoomCode, setSelectedRoomCode] = useState<string | undefined>(undefined);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
 
   useEffect(() => {
     const refresh = () => setHistory(getMeetingHistory(tenantId));
@@ -61,7 +62,7 @@ export const MeetingsHub: React.FC = () => {
           </p>
         </div>
 
-        {!isDoctor && (
+        {!isDoctor ? (
           <button
             type="button"
             onClick={handleStartNew}
@@ -70,6 +71,32 @@ export const MeetingsHub: React.FC = () => {
             <Plus className="w-4 h-4" />
             <span>Start Group Meeting</span>
           </button>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const code = joinCodeInput.trim().toUpperCase();
+              if (!code) return;
+              handleJoinRoom(code);
+            }}
+            className="flex items-center gap-2 shrink-0"
+          >
+            <input
+              type="text"
+              value={joinCodeInput}
+              onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+              placeholder="Enter Room Code (e.g. HOSP-XXXX)"
+              className="px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/25 text-white placeholder:text-white/60 text-xs font-mono font-bold uppercase focus:outline-none focus:border-[#A3E635] w-56"
+            />
+            <button
+              type="submit"
+              disabled={!joinCodeInput.trim()}
+              className="px-4 py-2.5 rounded-xl bg-[#A3E635] hover:bg-[#bef264] disabled:opacity-50 text-[#111D12] text-xs font-black flex items-center gap-1.5 shadow-md transition cursor-pointer"
+            >
+              <Video className="w-4 h-4" />
+              <span>Join with Code</span>
+            </button>
+          </form>
         )}
       </div>
 
