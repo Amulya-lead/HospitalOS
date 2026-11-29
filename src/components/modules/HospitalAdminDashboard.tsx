@@ -33,12 +33,16 @@ import {
   Edit3,
   MapPin,
   Phone,
-  Bell
+  Bell,
+  MessageSquare,
+  Printer
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
 import { ALL_AVAILABLE_MODULES } from '../../lib/dynamicGovernance';
 import { getSuspiciousActivities, SuspiciousActivityEntry } from '../../lib/securityAudit';
+import { ChatMessageItem, formatDuration, loadChatMessages } from '../../lib/chatStore';
+import { printTabularReport } from '../../lib/printTabular';
 import {
   getLocalCredentials,
   addLocalCredential,
@@ -126,6 +130,10 @@ export const HospitalAdminDashboard: React.FC = () => {
       return [];
     }
   });
+  const [monitoredChats, setMonitoredChats] = useState<ChatMessageItem[]>(() =>
+    loadChatMessages(currentTenant?.id || '')
+  );
+  const [chatMonitorSearch, setChatMonitorSearch] = useState('');
 
   useEffect(() => {
     syncSharedDb().then(() => setRefreshKey(k => k + 1));
@@ -134,6 +142,7 @@ export const HospitalAdminDashboard: React.FC = () => {
   useEffect(() => {
     const tid = currentTenant?.id || '';
     const reload = () => setSuspiciousEvents(getSuspiciousActivities(tid));
+    const reloadChats = () => setMonitoredChats(loadChatMessages(tid));
     const reloadUpdates = () => {
       try {
         const raw = localStorage.getItem('hospitalos_received_update_history');
@@ -143,15 +152,20 @@ export const HospitalAdminDashboard: React.FC = () => {
       }
     };
     reload();
+    reloadChats();
     reloadUpdates();
     window.addEventListener('hospitalos:suspicious-activity', reload);
     window.addEventListener('hospitalos:update-notification', reloadUpdates);
+    window.addEventListener('hospitalos:chat-updated', reloadChats);
     window.addEventListener('storage', reload);
+    window.addEventListener('storage', reloadChats);
     window.addEventListener('storage', reloadUpdates);
     return () => {
       window.removeEventListener('hospitalos:suspicious-activity', reload);
       window.removeEventListener('hospitalos:update-notification', reloadUpdates);
+      window.removeEventListener('hospitalos:chat-updated', reloadChats);
       window.removeEventListener('storage', reload);
+      window.removeEventListener('storage', reloadChats);
       window.removeEventListener('storage', reloadUpdates);
     };
   }, [currentTenant?.id]);
@@ -881,6 +895,154 @@ export const HospitalAdminDashboard: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Team Chat Monitoring & Audit Log */}
+      {(() => {
+        const q = chatMonitorSearch.trim().toLowerCase();
+        const filteredChats = [...monitoredChats]
+          .reverse()
+          .filter(m => {
+            if (!q) return true;
+            return (
+              m.fromName.toLowerCase().includes(q) ||
+              m.fromEmail.toLowerCase().includes(q) ||
+              m.toEmail.toLowerCase().includes(q) ||
+              (m.groupName || '').toLowerCase().includes(q) ||
+              m.text.toLowerCase().includes(q)
+            );
+          });
+
+        return (
+          <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-[#CBD6BA] shadow-[0_12px_40px_-12px_rgba(29,59,35,0.08)] overflow-hidden">
+            <div className="p-5 sm:p-6 border-b border-[#CBD6BA]/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-gradient-to-r from-[#F4F7EE] via-white to-white">
+              <div className="flex items-center gap-2.5">
+                <MessageSquare className="w-5 h-5 text-[#1D3B23]" />
+                <div>
+                  <h2 className="font-display font-black text-base text-[#0E1D11] tracking-tight">
+                    Team Chat Monitoring &amp; Audit Log
+                  </h2>
+                  <p className="text-xs text-[#2D4530] font-medium mt-0.5">
+                    Live oversight of all staff &amp; group conversations within {currentTenant?.name || 'this hospital'}.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#2D4530]/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={chatMonitorSearch}
+                    onChange={e => setChatMonitorSearch(e.target.value)}
+                    placeholder="Filter sender, group, text..."
+                    className="h-9 pl-8 pr-3 rounded-xl bg-white border border-[#CBD6BA] text-xs font-medium focus:outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    printTabularReport({
+                      hospitalName: currentTenant?.name || 'HospitalOS',
+                      title: 'Team Chat Monitoring Audit Log',
+                      subtitle: `Total Messages: ${filteredChats.length}`,
+                      columns: [
+                        { label: 'Timestamp', width: '18%' },
+                        { label: 'From', width: '18%' },
+                        { label: 'To / Group', width: '18%' },
+                        { label: 'Message / Attachment', width: '36%' },
+                        { label: 'Type', width: '10%' }
+                      ],
+                      rows: filteredChats.map(m => [
+                        new Date(m.sentAt).toLocaleString(),
+                        `${m.fromName} (${m.fromRole})`,
+                        m.groupName ? `Group: ${m.groupName}` : m.toEmail,
+                        m.text || (m.voiceNote ? `Voice Note (${formatDuration(m.voiceNote.durationSec)})` : (m.attachments || []).map(a => a.name).join(', ')),
+                        m.forwarded ? 'Forwarded' : m.voiceNote ? 'Voice' : m.attachments?.length ? 'File' : 'Text'
+                      ])
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-xl bg-[#1D3B23] hover:bg-[#132817] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Log</span>
+                </button>
+                <span className="text-xs font-black text-[#1D3B23] bg-[#E5E8CE] px-3 py-1.5 rounded-full border border-[#CBD6BA]">
+                  {filteredChats.length} Messages
+                </span>
+              </div>
+            </div>
+
+            {filteredChats.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#2D4530]">
+                No team chat messages recorded yet for {currentTenant?.name || 'this hospital'}.
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#FAFBF6] text-[#2D4530] uppercase font-bold tracking-wider text-[10.5px] border-b border-[#CBD6BA]/60 sticky top-0">
+                    <tr>
+                      <th className="py-3 px-5">Timestamp</th>
+                      <th className="py-3 px-5">From</th>
+                      <th className="py-3 px-5">To / Group</th>
+                      <th className="py-3 px-5">Message / Media</th>
+                      <th className="py-3 px-5 text-right">Tags</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#CBD6BA]/40">
+                    {filteredChats.slice(0, 100).map(m => (
+                      <tr key={m.id} className="hover:bg-[#F8FAF5] transition">
+                        <td className="py-3 px-5 font-mono text-[11px] text-[#111D12] whitespace-nowrap">
+                          {new Date(m.sentAt).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-5">
+                          <span className="font-bold text-[#111D12] block">{m.fromName}</span>
+                          <span className="text-[10px] uppercase font-bold text-[#2D4530]">
+                            {m.fromRole === 'admin' ? 'Director' : m.fromRole}
+                          </span>
+                        </td>
+                        <td className="py-3 px-5 font-medium text-[#111D12]">
+                          {m.groupName ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                              Group: {m.groupName}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-[11px]">{m.toEmail}</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-5 text-[#111D12] max-w-md break-words">
+                          {m.text && <span>{m.text}</span>}
+                          {m.voiceNote && (
+                            <span className="inline-block ml-1 px-2 py-0.5 rounded bg-[#E5E8CE] text-[#1D3B23] text-[10px] font-bold">
+                              Voice ({formatDuration(m.voiceNote.durationSec)})
+                            </span>
+                          )}
+                          {m.attachments && m.attachments.length > 0 && (
+                            <span className="inline-block ml-1 px-2 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200 text-[10px] font-bold">
+                              {m.attachments.map(a => a.name).join(', ')}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-5 text-right whitespace-nowrap space-x-1">
+                          {m.forwarded && (
+                            <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-bold">
+                              Forwarded
+                            </span>
+                          )}
+                          {m.pinned && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                              Pinned
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Modal: Issue Sector Credential */}
       {isCreateModalOpen && createPortal(
