@@ -24,6 +24,7 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { fetchHandoverNotesFromDb, upsertHandoverNoteInDb } from '../../lib/supabase';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
+import { printTabularReport } from '../../lib/printTabular';
 
 export interface ShiftHandoverNote {
   id: string;
@@ -357,7 +358,31 @@ export const NurseShiftHandover: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              printTabularReport({
+                hospitalName: currentTenant?.name || 'HospitalOS',
+                title: 'Nurse SBAR Shift Handover Log',
+                subtitle: `Shift Filter: ${shiftFilter}`,
+                columns: [
+                  { label: 'Patient', width: '18%' },
+                  { label: 'Bed / Ward', width: '12%' },
+                  { label: 'Shift', width: '16%' },
+                  { label: 'Outgoing Nurse', width: '15%' },
+                  { label: 'Incoming Nurse', width: '15%' },
+                  { label: 'Condition', width: '12%' },
+                  { label: 'Next Shift Instructions', width: '12%' }
+                ],
+                rows: filteredNotes.map(n => [
+                  n.patientName,
+                  `${n.bedNumber}${n.ward ? ` (${n.ward})` : ''}`,
+                  n.shift,
+                  n.outgoingNurse,
+                  n.incomingNurse || '—',
+                  n.currentCondition,
+                  n.instructionsForNextShift
+                ])
+              });
+            }}
             className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F7EC] text-[#1D3B23] border border-[#CBD6BA] text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />

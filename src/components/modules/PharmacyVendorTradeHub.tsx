@@ -14,9 +14,11 @@ import {
   FileText,
   CheckCircle2,
   X,
-  Receipt
+  Receipt,
+  Printer
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
+import { printTabularReport } from '../../lib/printTabular';
 import {
   PharmacyPurchaseRecord,
   PharmacySaleRecord,
@@ -534,13 +536,57 @@ export const PharmacyVendorTradeHub: React.FC = () => {
               <h2 className="font-display font-black text-base text-[#111D12]">Detailed Sales History</h2>
               <p className="text-xs text-[#2D4530]">All pharmacy dispensing &amp; counter sales with inline edit</p>
             </div>
-            <button
-              onClick={openAddSale}
-              className="px-3.5 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Sale</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() =>
+                  printTabularReport({
+                    hospitalName: currentTenant?.name || 'HospitalOS',
+                    title: 'Pharmacy Sales History',
+                    columns: [
+                      { label: 'Invoice', width: '13%' },
+                      { label: 'Date', width: '11%' },
+                      { label: 'Patient', width: '18%' },
+                      { label: 'Medicine', width: '22%' },
+                      { label: 'Batch', width: '10%' },
+                      { label: 'Qty', align: 'right', width: '6%' },
+                      { label: 'Mode', width: '9%' },
+                      { label: 'Total (₹)', align: 'right', width: '11%' }
+                    ],
+                    rows: filteredSales.map(s => [
+                      s.invoiceNo,
+                      s.date,
+                      s.patientName,
+                      s.itemName,
+                      s.batchNo || '—',
+                      s.quantity,
+                      s.paymentMode,
+                      `₹${(Number(s.totalAmount) || 0).toLocaleString('en-IN')}`
+                    ]),
+                    footerRow: [
+                      'Total',
+                      '',
+                      '',
+                      `${filteredSales.length} Sales`,
+                      '',
+                      filteredSales.reduce((a, s) => a + (Number(s.quantity) || 0), 0),
+                      '',
+                      `₹${filteredSales.reduce((a, s) => a + (Number(s.totalAmount) || 0), 0).toLocaleString('en-IN')}`
+                    ]
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#CBD6BA] hover:bg-[#E5E8CE] text-[#1D3B23] text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Table</span>
+              </button>
+              <button
+                onClick={openAddSale}
+                className="px-3.5 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Sale</span>
+              </button>
+            </div>
           </div>
           {filteredSales.length === 0 ? (
             <div className="p-10 text-center text-xs text-[#2D4530]">
@@ -612,13 +658,60 @@ export const PharmacyVendorTradeHub: React.FC = () => {
               <h2 className="font-display font-black text-base text-[#111D12]">Detailed Purchase History</h2>
               <p className="text-xs text-[#2D4530]">All vendor procurement bills, batches, and rates with inline edit</p>
             </div>
-            <button
-              onClick={openAddPurchase}
-              className="px-3.5 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Purchase</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() =>
+                  printTabularReport({
+                    hospitalName: currentTenant?.name || 'HospitalOS',
+                    title: 'Pharmacy Purchase History',
+                    columns: [
+                      { label: 'Bill #', width: '12%' },
+                      { label: 'Date', width: '10%' },
+                      { label: 'Vendor', width: '18%' },
+                      { label: 'Medicine', width: '20%' },
+                      { label: 'Batch', width: '10%' },
+                      { label: 'Expiry', width: '10%' },
+                      { label: 'Qty', align: 'right', width: '6%' },
+                      { label: 'Status', width: '6%' },
+                      { label: 'Total (₹)', align: 'right', width: '8%' }
+                    ],
+                    rows: filteredPurchases.map(p => [
+                      p.billNo,
+                      p.date,
+                      p.vendorName,
+                      p.itemName,
+                      p.batchNo || '—',
+                      p.expiryDate || '—',
+                      p.quantity,
+                      p.paymentStatus,
+                      `₹${(Number(p.totalCost) || 0).toLocaleString('en-IN')}`
+                    ]),
+                    footerRow: [
+                      'Total',
+                      '',
+                      '',
+                      `${filteredPurchases.length} Bills`,
+                      '',
+                      '',
+                      filteredPurchases.reduce((a, p) => a + (Number(p.quantity) || 0), 0),
+                      '',
+                      `₹${filteredPurchases.reduce((a, p) => a + (Number(p.totalCost) || 0), 0).toLocaleString('en-IN')}`
+                    ]
+                  })
+                }
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#CBD6BA] hover:bg-[#E5E8CE] text-[#1D3B23] text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Table</span>
+              </button>
+              <button
+                onClick={openAddPurchase}
+                className="px-3.5 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Purchase</span>
+              </button>
+            </div>
           </div>
           {filteredPurchases.length === 0 ? (
             <div className="p-10 text-center text-xs text-[#2D4530]">

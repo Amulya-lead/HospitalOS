@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
+import { printTabularReport } from '../../lib/printTabular';
 
 export const DailyTransactionsLedger: React.FC = () => {
   const { invoices, currentTenant } = useHospitalOS();
@@ -222,7 +223,39 @@ export const DailyTransactionsLedger: React.FC = () => {
   ];
 
   const handlePrintDaySummary = () => {
-    window.print();
+    const totalAmt = filteredDateInvoices.reduce((s, i) => s + (Number(i.totalAmount) || 0), 0);
+    printTabularReport({
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      title: 'Daily Transactions Ledger',
+      subtitle: `Period: ${formattedRangeDate} | Total Bills: ${filteredDateInvoices.length}`,
+      columns: [
+        { label: 'Bill / Txn ID', width: '15%' },
+        { label: 'Date', width: '11%' },
+        { label: 'Patient', width: '20%' },
+        { label: 'Department / Service', width: '22%' },
+        { label: 'Payment', width: '12%' },
+        { label: 'Status', width: '9%' },
+        { label: 'Amount (₹)', align: 'right', width: '11%' }
+      ],
+      rows: filteredDateInvoices.map(inv => [
+        inv.id,
+        inv.invoiceDate || '',
+        inv.patientName || '',
+        inv.items?.map(it => it.description).join(', ') || 'Hospital Bill',
+        inv.paymentMethod || '',
+        inv.status || '',
+        `₹${(Number(inv.totalAmount) || 0).toLocaleString('en-IN')}`
+      ]),
+      footerRow: [
+        'Total',
+        '',
+        '',
+        `${filteredDateInvoices.length} Transactions`,
+        '',
+        '',
+        `₹${totalAmt.toLocaleString('en-IN')}`
+      ]
+    });
   };
 
   const formattedRangeDate = useMemo(() => {

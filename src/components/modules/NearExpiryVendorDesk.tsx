@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { PharmacyVendor, loadVendors, saveVendors } from '../../lib/pharmacyVendorStore';
+import { printTabularReport } from '../../lib/printTabular';
 
 export interface RTVDebitMemo {
   id: string;
@@ -342,7 +343,69 @@ export const NearExpiryVendorDesk: React.FC = () => {
 
         <div className="relative z-10 flex items-center gap-3 flex-wrap flex-shrink-0">
           <button
-            onClick={() => window.print()}
+            onClick={() => {
+              if (rtvMemos.length > 0) {
+                printTabularReport({
+                  hospitalName: currentTenant?.name || 'HospitalOS',
+                  title: 'Return-to-Vendor (RTV) Debit Memos',
+                  subtitle: 'Supplier return vouchers & credit recovery summary',
+                  columns: [
+                    { label: 'Memo #', width: '13%' },
+                    { label: 'Date', width: '10%' },
+                    { label: 'Vendor', width: '18%' },
+                    { label: 'Item', width: '19%' },
+                    { label: 'Batch', width: '10%' },
+                    { label: 'Qty', align: 'right', width: '6%' },
+                    { label: 'Credit (₹)', align: 'right', width: '11%' },
+                    { label: 'Status', width: '13%' }
+                  ],
+                  rows: rtvMemos.map(m => [
+                    m.memoNumber,
+                    m.createdDate,
+                    m.vendorName,
+                    m.itemName,
+                    m.batchNo,
+                    m.quantityReturned,
+                    `₹${m.totalCreditAmount.toLocaleString('en-IN')}`,
+                    m.status
+                  ]),
+                  footerRow: [
+                    'Total',
+                    '',
+                    '',
+                    `${rtvMemos.length} Memos`,
+                    '',
+                    rtvMemos.reduce((s, m) => s + (Number(m.quantityReturned) || 0), 0),
+                    `₹${totalCreditExpected.toLocaleString('en-IN')}`,
+                    ''
+                  ]
+                });
+              } else {
+                printTabularReport({
+                  hospitalName: currentTenant?.name || 'HospitalOS',
+                  title: 'Near-Expiry Medicines Report',
+                  subtitle: `Filter: ${tierFilter}`,
+                  columns: [
+                    { label: 'Medicine', width: '24%' },
+                    { label: 'Batch', width: '14%' },
+                    { label: 'Type', width: '14%' },
+                    { label: 'Qty', align: 'right', width: '8%' },
+                    { label: 'Expiry Date', width: '12%' },
+                    { label: 'Status', width: '12%' },
+                    { label: 'Vendor', width: '16%' }
+                  ],
+                  rows: filteredItems.map(i => [
+                    i.name,
+                    i.batchNo,
+                    i.type,
+                    i.stockQty,
+                    i.expiryDate,
+                    i.status,
+                    i.supplier
+                  ])
+                });
+              }
+            }}
             className="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
           >
             <Printer className="w-4 h-4 text-emerald-300" />

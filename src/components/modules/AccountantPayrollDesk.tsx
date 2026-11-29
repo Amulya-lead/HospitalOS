@@ -30,6 +30,7 @@ import {
   Clock
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
+import { printTabularReport } from '../../lib/printTabular';
 import { StaffEmployee, UserRole } from '../../types';
 import { getLocalCredentials, updateLocalCredential, LocalCredential, pushSharedDb } from '../../lib/localAuth';
 
@@ -378,7 +379,25 @@ export const AccountantPayrollDesk: React.FC = () => {
             </p>
           </div>
           <button
-            onClick={() => window.print()}
+            onClick={() => {
+              printTabularReport({
+                hospitalName: currentTenant?.name || 'HospitalOS',
+                title: 'Personal Payslip & Leave Statement',
+                subtitle: `${myPayrollRecord.name} (${roleBadge.label}) | Status: ${myPayrollRecord.salaryStatus} | Leaves: ${leavesTaken}/${leaveAllowance} (${leavesRemaining} left)`,
+                columns: [
+                  { label: 'Component', width: '45%' },
+                  { label: 'Remarks', width: '35%' },
+                  { label: 'Amount (₹)', align: 'right', width: '20%' }
+                ],
+                rows: [
+                  ['Basic Monthly Salary', myPayrollRecord.department || '—', `₹${(myPayrollRecord.baseSalary || 0).toLocaleString('en-IN')}`],
+                  ['Clinical / Shift Incentives', myPayrollRecord.shift || '—', `+₹${(myPayrollRecord.incentives || 0).toLocaleString('en-IN')}`],
+                  ['Performance Bonus', myPayrollRecord.bonusReason || '—', `+₹${(myPayrollRecord.bonuses || 0).toLocaleString('en-IN')}`],
+                  ['Deductions', myPayrollRecord.deductionReason || '—', `-₹${(myPayrollRecord.deductions || 0).toLocaleString('en-IN')}`]
+                ],
+                footerRow: ['Net Take-Home Salary', `Salary Status: ${myPayrollRecord.salaryStatus}`, `₹${netPay.toLocaleString('en-IN')}`]
+              });
+            }}
             className="px-4 py-2.5 rounded-full bg-[#1D3B23] hover:bg-[#132817] text-white text-xs font-black flex items-center gap-2 shadow-sm transition cursor-pointer self-start sm:self-auto"
           >
             <Printer className="w-3.5 h-3.5" />

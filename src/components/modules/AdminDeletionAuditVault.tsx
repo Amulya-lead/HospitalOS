@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { DeletedRecordEntry } from '../../types';
+import { printTabularReport } from '../../lib/printTabular';
 
 export const AdminDeletionAuditVault: React.FC = () => {
   const { deletedRecords, restoreDeletedRecord, flagDeletedRecord, currentTenant } = useHospitalOS();
@@ -154,7 +155,31 @@ export const AdminDeletionAuditVault: React.FC = () => {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => window.print()}
+            onClick={() => {
+              printTabularReport({
+                hospitalName: currentTenant?.name || 'HospitalOS',
+                title: 'Deletion & Audit Vault Report',
+                subtitle: `Filter: ${filterType} / ${filterRisk}`,
+                columns: [
+                  { label: 'Timestamp', width: '16%' },
+                  { label: 'Type', width: '12%' },
+                  { label: 'Record Title', width: '24%' },
+                  { label: 'Resource ID', width: '14%' },
+                  { label: 'Deleted By', width: '18%' },
+                  { label: 'Risk', width: '8%' },
+                  { label: 'Status', width: '8%' }
+                ],
+                rows: filteredRecords.map(r => [
+                  new Date(r.deletedAt).toLocaleString(),
+                  r.resourceType,
+                  r.title,
+                  r.resourceId,
+                  r.deletedByName,
+                  r.isCashRisk ? 'Cash Risk' : 'Standard',
+                  r.status
+                ])
+              });
+            }}
             className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-2 shadow-lg transition active:scale-[0.98] flex-shrink-0 cursor-pointer"
             title="Print forensic deletion audit sheet"
           >

@@ -24,6 +24,7 @@ import {
   Printer
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
+import { printTabularReport } from '../../lib/printTabular';
 import {
   InjectionItem,
   InjectionRoute,
@@ -38,6 +39,7 @@ export const InjectionsInfusionsDesk: React.FC = () => {
     injectionLogs,
     patients,
     currentUser,
+    currentTenant,
     addInjection,
     updateInjection,
     removeInjection,
@@ -351,7 +353,29 @@ export const InjectionsInfusionsDesk: React.FC = () => {
 
   // Print Formulary Sheet
   const handlePrintFormulary = () => {
-    window.print();
+    printTabularReport({
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      title: 'Injections & IV Infusions Stock Register',
+      subtitle: `Route: ${selectedRoute} | Storage: ${selectedStorage}`,
+      columns: [
+        { label: 'Injection / Vial', width: '24%' },
+        { label: 'Route', width: '10%' },
+        { label: 'Batch No', width: '14%' },
+        { label: 'Storage', width: '16%' },
+        { label: 'Stock Qty', align: 'right', width: '10%' },
+        { label: 'Expiry', width: '12%' },
+        { label: 'Rack', width: '14%' }
+      ],
+      rows: filteredInjections.map(i => [
+        i.name,
+        i.route,
+        i.batchNo,
+        i.storageCondition,
+        i.stockQty,
+        i.expiryDate,
+        i.rackLocation || '—'
+      ])
+    });
   };
 
   return (

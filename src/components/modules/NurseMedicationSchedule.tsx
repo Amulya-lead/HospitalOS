@@ -25,6 +25,7 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { fetchMedicationSchedulesFromDb, upsertMedicationScheduleInDb } from '../../lib/supabase';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
+import { printTabularReport } from '../../lib/printTabular';
 
 export interface MedicationScheduleItem {
   id: string;
@@ -401,7 +402,31 @@ export const NurseMedicationSchedule: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              printTabularReport({
+                hospitalName: currentTenant?.name || 'HospitalOS',
+                title: 'Nurse Medication Schedule',
+                subtitle: `Time Slot: ${timeFilter} | Status: ${statusFilter}`,
+                columns: [
+                  { label: 'Patient', width: '20%' },
+                  { label: 'Bed', width: '10%' },
+                  { label: 'Medicine', width: '22%' },
+                  { label: 'Dosage', width: '12%' },
+                  { label: 'Time Slot', width: '14%' },
+                  { label: 'Route', width: '10%' },
+                  { label: 'Status', width: '12%' }
+                ],
+                rows: filteredItems.map(i => [
+                  i.patientName,
+                  i.bedNumber,
+                  i.medicineName,
+                  i.dosage,
+                  i.timeSlot,
+                  i.route || 'Oral',
+                  i.status
+                ])
+              });
+            }}
             className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F7EC] text-[#1D3B23] border border-[#CBD6BA] text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
