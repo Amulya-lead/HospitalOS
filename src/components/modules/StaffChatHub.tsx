@@ -12,18 +12,15 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { getHospitalCredentials, LocalCredential } from '../../lib/localAuth';
 import { getSupabaseClient } from '../../lib/supabase';
-
-interface ChatMessageItem {
-  id: string;
-  tenantId: string;
-  fromEmail: string;
-  fromName: string;
-  fromRole: string;
-  toEmail: string;
-  toRole: string;
-  text: string;
-  sentAt: string;
-}
+import {
+  ChatMessageItem,
+  appendChatMessage,
+  consumePendingChatPeer,
+  getChatKey,
+  getUnreadCountByPeer,
+  loadChatMessages,
+  markThreadRead
+} from '../../lib/chatStore';
 
 const QUICK_PHRASES = [
   'Patient ready for review',
@@ -31,22 +28,6 @@ const QUICK_PHRASES = [
   'Urgent consult requested',
   'Acknowledged, thank you'
 ];
-
-function getChatKey(tenantId: string): string {
-  return `hospitalos_chat__${tenantId || 'default'}`;
-}
-
-function loadChatMessages(tenantId: string): ChatMessageItem[] {
-  if (!tenantId) return [];
-  try {
-    const raw = localStorage.getItem(getChatKey(tenantId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {}
-  return [];
-}
 
 function getInitials(name: string): string {
   const parts = (name || 'U').trim().split(/\s+/);
@@ -80,12 +61,23 @@ export const StaffChatHub: React.FC = () => {
   const myEmail = (currentUser?.email || `${currentRole}@hospital.local`).trim().toLowerCase();
 
   const [messages, setMessages] = useState<ChatMessageItem[]>(() => loadChatMessages(tenantId));
-  const [selectedPeerEmail, setSelectedPeerEmail] = useState<string>('');
+  const [selectedPeerEmail, setSelectedPeerEmail] = useState<string>(() => consumePendingChatPeer());
   const [contactSearch, setContactSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'doctor' | 'staff'>('ALL');
   const [draft, setDraft] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const pending = consumePendingChatPeer();
+    if (pending) setSelectedPeerEmail(pending);
+    const onOpenPeer = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail) setSelectedPeerEmail(detail);
+    };
+    window.addEventListener('hospitalos:open-chat-peer', onOpenPeer);
+    return () => window.removeEventListener('hospitalos:open-chat-peer', onOpenPeer);
+  }, []);
 
   const contacts = useMemo(() => {
     const creds = getHospitalCredentials(tenantId).filter(
@@ -190,8 +182,11 @@ export const StaffChatHub: React.FC = () => {
   }, [messages, selectedPeer, myEmail]);
 
   useEffect(() => {
+    if (selectedPeerEmail && tenantId && myEmail) {
+      markThreadRead(tenantId, myEmail, selectedPeerEmail);
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [selectedPeerEmail, threadMessages.length]);
+  }, [selectedPeerEmail, threadMessages.length, tenantId, myEmail]);
 
   const sendText = (rawText: string) => {
     const text = rawText.trim();
@@ -210,12 +205,9 @@ export const StaffChatHub: React.FC = () => {
       sentAt: new Date().toISOString()
     };
 
-    const next = [...messages, item].slice(-300);
-    setMessages(next);
-    try {
-      localStorage.setItem(getChatKey(tenantId), JSON.stringify(next));
-      window.dispatchEvent(new Event('hospitalos:chat-updated'));
-    } catch {}
+    const res = appendChatMessage(tenantId, item);
+    setMessages(res.messages);
+    markThreadRead(tenantId, myEmail, selectedPeer.email);
 
     const client = getSupabaseClient();
     if (client) {
@@ -328,6 +320,7 @@ export const StaffChatHub: React.FC = () => {
                 const isSelected = selectedPeerEmail.toLowerCase() === c.email.toLowerCase();
                 const roleLabel = c.role === 'admin' ? 'Director' : c.role.replace('_', ' ').toUpperCase();
                 const lastMsg = getLastMessageForPeer(c.email);
+                const unreadCount = isSelected ? 0 : getUnreadCountByPeer(tenantId, myEmail, c.email);
 
                 return (
                   <button
@@ -370,6 +363,12 @@ export const StaffChatHub: React.FC = () => {
                         </p>
                       )}
                     </div>
+
+                    {unreadCount > 0 && (
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#25D366] text-white text-[10px] font-black flex items-center justify-center shadow-xs shrink-0">
+                        {unreadCount}
+                      </span>
+                    )}
 
                     {!allowed && (
                       <Lock className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white/70' : 'text-amber-600'}`} />

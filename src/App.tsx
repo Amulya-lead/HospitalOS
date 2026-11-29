@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { HomePage } from './components/home/HomePage';
 import { LoginPage } from './components/auth/LoginPage';
+import { WhatsAppChatNotifier } from './components/common/WhatsAppChatNotifier';
 
 const PatientManagement = React.lazy(() => import('./components/modules/PatientManagement').then(m => ({ default: m.PatientManagement })));
 const DoctorManagement = React.lazy(() => import('./components/modules/DoctorManagement').then(m => ({ default: m.DoctorManagement })));
@@ -218,6 +219,7 @@ const MainAppContent: React.FC = () => {
           </div>
         </main>
       </div>
+      <WhatsAppChatNotifier />
     </div>
   );
 };

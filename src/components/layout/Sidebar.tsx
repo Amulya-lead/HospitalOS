@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useHospitalOS, NavigationModule } from '../../context/HospitalOSContext';
 import { getMeetingHistory } from '../../lib/meetingHistory';
+import { getTotalUnreadChatCount } from '../../lib/chatStore';
 
 interface SidebarItem {
   id: NavigationModule;
@@ -147,7 +148,7 @@ const DESK_ICON_ACCENTS: Partial<Record<NavigationModule, { active: string; idle
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
-  const { activeModule, setActiveModule, metrics, currentRole, currentTenant, getAllowedModulesForRole, injections } = useHospitalOS();
+  const { activeModule, setActiveModule, metrics, currentRole, currentUser, currentTenant, getAllowedModulesForRole, injections } = useHospitalOS();
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
@@ -169,6 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
 
   const allowedModules = getAllowedModulesForRole(currentRole);
   const [hasLiveMeeting, setHasLiveMeeting] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
   useEffect(() => {
     const checkLive = () => {
@@ -176,18 +178,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       const live = getMeetingHistory(tid).some(m => m.status === 'live');
       setHasLiveMeeting(live);
     };
+    const checkUnread = () => {
+      const tid = currentTenant?.id || '';
+      const myEmail = (currentUser?.email || `${currentRole}@hospital.local`).trim().toLowerCase();
+      setUnreadChatCount(getTotalUnreadChatCount(tid, myEmail));
+    };
     checkLive();
+    checkUnread();
     window.addEventListener('hospitalos:meeting-history-updated', checkLive);
     window.addEventListener('hospitalos:doctor-meeting-alert', checkLive);
     window.addEventListener('hospitalos:doctor-meeting-ended', checkLive);
+    window.addEventListener('hospitalos:chat-updated', checkUnread);
+    window.addEventListener('hospitalos:chat-unread-updated', checkUnread);
     window.addEventListener('storage', checkLive);
+    window.addEventListener('storage', checkUnread);
     return () => {
       window.removeEventListener('hospitalos:meeting-history-updated', checkLive);
       window.removeEventListener('hospitalos:doctor-meeting-alert', checkLive);
       window.removeEventListener('hospitalos:doctor-meeting-ended', checkLive);
+      window.removeEventListener('hospitalos:chat-updated', checkUnread);
+      window.removeEventListener('hospitalos:chat-unread-updated', checkUnread);
       window.removeEventListener('storage', checkLive);
+      window.removeEventListener('storage', checkUnread);
     };
-  }, [currentTenant?.id]);
+  }, [currentTenant?.id, currentUser?.email, currentRole]);
 
   const allNavItems: SidebarItem[] = [
     {
@@ -211,8 +225,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       label: 'Team Chat',
       sublabel: currentRole === 'admin' ? 'Message Any Role' : currentRole === 'doctor' ? 'Director & Staff Chat' : 'Staff Messaging',
       icon: MessageSquare,
-      badge: 'Live',
-      badgeColor: 'bg-[#1D3B23] text-white'
+      badge: unreadChatCount > 0 ? `${unreadChatCount} New` : 'Live',
+      badgeColor: unreadChatCount > 0 ? 'bg-[#25D366] text-white animate-pulse' : 'bg-[#1D3B23] text-white'
     },
     {
       id: 'form_builder',

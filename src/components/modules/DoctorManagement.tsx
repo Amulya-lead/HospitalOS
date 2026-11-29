@@ -631,8 +631,8 @@ export const DoctorManagement: React.FC = () => {
               type="button"
               onClick={() => setSelectedDept(dept)}
               className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${(selectedDept === dept || (selectedDept === 'ALL' && dept === effectiveDoctorDept))
-                  ? 'bg-[#1D3B23] text-white shadow-xs'
-                  : 'bg-[#F7F9F4] hover:bg-[#E5E8CE] text-[#2D4530] border border-[#CBD6BA]'
+                ? 'bg-[#1D3B23] text-white shadow-xs'
+                : 'bg-[#F7F9F4] hover:bg-[#E5E8CE] text-[#2D4530] border border-[#CBD6BA]'
                 }`}
             >
               {dept}
@@ -653,8 +653,8 @@ export const DoctorManagement: React.FC = () => {
             type="button"
             onClick={() => setShowPhysiciansDirectory(prev => !prev)}
             className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 border border-[#CBD6BA] cursor-pointer ${showPhysiciansDirectory
-                ? 'bg-[#1D3B23] text-white shadow-xs'
-                : 'bg-white hover:bg-[#F8FAF4] text-[#2D4530]'
+              ? 'bg-[#1D3B23] text-white shadow-xs'
+              : 'bg-white hover:bg-[#F8FAF4] text-[#2D4530]'
               }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -771,8 +771,8 @@ export const DoctorManagement: React.FC = () => {
                       <button
                         onClick={() => toggleRxDropdown(rx.id)}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer ${isExpanded
-                            ? 'bg-stone-200 hover:bg-stone-300 text-stone-800'
-                            : 'bg-[#1D3B23] hover:bg-[#122818] text-white'
+                          ? 'bg-stone-200 hover:bg-stone-300 text-stone-800'
+                          : 'bg-[#1D3B23] hover:bg-[#122818] text-white'
                           }`}
                       >
                         <span>{isExpanded ? 'Close Details' : 'View Details'}</span>
@@ -911,8 +911,8 @@ export const DoctorManagement: React.FC = () => {
                 key={dept}
                 onClick={() => setSelectedDept(dept)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${selectedDept === dept
-                    ? 'bg-[#1D3B23] text-white shadow-sm'
-                    : 'bg-hospital-50 border border-hospital-300 text-hospital-900 hover:text-[#1D3B23] hover:bg-white'
+                  ? 'bg-[#1D3B23] text-white shadow-sm'
+                  : 'bg-hospital-50 border border-hospital-300 text-hospital-900 hover:text-[#1D3B23] hover:bg-white'
                   }`}
               >
                 {dept}
@@ -1452,7 +1452,7 @@ export const DoctorManagement: React.FC = () => {
                     const rawDigits = (pat?.phone || '').replace(/\D/g, '');
                     const waNumber = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
                     const medsText = viewingPrescription.medicines
-                      .map((m, i) => `${i + 1}. ${m.name} (${m.dosage} • ${m.frequency} • ${m.duration})`)
+                      .map((m, i) => `${i + 1}. ${m.medicineName} (${m.dosage} • ${m.frequency} • ${m.duration})`)
                       .join('\n');
                     const message = `*${currentTenant?.name || 'HospitalOS'} — Medical Prescription*\n` +
                       `Rx ID: ${viewingPrescription.id}\n` +
