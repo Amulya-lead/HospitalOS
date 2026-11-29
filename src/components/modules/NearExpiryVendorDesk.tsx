@@ -268,9 +268,28 @@ export const NearExpiryVendorDesk: React.FC = () => {
     };
 
     setRtvMemos(prev => [newMemo, ...prev]);
+    try { window.dispatchEvent(new Event('hospitalos:pharmacy-trade-updated')); } catch {}
     triggerToast(`Created RTV Debit Memo #${newMemo.memoNumber} for ₹${total}`);
     setCustomFieldValues({});
     setIsRtvModalOpen(false);
+  };
+
+  const handleUpdateRtvStatus = (memoId: string, nextStatus: RTVDebitMemo['status']) => {
+    setRtvMemos(prev => {
+      const updated = prev.map(m => (m.id === memoId ? { ...m, status: nextStatus } : m));
+      try {
+        localStorage.setItem(`hospital_rtv_memos__${tenantId}`, JSON.stringify(updated));
+        window.dispatchEvent(new Event('hospitalos:pharmacy-trade-updated'));
+      } catch {}
+      return updated;
+    });
+    triggerToast(
+      nextStatus === 'Picked Up by Courier'
+        ? 'Marked as Picked Up by Courier.'
+        : nextStatus === 'Credit Note Received'
+        ? 'Picked return accepted & credit note received!'
+        : `Updated RTV status to ${nextStatus}.`
+    );
   };
 
   const totalCreditExpected = useMemo(() => {
@@ -549,6 +568,7 @@ export const NearExpiryVendorDesk: React.FC = () => {
                   <th className="py-3 px-4">Returned Qty</th>
                   <th className="py-3 px-4">Credit Expected</th>
                   <th className="py-3 px-4">Pickup Status</th>
+                  <th className="py-3 px-4 text-right">Accept / Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#CBD6BA]/40">
@@ -566,9 +586,41 @@ export const NearExpiryVendorDesk: React.FC = () => {
                     <td className="py-3 px-4 font-black text-sm text-[#111D12]">{memo.quantityReturned}</td>
                     <td className="py-3 px-4 font-black text-[#1D3B23] text-sm">₹{memo.totalCreditAmount.toLocaleString()}</td>
                     <td className="py-3 px-4">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#E5E8CE] text-[#1D3B23] border border-[#CBD6BA]">
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                        memo.status === 'Credit Note Received'
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : memo.status === 'Picked Up by Courier'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : 'bg-[#E5E8CE] text-[#1D3B23] border-[#CBD6BA]'
+                      }`}>
                         {memo.status}
                       </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {memo.status === 'Pending Vendor Pickup' && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateRtvStatus(memo.id, 'Picked Up by Courier')}
+                          className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black transition cursor-pointer"
+                        >
+                          Mark Picked Up
+                        </button>
+                      )}
+                      {memo.status === 'Picked Up by Courier' && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateRtvStatus(memo.id, 'Credit Note Received')}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer shadow-xs"
+                        >
+                          Accept Picked
+                        </button>
+                      )}
+                      {memo.status === 'Credit Note Received' && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-800">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Accepted</span>
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -393,6 +393,22 @@ export const PharmacyVendorTradeHub: React.FC = () => {
     showToast(`Created RTV Debit Memo #${newMemo.memoNumber}.`);
   };
 
+  const handleUpdateRtvStatus = (memoId: string, nextStatus: RTVDebitMemo['status']) => {
+    const updated = rtvMemos.map(m => (m.id === memoId ? { ...m, status: nextStatus } : m));
+    setRtvMemos(updated);
+    try {
+      localStorage.setItem(`hospital_rtv_memos__${tenantId}`, JSON.stringify(updated));
+      window.dispatchEvent(new Event('hospitalos:pharmacy-trade-updated'));
+    } catch {}
+    showToast(
+      nextStatus === 'Picked Up by Courier'
+        ? 'Marked RTV as Picked Up by Courier.'
+        : nextStatus === 'Credit Note Received'
+        ? 'Picked return accepted & credit note received!'
+        : `Updated RTV status to ${nextStatus}.`
+    );
+  };
+
   return (
     <div className="space-y-6 glide-enter text-[#111D12]">
       {toast && (
@@ -652,13 +668,34 @@ export const PharmacyVendorTradeHub: React.FC = () => {
                         ₹{(Number(p.totalCost) || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <button
-                          onClick={() => openEditPurchase(p)}
-                          className="px-2.5 py-1 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>Edit</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              setRtvForm({
+                                vendorName: p.vendorName,
+                                itemName: p.itemName,
+                                batchNo: p.batchNo,
+                                quantityReturned: 1,
+                                unitRate: p.purchaseRate,
+                                status: 'Pending Vendor Pickup',
+                                remarks: `Return against ${p.billNo}`
+                              });
+                              setRtvModalOpen(true);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            title="Return this item to vendor"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>RTV</span>
+                          </button>
+                          <button
+                            onClick={() => openEditPurchase(p)}
+                            className="px-2.5 py-1 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -728,27 +765,40 @@ export const PharmacyVendorTradeHub: React.FC = () => {
                         )}
                       </div>
                     </div>
-                    <div className="pt-2 border-t border-[#CBD6BA]/60 flex items-center justify-between text-[10.5px]">
-                      <span className="px-2 py-0.5 rounded-full bg-white border border-[#CBD6BA] font-bold text-[#1D3B23]">
-                        {v.paymentTerms || 'Net 30'}
-                      </span>
-                      <button
-                        onClick={() => {
-                          setRtvForm({
-                            vendorName: v.name,
-                            itemName: pharmacyItems[0]?.name || '',
-                            batchNo: pharmacyItems[0]?.batchNo || '',
-                            quantityReturned: 1,
-                            unitRate: pharmacyItems[0]?.unitPrice || 0,
-                            status: 'Pending Vendor Pickup',
-                            remarks: ''
-                          });
-                          setRtvModalOpen(true);
-                        }}
-                        className="font-black text-[#1D3B23] hover:underline cursor-pointer"
-                      >
-                        + Return to Vendor
-                      </button>
+                    <div className="pt-2 border-t border-[#CBD6BA]/60 space-y-2 text-[10.5px]">
+                      <div className="flex items-center justify-between text-[#2D4530]">
+                        <span>Purchases: <strong>{purchases.filter(p => p.vendorName.toLowerCase() === v.name.toLowerCase()).length}</strong></span>
+                        <span>RTVs: <strong>{rtvMemos.filter(m => m.vendorName.toLowerCase() === v.name.toLowerCase()).length}</strong></span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearch(v.name);
+                            setActiveTab('purchases');
+                          }}
+                          className="px-2.5 py-0.5 rounded-full bg-white border border-[#CBD6BA] font-bold text-[#1D3B23] hover:bg-[#E5E8CE] cursor-pointer"
+                        >
+                          Purchase History
+                        </button>
+                        <button
+                          onClick={() => {
+                            setRtvForm({
+                              vendorName: v.name,
+                              itemName: pharmacyItems[0]?.name || '',
+                              batchNo: pharmacyItems[0]?.batchNo || '',
+                              quantityReturned: 1,
+                              unitRate: pharmacyItems[0]?.unitPrice || 0,
+                              status: 'Pending Vendor Pickup',
+                              remarks: ''
+                            });
+                            setRtvModalOpen(true);
+                          }}
+                          className="font-black text-[#1D3B23] hover:underline cursor-pointer"
+                        >
+                          + Return to Vendor
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -798,6 +848,7 @@ export const PharmacyVendorTradeHub: React.FC = () => {
                       <th className="py-3 px-4">Qty</th>
                       <th className="py-3 px-4">Credit (₹)</th>
                       <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">Accept / Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#CBD6BA]/40">
@@ -815,9 +866,41 @@ export const PharmacyVendorTradeHub: React.FC = () => {
                         <td className="py-3 px-4 font-bold">{m.quantityReturned}</td>
                         <td className="py-3 px-4 font-mono font-black text-[#1D3B23]">₹{m.totalCreditAmount.toLocaleString('en-IN')}</td>
                         <td className="py-3 px-4">
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#E5E8CE] text-[#1D3B23] text-[10px] font-black">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                            m.status === 'Credit Note Received'
+                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                              : m.status === 'Picked Up by Courier'
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-[#E5E8CE] text-[#1D3B23] border-[#CBD6BA]'
+                          }`}>
                             {m.status}
                           </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {m.status === 'Pending Vendor Pickup' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateRtvStatus(m.id, 'Picked Up by Courier')}
+                              className="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black cursor-pointer"
+                            >
+                              Mark Picked Up
+                            </button>
+                          )}
+                          {m.status === 'Picked Up by Courier' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateRtvStatus(m.id, 'Credit Note Received')}
+                              className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer shadow-xs"
+                            >
+                              Accept Picked
+                            </button>
+                          )}
+                          {m.status === 'Credit Note Received' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-800">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Accepted</span>
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
