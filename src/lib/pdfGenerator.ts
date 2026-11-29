@@ -360,34 +360,41 @@ export async function sharePdfToWhatsApp(
     }
   }
 
-  // 3. Try Supabase Storage public PDF URL (sends only the PDF link, no local download & no text summary)
-  const sb = getSupabaseClient();
-  if (sb) {
-    try {
-      const path = `${opts.tenantId || 'hospital'}/${Date.now()}_${safeName}`;
-      const { error } = await sb.storage.from('hospital-pdfs').upload(path, blob, {
-        contentType: 'application/pdf',
-        upsert: true
-      });
-      if (!error) {
-        const { data } = sb.storage.from('hospital-pdfs').getPublicUrl(path);
-        if (data?.publicUrl) {
-          window.open(
-            `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(data.publicUrl)}`,
-            '_blank',
-            'noopener,noreferrer'
-          );
-          return 'opened_pdf_link';
-        }
-      }
-    } catch {}
-  }
+  // 3. Free fallback: download PDF to Downloads folder + open WhatsApp Web with phone number pre-filled
+  // User clicks attach in WhatsApp Web → Downloads folder → PDF is right there → Send
+  downloadPdfBlob(blob, safeName);
 
-  // 4. Explain clearly: WhatsApp Web URLs cannot attach local PDF files without WhatsApp API or Storage bucket
-  alert(
-    `WhatsApp Web links cannot attach local PDF files directly.\n\n` +
-    `To send "${safeName}" directly to +${waNumber} in 1 click without downloading:\n` +
-    `• Go to Director Portal → WhatsApp PDF Gateway Settings and enter your Meta WhatsApp Cloud API or UltraMsg credentials.`
+  // Brief, polished in-app toast so the user knows what happened
+  const toast = document.createElement('div');
+  toast.style.cssText = [
+    'position:fixed',
+    'bottom:28px',
+    'left:50%',
+    'transform:translateX(-50%)',
+    'background:#1D3B23',
+    'color:#fff',
+    'padding:12px 22px',
+    'border-radius:14px',
+    'font-size:13px',
+    'font-family:inherit',
+    'font-weight:700',
+    'box-shadow:0 6px 24px rgba(0,0,0,0.28)',
+    'z-index:99999',
+    'display:flex',
+    'align-items:center',
+    'gap:10px',
+    'max-width:460px',
+    'line-height:1.4'
+  ].join(';');
+  toast.innerHTML = `<span style="font-size:18px">📎</span><span><b>${safeName}</b> saved to Downloads.<br>In WhatsApp → tap Attach → go to Downloads → select the file → Send.</span>`;
+  document.body.appendChild(toast);
+  setTimeout(() => { try { document.body.removeChild(toast); } catch {} }, 6000);
+
+  // Open WhatsApp Web with just the number — no long text summary
+  window.open(
+    `https://web.whatsapp.com/send?phone=${waNumber}`,
+    '_blank',
+    'noopener,noreferrer'
   );
-  return 'needs_setup';
+  return 'opened_pdf_link';
 }
