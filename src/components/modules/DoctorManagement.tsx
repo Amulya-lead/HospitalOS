@@ -769,17 +769,6 @@ export const DoctorManagement: React.FC = () => {
                         <Printer className="w-3.5 h-3.5 text-[#1D3B23]" />
                         <span>View &amp; Print Rx Slip</span>
                       </button>
-
-                      <button
-                        onClick={() => toggleRxDropdown(rx.id)}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer ${isExpanded
-                          ? 'bg-stone-200 hover:bg-stone-300 text-stone-800'
-                          : 'bg-[#1D3B23] hover:bg-[#122818] text-white'
-                          }`}
-                      >
-                        <span>{isExpanded ? 'Close Details' : 'View Details'}</span>
-                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-                      </button>
                     </div>
                   </div>
 
