@@ -19,13 +19,16 @@ import {
   ShieldCheck,
   Printer,
   Calendar,
-  RotateCcw
+  RotateCcw,
+  MessageCircle
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
+import { printTabularReport } from '../../lib/printTabular';
+import { openWhatsAppWithText } from '../../lib/whatsappShare';
 
 export const BillingFinancials: React.FC = () => {
-  const { invoices, payInvoice, createInvoice, deleteInvoice, clearAllInvoices, metrics, patients, dynamicFormFields, getFieldsForForm } = useHospitalOS();
+  const { invoices, payInvoice, createInvoice, deleteInvoice, clearAllInvoices, metrics, patients, currentTenant, dynamicFormFields, getFieldsForForm } = useHospitalOS();
 
   // Dynamic Custom Form Fields (Configured in Dynamic Form Studio)
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
@@ -679,6 +682,67 @@ export const BillingFinancials: React.FC = () => {
                       </div>
                     </div>
 
+                    {/* Print Bill & Send to WhatsApp */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pat = patients.find(p => p.id === inv.patientId);
+                          printTabularReport({
+                            hospitalName: currentTenant?.name || 'HospitalOS',
+                            title: `Tax Invoice #${inv.id}`,
+                            subtitle: `Patient: ${inv.patientName}${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Date: ${inv.invoiceDate} | Type: ${inv.type} | Status: ${inv.status}`,
+                            columns: [
+                              { label: 'Description', width: '50%' },
+                              { label: 'Qty', align: 'right', width: '12%' },
+                              { label: 'Unit Price (₹)', align: 'right', width: '18%' },
+                              { label: 'Total (₹)', align: 'right', width: '20%' }
+                            ],
+                            rows: (inv.items || []).map(it => [
+                              it.description,
+                              it.quantity,
+                              `₹${Number(it.unitPrice || 0).toLocaleString('en-IN')}`,
+                              `₹${Number(it.total || 0).toLocaleString('en-IN')}`
+                            ]),
+                            footerRow: [
+                              `Payment: ${inv.paymentMethod || 'Pending'}`,
+                              '',
+                              'Total Amount',
+                              `₹${Number(inv.totalAmount || 0).toLocaleString('en-IN')}`
+                            ]
+                          });
+                        }}
+                        className="flex-1 py-2.5 px-4 rounded-2xl bg-white hover:bg-[#E5E8CE] border border-[#CBD6BA] text-[#1D3B23] font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print Bill</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pat = patients.find(p => p.id === inv.patientId);
+                          const itemsText = (inv.items || [])
+                            .map((it, i) => `${i + 1}. ${it.description} x${it.quantity} — ₹${Number(it.total || 0).toLocaleString('en-IN')}`)
+                            .join('\n');
+                          const msg = `*${currentTenant?.name || 'HospitalOS'} — Tax Invoice*\n` +
+                            `Invoice #: ${inv.id}\n` +
+                            `Date: ${inv.invoiceDate}\n` +
+                            `Patient: ${inv.patientName}\n` +
+                            `Type: ${inv.type}\n\n` +
+                            `*Bill Details:*\n${itemsText || 'Hospital Services'}\n\n` +
+                            `Total Amount: ₹${Number(inv.totalAmount || 0).toLocaleString('en-IN')}\n` +
+                            `Paid Amount: ₹${Number(inv.paidAmount || 0).toLocaleString('en-IN')}\n` +
+                            `Status: ${inv.status} (${inv.paymentMethod || 'N/A'})`;
+                          openWhatsAppWithText(pat?.phone, msg);
+                        }}
+                        className="flex-1 py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Send Bill to WhatsApp</span>
+                      </button>
+                    </div>
+
                     {/* Settlement Status / Collect */}
                     {inv.status !== 'Paid' ? (
                       <button
@@ -1054,8 +1118,24 @@ export const BillingFinancials: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    const pat = patients.find(p => p.id === noDuePatient.patientId);
+                    const msg = `*${currentTenant?.name || 'HospitalOS'} — No-Due Clearance Certificate*\n` +
+                      `Patient: ${noDuePatient.patientName} (ID: ${noDuePatient.patientId})\n` +
+                      `Total Settled: ₹${noDuePatient.totalPaid.toLocaleString('en-IN')}\n` +
+                      `Status: All Hospital Dues Cleared & Verified\n` +
+                      `Timestamp: ${new Date().toLocaleString()}`;
+                    openWhatsAppWithText(pat?.phone, msg);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.print()}
-                  className="px-4 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bg-[#1D3B23] text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Certificate</span>

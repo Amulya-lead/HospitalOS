@@ -31,6 +31,8 @@ import { useHospitalOS } from '../../context/HospitalOSContext';
 import { StaffEmployee, Patient } from '../../types';
 import { STANDARD_DEPARTMENTS } from '../../data/hospitalConstants';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
+import { printTabularReport } from '../../lib/printTabular';
+import { openWhatsAppWithText } from '../../lib/whatsappShare';
 
 const DOC_CARD_THEMES = [
   'bg-[#1D4840]',
@@ -1449,8 +1451,6 @@ export const DoctorManagement: React.FC = () => {
                 <button
                   onClick={() => {
                     const pat = patients.find(p => p.id === viewingPrescription.patientId);
-                    const rawDigits = (pat?.phone || '').replace(/\D/g, '');
-                    const waNumber = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
                     const medsText = viewingPrescription.medicines
                       .map((m, i) => `${i + 1}. ${m.medicineName} (${m.dosage} • ${m.frequency} • ${m.duration})`)
                       .join('\n');
@@ -1463,10 +1463,7 @@ export const DoctorManagement: React.FC = () => {
                       `*Prescribed Medicines:*\n${medsText || 'N/A'}\n\n` +
                       (viewingPrescription.dietaryAdvice ? `Advice: ${viewingPrescription.dietaryAdvice}\n` : '') +
                       (viewingPrescription.followUp ? `Follow-up: ${viewingPrescription.followUp}` : '');
-                    const url = waNumber
-                      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
-                      : `https://wa.me/?text=${encodeURIComponent(message)}`;
-                    window.open(url, '_blank', 'noopener,noreferrer');
+                    openWhatsAppWithText(pat?.phone, message);
                   }}
                   className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
                   title="Send prescription directly to patient's WhatsApp"
@@ -1475,7 +1472,35 @@ export const DoctorManagement: React.FC = () => {
                   <span>Send WhatsApp</span>
                 </button>
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    const pat = patients.find(p => p.id === viewingPrescription.patientId);
+                    printTabularReport({
+                      hospitalName: currentTenant?.name || 'HospitalOS',
+                      title: `Medical Prescription — ${viewingPrescription.id}`,
+                      subtitle: `Patient: ${viewingPrescription.patientName} (${viewingPrescription.patientAge}Y/${viewingPrescription.patientGender})${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Doctor: ${viewingPrescription.doctorName} (${viewingPrescription.department}) | Diagnosis: ${viewingPrescription.diagnosis || 'OPD'}`,
+                      columns: [
+                        { label: 'Medicine', width: '30%' },
+                        { label: 'Dosage', width: '16%' },
+                        { label: 'Frequency', width: '18%' },
+                        { label: 'Duration', width: '14%' },
+                        { label: 'Instructions', width: '22%' }
+                      ],
+                      rows: viewingPrescription.medicines.map(m => [
+                        m.medicineName,
+                        m.dosage,
+                        m.frequency,
+                        m.duration,
+                        m.instructions || '—'
+                      ]),
+                      footerRow: [
+                        'Advice',
+                        viewingPrescription.dietaryAdvice || '—',
+                        'Follow-up',
+                        viewingPrescription.followUp || '—',
+                        `Date: ${viewingPrescription.date}`
+                      ]
+                    });
+                  }}
                   className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />

@@ -26,11 +26,15 @@ import {
   ShieldAlert,
   Zap,
   Sliders,
-  MessageCircle
+  MessageCircle,
+  ScanLine
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { LabTestOrder, LabTestStatus } from '../../types';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
+import { RealBarcodeSvg } from '../../lib/barcodeSvg';
+import { openWhatsAppWithText } from '../../lib/whatsappShare';
+import { printTabularReport } from '../../lib/printTabular';
 
 // Tube color helper according to international vacutainer standards
 const getTubeColor = (sampleType: string) => {
@@ -103,6 +107,60 @@ export const LaboratoryLIMS: React.FC = () => {
 
   const [isAddingTab, setIsAddingTab] = useState(false);
   const [newTabName, setNewTabName] = useState('');
+  const [isScannerModalOpen, setIsScannerModalOpen] = useState(false);
+  const [scannedBarcodeInput, setScannedBarcodeInput] = useState('');
+
+  const scannedMatch = React.useMemo(() => {
+    const code = scannedBarcodeInput.trim().toLowerCase();
+    if (!code) return null;
+    const test = labTests.find(t => t.barcode.toLowerCase() === code || t.id.toLowerCase() === code);
+    if (!test) return null;
+    const patient = patients.find(p => p.id === test.patientId) || null;
+    return { test, patient };
+  }, [scannedBarcodeInput, labTests, patients]);
+
+  const sendLabReportToWhatsApp = (test: LabTestOrder) => {
+    const pat = patients.find(p => p.id === test.patientId);
+    const paramsText = (test.parameters || [])
+      .map(p => `- ${p.name}: ${p.value} ${p.unit} (Ref: ${p.normalRange} ${p.unit}) [${p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}]`)
+      .join('\n');
+    const message = `*${currentTenant?.name || 'HospitalOS'} — Diagnostic Lab Report*\n` +
+      `Test: ${test.testName} (${test.sampleType})\n` +
+      `Barcode: ${test.barcode}\n` +
+      `Patient: ${test.patientName} (${test.patientAge}Y / ${test.patientGender})\n` +
+      `Sample Drawn: ${test.orderedAt}\n` +
+      `Status: ${test.status}\n\n` +
+      `*Investigation Results:*\n${paramsText || 'Report processed — parameters pending'}\n\n` +
+      `Verified by: ${test.approvedBy || 'Pathology Lab'}`;
+    openWhatsAppWithText(pat?.phone, message);
+  };
+
+  const printLabReportTabular = (test: LabTestOrder) => {
+    const pat = patients.find(p => p.id === test.patientId);
+    printTabularReport({
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      title: `Diagnostic Lab Report — ${test.testName}`,
+      subtitle: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender})${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Barcode: ${test.barcode} | Specimen: ${test.sampleType}`,
+      columns: [
+        { label: 'Test Parameter', width: '34%' },
+        { label: 'Observed Result', width: '22%' },
+        { label: 'Reference Interval', width: '26%' },
+        { label: 'Interpretation', width: '18%' }
+      ],
+      rows: (test.parameters || []).map(p => [
+        p.name,
+        `${p.value} ${p.unit}`,
+        `${p.normalRange} ${p.unit}`,
+        p.isAbnormal ? 'HIGH / ABNORMAL' : 'NORMAL'
+      ]),
+      footerRow: [
+        'Analyzed By',
+        test.technicianName || 'Lab Technician',
+        'Verified By',
+        test.approvedBy || 'Pathology Lab'
+      ]
+    });
+  };
 
   const handleAddTabSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -274,23 +332,23 @@ export const LaboratoryLIMS: React.FC = () => {
 
     const defaultParameters = customParamName.trim()
       ? [
-          {
-            name: customParamName.trim(),
-            value: 'Pending',
-            unit: customParamUnit || 'mg/dL',
-            normalRange: customParamNormal || 'Within Normal Range',
-            isAbnormal: false
-          }
-        ]
+        {
+          name: customParamName.trim(),
+          value: 'Pending',
+          unit: customParamUnit || 'mg/dL',
+          normalRange: customParamNormal || 'Within Normal Range',
+          isAbnormal: false
+        }
+      ]
       : [
-          {
-            name: `${testTitle} Reading`,
-            value: 'Pending',
-            unit: customParamUnit || 'units',
-            normalRange: customParamNormal || 'Normal',
-            isAbnormal: false
-          }
-        ];
+        {
+          name: `${testTitle} Reading`,
+          value: 'Pending',
+          unit: customParamUnit || 'units',
+          normalRange: customParamNormal || 'Normal',
+          isAbnormal: false
+        }
+      ];
 
     const finalCategory = customCategory.trim() || 'General Diagnostics';
     const finalSampleType = customSampleType.trim() || 'Clinical Specimen';
@@ -298,7 +356,7 @@ export const LaboratoryLIMS: React.FC = () => {
     if (customCategory.trim() && !labTabs.includes(customCategory.trim())) {
       const updated = [...labTabs, customCategory.trim()];
       setLabTabs(updated);
-      try { localStorage.setItem(`hospital_lab_tabs_${tenantId}`, JSON.stringify(updated)); } catch {}
+      try { localStorage.setItem(`hospital_lab_tabs_${tenantId}`, JSON.stringify(updated)); } catch { }
     }
 
     // Validate any custom compulsory fields
@@ -413,6 +471,17 @@ export const LaboratoryLIMS: React.FC = () => {
 
         <div className="relative z-10 flex flex-wrap items-center gap-2.5 flex-shrink-0">
           <button
+            onClick={() => {
+              setScannedBarcodeInput('');
+              setIsScannerModalOpen(true);
+            }}
+            className="px-4 py-2.5 rounded-full bg-white text-[#1D3B23] hover:bg-[#E5E8CE] font-extrabold text-xs inline-flex items-center gap-2 shadow-xl transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+          >
+            <ScanLine className="w-4 h-4 text-emerald-700" />
+            <span>Scan Barcode</span>
+          </button>
+
+          <button
             onClick={() => setIsNewOrderModalOpen(true)}
             className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
           >
@@ -515,22 +584,22 @@ export const LaboratoryLIMS: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {labTabs.map(cat => (
-          <div key={cat} className="relative group inline-flex items-center">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${selectedCategory === cat
+          {labTabs.map(cat => (
+            <div key={cat} className="relative group inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${selectedCategory === cat
                   ? 'btn-zoho-primary text-white shadow-xs'
                   : 'bg-white border border-hospital-300 text-hospital-800 hover:bg-hospital-50'
-                }`}
-            >
-              {cat}
-            </button>
-          </div>
-        ))}
+                  }`}
+              >
+                {cat}
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
 
       {/* Main Container - Single Box Layout with Dropdown */}
       <div className="space-y-4">
@@ -764,11 +833,10 @@ export const LaboratoryLIMS: React.FC = () => {
                                 setSelectedTest(test);
                                 setIsEditingParameters(!isEditingParameters || selectedTest?.id !== test.id);
                               }}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
-                                isEditingParameters && selectedTest?.id === test.id
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${isEditingParameters && selectedTest?.id === test.id
                                   ? 'bg-hospital-100 text-hospital-800 border-hospital-300'
                                   : 'bg-hospital-50 text-[#1D3B23] border-hospital-300 hover:bg-hospital-100'
-                              }`}
+                                }`}
                             >
                               {isEditingParameters && selectedTest?.id === test.id ? 'Done Editing' : 'Edit Values'}
                             </button>
@@ -1225,9 +1293,9 @@ export const LaboratoryLIMS: React.FC = () => {
                   <p className="text-[11px] font-semibold text-hospital-900 mt-1">{activeTest.testName}</p>
                 </div>
 
-                {/* Barcode graphic */}
+                {/* Real Data-Driven SVG Barcode */}
                 <div className="pt-2 text-center">
-                  <div className="h-10 bg-[repeating-linear-gradient(90deg,#000_0px,#000_2px,transparent_2px,transparent_4px,#000_4px,#000_7px,transparent_7px,transparent_9px)] rounded-xs w-full" />
+                  <RealBarcodeSvg code={activeTest.barcode} height={44} className="w-full" />
                   <p className="font-mono text-xs font-bold text-hospital-950 tracking-widest mt-1">{activeTest.barcode}</p>
                 </div>
 
@@ -1375,25 +1443,7 @@ export const LaboratoryLIMS: React.FC = () => {
                     Close
                   </button>
                   <button
-                    onClick={() => {
-                      const pat = patients.find(p => p.id === activeTest.patientId);
-                      const rawDigits = (pat?.phone || '').replace(/\D/g, '');
-                      const waNumber = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
-                      const paramsText = (activeTest.parameters || [])
-                        .map(p => `- ${p.name}: ${p.value} ${p.unit} (Ref: ${p.normalRange} ${p.unit}) [${p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}]`)
-                        .join('\n');
-                      const message = `*${currentTenant?.name || 'HospitalOS'} — Diagnostic Lab Report*\n` +
-                        `Test: ${activeTest.testName} (${activeTest.sampleType})\n` +
-                        `Barcode: ${activeTest.barcode}\n` +
-                        `Patient: ${activeTest.patientName} (${activeTest.patientAge}Y / ${activeTest.patientGender})\n` +
-                        `Sample Drawn: ${activeTest.orderedAt}\n\n` +
-                        `*Investigation Results:*\n${paramsText || 'Report attached / verified'}\n\n` +
-                        `Verified by: ${activeTest.approvedBy || 'Pathology Lab'}`;
-                      const url = waNumber
-                        ? `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
-                        : `https://wa.me/?text=${encodeURIComponent(message)}`;
-                      window.open(url, '_blank', 'noopener,noreferrer');
-                    }}
+                    onClick={() => sendLabReportToWhatsApp(activeTest)}
                     className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                     title="Send lab report directly to patient's WhatsApp"
                   >
@@ -1401,14 +1451,151 @@ export const LaboratoryLIMS: React.FC = () => {
                     <span>Send WhatsApp</span>
                   </button>
                   <button
-                    onClick={() => window.print()}
-                    className="btn-zoho-primary px-5 py-2.5 rounded-xl text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition"
+                    onClick={() => printLabReportTabular(activeTest)}
+                    className="btn-zoho-primary px-5 py-2.5 rounded-xl text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download / Print PDF</span>
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ================= MODAL 4: BARCODE SCANNER & PATIENT REPORT IMPORT ================= */}
+      {isScannerModalOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setIsScannerModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#CBD6BA] pb-3">
+              <div className="flex items-center gap-2">
+                <ScanLine className="w-5 h-5 text-[#1D3B23]" />
+                <div>
+                  <h3 className="font-display font-black text-base text-[#111D12]">
+                    Scan Specimen Barcode &rarr; Load Report &amp; Send to WhatsApp
+                  </h3>
+                  <p className="text-[11px] text-[#2D4530]">
+                    Scan with a barcode scanner or select/enter a test barcode to load patient details &amp; lab report.
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setIsScannerModalOpen(false)} className="p-1 rounded-lg hover:bg-stone-100 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  autoFocus
+                  value={scannedBarcodeInput}
+                  onChange={e => setScannedBarcodeInput(e.target.value)}
+                  placeholder="Scan or enter barcode (e.g., LAB-...)..."
+                  className="flex-1 h-11 px-4 rounded-xl border-2 border-[#1D3B23]/30 focus:border-[#1D3B23] font-mono text-xs font-bold focus:outline-none"
+                />
+                {labTests.length > 0 && (
+                  <select
+                    value={scannedBarcodeInput}
+                    onChange={e => setScannedBarcodeInput(e.target.value)}
+                    className="h-11 px-3 rounded-xl border border-[#CBD6BA] bg-[#FAFBF6] text-xs font-bold"
+                  >
+                    <option value="">-- Quick Pick Test Barcode --</option>
+                    {labTests.map(t => (
+                      <option key={t.id} value={t.barcode}>
+                        {t.barcode} • {t.patientName} ({t.testName})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {!scannedBarcodeInput.trim() ? (
+                <div className="p-8 text-center rounded-2xl bg-[#FAFBF6] border border-dashed border-[#CBD6BA] text-xs text-[#2D4530]">
+                  Waiting for barcode scan...
+                </div>
+              ) : !scannedMatch ? (
+                <div className="p-6 text-center rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+                  No lab test found matching barcode &ldquo;{scannedBarcodeInput}&rdquo;.
+                </div>
+              ) : (
+                <div className="space-y-4 p-4 rounded-2xl bg-[#FAFBF6] border border-[#CBD6BA]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CBD6BA] pb-3">
+                    <div>
+                      <p className="font-display font-black text-base text-[#111D12]">{scannedMatch.test.patientName}</p>
+                      <p className="text-xs text-[#2D4530] font-semibold">
+                        ID: {scannedMatch.test.patientId} &bull; {scannedMatch.test.patientAge}Y / {scannedMatch.test.patientGender}
+                        {scannedMatch.patient?.phone ? ` • WhatsApp: ${scannedMatch.patient.phone}` : ' • No phone on file'}
+                      </p>
+                      {scannedMatch.patient?.abhaId && (
+                        <p className="text-[11px] font-mono text-[#1D3B23]">ABHA: {scannedMatch.patient.abhaId} &bull; Blood: {scannedMatch.patient.bloodGroup || '—'}</p>
+                      )}
+                    </div>
+                    <div className="w-40">
+                      <RealBarcodeSvg code={scannedMatch.test.barcode} height={34} />
+                      <p className="font-mono text-[10px] font-bold text-center">{scannedMatch.test.barcode}</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2 text-xs">
+                      <span className="font-black text-[#111D12]">{scannedMatch.test.testName} ({scannedMatch.test.sampleType})</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#E5E8CE] text-[#1D3B23] text-[10px] font-black">{scannedMatch.test.status}</span>
+                    </div>
+                    <table className="w-full text-left text-xs border-collapse bg-white rounded-xl overflow-hidden border border-[#CBD6BA]">
+                      <thead className="bg-[#E5E8CE] text-[10px] uppercase font-black">
+                        <tr>
+                          <th className="p-2">Parameter</th>
+                          <th className="p-2">Result</th>
+                          <th className="p-2">Reference</th>
+                          <th className="p-2 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#CBD6BA]/40 font-mono">
+                        {(scannedMatch.test.parameters || []).map((p, idx) => (
+                          <tr key={idx}>
+                            <td className="p-2 font-sans font-bold">{p.name}</td>
+                            <td className="p-2 font-bold">{p.value} {p.unit}</td>
+                            <td className="p-2 text-[#2D4530]">{p.normalRange} {p.unit}</td>
+                            <td className="p-2 text-right font-sans font-bold">{p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => printLabReportTabular(scannedMatch.test)}
+                      className="px-4 py-2 rounded-xl bg-white border border-[#CBD6BA] hover:bg-[#E5E8CE] text-[#1D3B23] text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Lab Report</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => sendLabReportToWhatsApp(scannedMatch.test)}
+                      className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>
+                        {scannedMatch.patient?.phone
+                          ? `Import to WhatsApp (${scannedMatch.patient.phone})`
+                          : 'Import to Patient WhatsApp'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>,

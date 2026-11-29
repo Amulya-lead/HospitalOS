@@ -18,14 +18,16 @@ import {
   FileText,
   Filter,
   ArrowUpRight,
-  Sparkles
+  Sparkles,
+  MessageCircle
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
 import { printTabularReport } from '../../lib/printTabular';
+import { openWhatsAppWithText } from '../../lib/whatsappShare';
 
 export const DailyTransactionsLedger: React.FC = () => {
-  const { invoices, currentTenant } = useHospitalOS();
+  const { invoices, patients, currentTenant } = useHospitalOS();
 
   // Date range defaults to today (From Date to To Date)
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -239,9 +241,9 @@ export const DailyTransactionsLedger: React.FC = () => {
       ],
       rows: filteredDateInvoices.map(inv => [
         inv.id,
-        inv.invoiceDate || '',
+        inv.date || '',
         inv.patientName || '',
-        inv.items?.map(it => it.description).join(', ') || 'Hospital Bill',
+        inv.department || (inv.items?.[0]?.description ?? 'Hospital Bill'),
         inv.paymentMethod || '',
         inv.status || '',
         `₹${(Number(inv.totalAmount) || 0).toLocaleString('en-IN')}`
@@ -351,8 +353,8 @@ export const DailyTransactionsLedger: React.FC = () => {
         <div className="p-4 rounded-2xl bg-white border-2 border-[#1D3B23] shadow-md relative overflow-hidden">
           <div className="flex items-center justify-between pb-1">
             <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">
-              {startDate === endDate 
-                ? `Transacted (${startDate === todayStr ? 'Today' : startDate})` 
+              {startDate === endDate
+                ? `Transacted (${startDate === todayStr ? 'Today' : startDate})`
                 : `Period Transacted (${startDate} to ${endDate})`}
             </span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#E5E8CE] text-[#1D3B23]">
@@ -603,11 +605,10 @@ export const DailyTransactionsLedger: React.FC = () => {
               setEndDate(todayStr);
               setCalendarMonth(new Date());
             }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              startDate === todayStr && endDate === todayStr
-                ? 'bg-[#1D3B23] text-white shadow-xs'
-                : 'bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA]'
-            }`}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${startDate === todayStr && endDate === todayStr
+              ? 'bg-[#1D3B23] text-white shadow-xs'
+              : 'bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA]'
+              }`}
           >
             Today
           </button>
@@ -619,11 +620,10 @@ export const DailyTransactionsLedger: React.FC = () => {
               const p = yesterdayStr.split('-');
               setCalendarMonth(new Date(Number(p[0]), Number(p[1]) - 1, 1));
             }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              startDate === yesterdayStr && endDate === yesterdayStr
-                ? 'bg-[#1D3B23] text-white shadow-xs'
-                : 'bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA]'
-            }`}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${startDate === yesterdayStr && endDate === yesterdayStr
+              ? 'bg-[#1D3B23] text-white shadow-xs'
+              : 'bg-white hover:bg-gray-100 text-[#111D12] border border-[#CBD6BA]'
+              }`}
           >
             Yesterday
           </button>
@@ -683,11 +683,10 @@ export const DailyTransactionsLedger: React.FC = () => {
               <button
                 key={mode}
                 onClick={() => setSelectedMethod(mode)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                  selectedMethod === mode
-                    ? 'bg-[#1D3B23] text-white shadow-xs'
-                    : 'text-hospital-800 hover:text-hospital-950 hover:bg-white'
-                }`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${selectedMethod === mode
+                  ? 'bg-[#1D3B23] text-white shadow-xs'
+                  : 'text-hospital-800 hover:text-hospital-950 hover:bg-white'
+                  }`}
               >
                 {mode === 'ALL' ? 'All' : mode}
               </button>
@@ -772,9 +771,8 @@ export const DailyTransactionsLedger: React.FC = () => {
                   return (
                     <tr
                       key={inv.id}
-                      className={`hover:bg-[#E5E8CE]/30 transition ${
-                        idx % 2 === 0 ? 'bg-white' : 'bg-[#FDFEFB]'
-                      }`}
+                      className={`hover:bg-[#E5E8CE]/30 transition ${idx % 2 === 0 ? 'bg-white' : 'bg-[#FDFEFB]'
+                        }`}
                     >
                       <td className="p-3 font-mono font-bold text-[#1D3B23]">
                         {inv.id}
@@ -798,11 +796,10 @@ export const DailyTransactionsLedger: React.FC = () => {
                       </td>
                       <td className="p-3">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                            isPaid
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : 'bg-amber-100 text-amber-900 border-amber-300'
-                          }`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black border ${isPaid
+                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                            : 'bg-amber-100 text-amber-900 border-amber-300'
+                            }`}
                         >
                           {inv.status}
                         </span>
@@ -869,11 +866,10 @@ export const DailyTransactionsLedger: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setRangePickingMode('from')}
-                className={`py-2 px-3 rounded-xl text-left transition cursor-pointer ${
-                  rangePickingMode === 'from'
-                    ? 'bg-[#1D3B23] text-white shadow-sm ring-2 ring-[#1D3B23]/30'
-                    : 'bg-white hover:bg-white/80 text-[#111D12]'
-                }`}
+                className={`py-2 px-3 rounded-xl text-left transition cursor-pointer ${rangePickingMode === 'from'
+                  ? 'bg-[#1D3B23] text-white shadow-sm ring-2 ring-[#1D3B23]/30'
+                  : 'bg-white hover:bg-white/80 text-[#111D12]'
+                  }`}
               >
                 <span className="text-[10px] uppercase font-bold tracking-wider block opacity-75">1. From Date</span>
                 <span className="font-mono font-black text-xs">{startDate}</span>
@@ -882,11 +878,10 @@ export const DailyTransactionsLedger: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setRangePickingMode('to')}
-                className={`py-2 px-3 rounded-xl text-left transition cursor-pointer ${
-                  rangePickingMode === 'to'
-                    ? 'bg-[#1D3B23] text-white shadow-sm ring-2 ring-[#1D3B23]/30'
-                    : 'bg-white hover:bg-white/80 text-[#111D12]'
-                }`}
+                className={`py-2 px-3 rounded-xl text-left transition cursor-pointer ${rangePickingMode === 'to'
+                  ? 'bg-[#1D3B23] text-white shadow-sm ring-2 ring-[#1D3B23]/30'
+                  : 'bg-white hover:bg-white/80 text-[#111D12]'
+                  }`}
               >
                 <span className="text-[10px] uppercase font-bold tracking-wider block opacity-75">2. To Date</span>
                 <span className="font-mono font-black text-xs">{endDate}</span>
@@ -963,17 +958,16 @@ export const DailyTransactionsLedger: React.FC = () => {
                         setRangePickingMode('from');
                       }
                     }}
-                    className={`h-11 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative cursor-pointer ${
-                      isStart || isEnd
-                        ? 'bg-[#1D3B23] text-white shadow-md font-black'
-                        : isInRange
+                    className={`h-11 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative cursor-pointer ${isStart || isEnd
+                      ? 'bg-[#1D3B23] text-white shadow-md font-black'
+                      : isInRange
                         ? 'bg-[#E5E8CE] text-[#1D3B23] font-bold'
                         : isToday
-                        ? 'border-2 border-[#1D3B23] text-[#1D3B23] bg-white'
-                        : hasTransactions
-                        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200'
-                        : 'hover:bg-gray-100 text-gray-800'
-                    }`}
+                          ? 'border-2 border-[#1D3B23] text-[#1D3B23] bg-white'
+                          : hasTransactions
+                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200'
+                            : 'hover:bg-gray-100 text-gray-800'
+                      }`}
                   >
                     <span>{cd.dayNumber}</span>
                     {hasTransactions && (
@@ -1076,7 +1070,49 @@ export const DailyTransactionsLedger: React.FC = () => {
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#CBD6BA]">
               <button
-                onClick={() => window.print()}
+                onClick={() => {
+                  const pat = patients.find(p => p.id === viewReceiptInv.patientId);
+                  const itemsText = (viewReceiptInv.items || [])
+                    .map((it, i) => `${i + 1}. ${it.description} — ₹${Number(it.total || 0).toLocaleString('en-IN')}`)
+                    .join('\n');
+                  const msg = `*${currentTenant?.name || 'HospitalOS'} — Payment Receipt*\n` +
+                    `Receipt / Bill #: ${viewReceiptInv.id}\n` +
+                    `Date: ${viewReceiptInv.invoiceDate}\n` +
+                    `Patient: ${viewReceiptInv.patientName}\n\n` +
+                    `*Items:*\n${itemsText || 'Hospital Services'}\n\n` +
+                    `Total Paid: ₹${Number(viewReceiptInv.totalAmount || 0).toLocaleString('en-IN')}\n` +
+                    `Mode: ${viewReceiptInv.paymentMethod} (${viewReceiptInv.status})`;
+                  openWhatsAppWithText(pat?.phone, msg);
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Send WhatsApp</span>
+              </button>
+              <button
+                onClick={() => {
+                  const pat = patients.find(p => p.id === viewReceiptInv.patientId);
+                  printTabularReport({
+                    hospitalName: currentTenant?.name || 'HospitalOS',
+                    title: `Payment Receipt — #${viewReceiptInv.id}`,
+                    subtitle: `Patient: ${viewReceiptInv.patientName}${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Date: ${viewReceiptInv.invoiceDate} | Mode: ${viewReceiptInv.paymentMethod} | Status: ${viewReceiptInv.status}`,
+                    columns: [
+                      { label: 'Item Description', width: '60%' },
+                      { label: 'Qty', align: 'right', width: '15%' },
+                      { label: 'Amount (₹)', align: 'right', width: '25%' }
+                    ],
+                    rows: (viewReceiptInv.items || []).map(it => [
+                      it.description,
+                      it.quantity,
+                      `₹${Number(it.total || 0).toLocaleString('en-IN')}`
+                    ]),
+                    footerRow: [
+                      'Total Amount Paid',
+                      '',
+                      `₹${Number(viewReceiptInv.totalAmount || 0).toLocaleString('en-IN')}`
+                    ]
+                  });
+                }}
                 className="px-4 py-2 rounded-xl bg-[#1D3B23] text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
