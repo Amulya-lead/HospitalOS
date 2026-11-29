@@ -248,9 +248,27 @@ export async function sharePdfToWhatsApp(
   downloadPdfBlob(blob, safeName);
   const digits = (opts.rawPhone || '').replace(/\D/g, '');
   const waNumber = digits.length === 10 ? `91${digits}` : digits;
+
+  const metaLines = (opts.metaPairs || []).map(([k, v]) => `${k}: ${v}`).join('\n');
+  const rowLines = opts.rows
+    .slice(0, 15)
+    .map(r => `• ${r.filter(c => String(c ?? '').trim() !== '').join(' | ')}`)
+    .join('\n');
+  const summaryText = [
+    `*${opts.hospitalName}*`,
+    `*${opts.title}*`,
+    opts.subtitle ? opts.subtitle : '',
+    metaLines,
+    rowLines ? `\n${rowLines}` : '',
+    opts.footerNote ? `\n${opts.footerNote}` : '',
+    `\n(PDF saved: ${safeName})`
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   const waUrl = waNumber
-    ? `https://web.whatsapp.com/send?phone=${waNumber}`
-    : 'https://web.whatsapp.com/';
+    ? `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(summaryText)}`
+    : `https://web.whatsapp.com/send?text=${encodeURIComponent(summaryText)}`;
   window.open(waUrl, '_blank', 'noopener,noreferrer');
   return 'downloaded_and_opened';
 }
