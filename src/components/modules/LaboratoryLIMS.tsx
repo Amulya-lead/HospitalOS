@@ -33,7 +33,7 @@ import { useHospitalOS } from '../../context/HospitalOSContext';
 import { LabTestOrder, LabTestStatus } from '../../types';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
 import { RealBarcodeSvg } from '../../lib/barcodeSvg';
-import { openWhatsAppWithText } from '../../lib/whatsappShare';
+import { sharePdfToWhatsApp } from '../../lib/pdfGenerator';
 import { printTabularReport } from '../../lib/printTabular';
 
 // Tube color helper according to international vacutainer standards
@@ -121,18 +121,34 @@ export const LaboratoryLIMS: React.FC = () => {
 
   const sendLabReportToWhatsApp = (test: LabTestOrder) => {
     const pat = patients.find(p => p.id === test.patientId);
-    const paramsText = (test.parameters || [])
-      .map(p => `- ${p.name}: ${p.value} ${p.unit} (Ref: ${p.normalRange} ${p.unit}) [${p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}]`)
-      .join('\n');
-    const message = `*${currentTenant?.name || 'HospitalOS'} — Diagnostic Lab Report*\n` +
-      `Test: ${test.testName} (${test.sampleType})\n` +
-      `Barcode: ${test.barcode}\n` +
-      `Patient: ${test.patientName} (${test.patientAge}Y / ${test.patientGender})\n` +
-      `Sample Drawn: ${test.orderedAt}\n` +
-      `Status: ${test.status}\n\n` +
-      `*Investigation Results:*\n${paramsText || 'Report processed — parameters pending'}\n\n` +
-      `Verified by: ${test.approvedBy || 'Pathology Lab'}`;
-    openWhatsAppWithText(pat?.phone, message);
+    sharePdfToWhatsApp({
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      title: `Diagnostic Lab Report — ${test.testName}`,
+      subtitle: `Specimen: ${test.sampleType} • Barcode: ${test.barcode}`,
+      metaPairs: [
+        ['Patient Name', test.patientName],
+        ['Age / Gender', `${test.patientAge}Y / ${test.patientGender}`],
+        ['Patient ID', test.patientId],
+        ['Sample Drawn', test.orderedAt],
+        ['Status', test.status],
+        ['Verified By', test.approvedBy || 'Pathology Lab']
+      ],
+      columns: [
+        { label: 'Test Parameter', widthPct: 34 },
+        { label: 'Observed Result', widthPct: 22 },
+        { label: 'Reference Interval', widthPct: 26 },
+        { label: 'Interpretation', widthPct: 18 }
+      ],
+      rows: (test.parameters || []).map(p => [
+        p.name,
+        `${p.value} ${p.unit}`,
+        `${p.normalRange} ${p.unit}`,
+        p.isAbnormal ? 'ABNORMAL' : 'NORMAL'
+      ]),
+      footerNote: `Analyzed By: ${test.technicianName || 'Lab Technician'}`,
+      rawPhone: pat?.phone,
+      filename: `Lab_Report_${test.barcode}.pdf`
+    });
   };
 
   const printLabReportTabular = (test: LabTestOrder) => {

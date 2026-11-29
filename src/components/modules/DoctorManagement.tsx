@@ -32,7 +32,7 @@ import { StaffEmployee, Patient } from '../../types';
 import { STANDARD_DEPARTMENTS } from '../../data/hospitalConstants';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
 import { printTabularReport } from '../../lib/printTabular';
-import { openWhatsAppWithText } from '../../lib/whatsappShare';
+import { sharePdfToWhatsApp } from '../../lib/pdfGenerator';
 
 const DOC_CARD_THEMES = [
   'bg-[#1D4840]',
@@ -1451,25 +1451,44 @@ export const DoctorManagement: React.FC = () => {
                 <button
                   onClick={() => {
                     const pat = patients.find(p => p.id === viewingPrescription.patientId);
-                    const medsText = viewingPrescription.medicines
-                      .map((m, i) => `${i + 1}. ${m.medicineName} (${m.dosage} • ${m.frequency} • ${m.duration})`)
-                      .join('\n');
-                    const message = `*${currentTenant?.name || 'HospitalOS'} — Medical Prescription*\n` +
-                      `Rx ID: ${viewingPrescription.id}\n` +
-                      `Date: ${viewingPrescription.date}\n` +
-                      `Patient: ${viewingPrescription.patientName} (${viewingPrescription.patientAge}Y / ${viewingPrescription.patientGender})\n` +
-                      `Doctor: ${viewingPrescription.doctorName} (${viewingPrescription.department})\n` +
-                      `Diagnosis: ${viewingPrescription.diagnosis || 'General Consultation'}\n\n` +
-                      `*Prescribed Medicines:*\n${medsText || 'N/A'}\n\n` +
-                      (viewingPrescription.dietaryAdvice ? `Advice: ${viewingPrescription.dietaryAdvice}\n` : '') +
-                      (viewingPrescription.followUp ? `Follow-up: ${viewingPrescription.followUp}` : '');
-                    openWhatsAppWithText(pat?.phone, message);
+                    sharePdfToWhatsApp({
+                      hospitalName: currentTenant?.name || 'HospitalOS',
+                      title: `Official Medical Prescription (${viewingPrescription.id})`,
+                      subtitle: `${viewingPrescription.doctorName} (${viewingPrescription.doctorDesignation}) • Dept: ${viewingPrescription.department}`,
+                      metaPairs: [
+                        ['Patient Name', viewingPrescription.patientName],
+                        ['Age / Gender', `${viewingPrescription.patientAge}Y / ${viewingPrescription.patientGender}`],
+                        ['Rx Ref', viewingPrescription.id],
+                        ['Date Issued', viewingPrescription.date],
+                        ['Diagnosis', viewingPrescription.diagnosis || 'OPD Consultation'],
+                        ['Vitals', viewingPrescription.vitalsSummary || 'Recorded in OPD']
+                      ],
+                      columns: [
+                        { label: '#', widthPct: 6 },
+                        { label: 'Medicine / Generic', widthPct: 30 },
+                        { label: 'Dosage', widthPct: 16 },
+                        { label: 'Frequency', widthPct: 18 },
+                        { label: 'Duration', widthPct: 12 },
+                        { label: 'Instructions', widthPct: 18 }
+                      ],
+                      rows: viewingPrescription.medicines.map((m, idx) => [
+                        idx + 1,
+                        m.medicineName,
+                        m.dosage,
+                        m.frequency,
+                        m.duration,
+                        m.instructions || 'As advised'
+                      ]),
+                      footerNote: `Advice: ${viewingPrescription.dietaryAdvice || '—'} | Follow-up: ${viewingPrescription.followUp || '—'}`,
+                      rawPhone: pat?.phone,
+                      filename: `Prescription_${viewingPrescription.id}.pdf`
+                    });
                   }}
                   className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
-                  title="Send prescription directly to patient's WhatsApp"
+                  title="Download & share Prescription PDF on patient's WhatsApp"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Send WhatsApp</span>
+                  <span>Send PDF (WhatsApp)</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1515,113 +1534,118 @@ export const DoctorManagement: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable Prescription Body */}
-            <div className="p-6 sm:p-8 space-y-6 overflow-y-auto flex-1 bg-white text-[#111D12]">
-              {/* Hospital & Doctor Letterhead */}
-              <div className="border-b-2 border-[#111D12] pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div>
-                  <h2 className="font-display font-black text-xl text-[#111D12] tracking-tight">
-                    {currentTenant.name}
-                  </h2>
-                  <p className="text-[11px] font-bold text-[#2D4530] uppercase tracking-wider mt-0.5">
-                    Department of {viewingPrescription.department} &bull; Clinical OPD
-                  </p>
-                  <p className="text-xs text-gray-600 mt-1">
-                    ABDM &amp; NABH Accredited Healthcare Network Facility
-                  </p>
+            {/* Printable Prescription Body — Stylish, Neat & Uncluttered */}
+            <div className="p-6 sm:p-8 space-y-5 overflow-y-auto flex-1 bg-white text-[#111D12]">
+              {/* Executive Clinical Letterhead */}
+              <div className="border-b-2 border-[#1D3B23] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-[#1D3B23] text-[#A3E635] flex items-center justify-center font-serif font-black text-2xl shadow-sm shrink-0">
+                    ℞
+                  </div>
+                  <div>
+                    <h2 className="font-display font-black text-xl text-[#111D12] tracking-tight leading-none">
+                      {currentTenant.name}
+                    </h2>
+                    <p className="text-[11px] font-bold text-[#2D4530] uppercase tracking-wider mt-1">
+                      Dept. of {viewingPrescription.department} &bull; Outpatient Clinical Record
+                    </p>
+                  </div>
                 </div>
 
-                <div className="sm:text-right">
-                  <h3 className="font-display font-black text-base text-[#111D12]">
+                <div className="sm:text-right border-l-2 sm:border-l-0 sm:border-r-2 border-[#1D3B23]/30 pl-3 sm:pl-0 sm:pr-3">
+                  <h3 className="font-display font-black text-sm text-[#111D12]">
                     {viewingPrescription.doctorName}
                   </h3>
-                  <p className="text-xs font-bold text-[#1D3B23]">{viewingPrescription.doctorDesignation}</p>
-                  <p className="text-[11px] text-gray-600 font-mono">Reg. No: MED-IN-{viewingPrescription.doctorId.replace(/[^0-9]/g, '') || '88392'}</p>
+                  <p className="text-[11px] font-bold text-[#1D3B23]">{viewingPrescription.doctorDesignation}</p>
+                  <p className="text-[10.5px] text-gray-500 font-mono">Reg: MED-IN-{viewingPrescription.doctorId.replace(/[^0-9]/g, '') || '88392'}</p>
                 </div>
               </div>
 
-              {/* Patient Demographic Banner */}
-              <div className="p-3.5 rounded-xl bg-[#E5E8CE]/50 border border-[#CBD6BA] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              {/* Clean Patient Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-2xl bg-[#FAFBF6] border border-[#CBD6BA] text-xs">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Patient Name</span>
+                  <span className="text-[9.5px] uppercase font-black tracking-wider text-[#2D4530] block">Patient</span>
                   <span className="font-black text-[#111D12] text-sm">{viewingPrescription.patientName}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Age / Gender</span>
-                  <span className="font-bold text-[#111D12]">{viewingPrescription.patientAge} Years &bull; {viewingPrescription.patientGender}</span>
+                  <span className="text-[9.5px] uppercase font-black tracking-wider text-[#2D4530] block">Age / Gender</span>
+                  <span className="font-bold text-[#111D12]">{viewingPrescription.patientAge}Y &bull; {viewingPrescription.patientGender}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Prescription Ref</span>
+                  <span className="text-[9.5px] uppercase font-black tracking-wider text-[#2D4530] block">Rx Reference</span>
                   <span className="font-mono font-bold text-[#1D3B23]">{viewingPrescription.id}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-[#2D4530] block">Date Issued</span>
+                  <span className="text-[9.5px] uppercase font-black tracking-wider text-[#2D4530] block">Date</span>
                   <span className="font-bold text-[#111D12]">{viewingPrescription.date}</span>
                 </div>
               </div>
 
-              {/* Diagnosis Box */}
-              <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-0.5">
-                  Provisional Diagnosis
-                </span>
-                <p className="font-extrabold text-[#111D12] text-sm">{viewingPrescription.diagnosis}</p>
+              {/* Diagnosis & Vitals Strip */}
+              <div className="px-4 py-3 rounded-2xl bg-white border border-[#CBD6BA] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="text-[9.5px] font-black uppercase tracking-wider text-[#2D4530] block">Diagnosis</span>
+                  <span className="font-black text-[#111D12] text-sm">{viewingPrescription.diagnosis || 'General Consultation'}</span>
+                </div>
                 {viewingPrescription.vitalsSummary && (
-                  <p className="text-[11px] text-gray-600 font-mono mt-1 pt-1 border-t border-gray-200">
-                    Recorded Vitals: {viewingPrescription.vitalsSummary}
-                  </p>
+                  <div className="sm:text-right">
+                    <span className="text-[9.5px] font-black uppercase tracking-wider text-[#2D4530] block">Vitals</span>
+                    <span className="font-mono text-[11px] font-semibold text-[#1D3B23]">{viewingPrescription.vitalsSummary}</span>
+                  </div>
                 )}
               </div>
 
-              {/* Rx Medicines Table */}
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 border-b-2 border-[#111D12] pb-1.5">
-                  <span className="font-serif font-black text-2xl text-[#1D3B23]">℞</span>
-                  <span className="font-black font-display text-sm uppercase tracking-wider text-[#111D12]">
-                    Prescribed Pharmacotherapy
-                  </span>
-                </div>
-
-                <table className="w-full text-left text-xs">
+              {/* Clean Bordered Rx Table */}
+              <div className="rounded-2xl border border-[#CBD6BA] overflow-hidden">
+                <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-gray-300 text-[10px] uppercase text-gray-600 font-bold">
-                      <th className="py-2">#</th>
-                      <th className="py-2">Medication / Generic</th>
-                      <th className="py-2">Dosage</th>
-                      <th className="py-2">Regimen / Frequency</th>
-                      <th className="py-2">Duration</th>
-                      <th className="py-2 text-right">Instructions</th>
+                    <tr className="bg-[#E5E8CE] text-[#111D12] text-[10px] uppercase font-black tracking-wider border-b border-[#CBD6BA]">
+                      <th className="py-2.5 px-3 w-8">#</th>
+                      <th className="py-2.5 px-3">Medicine</th>
+                      <th className="py-2.5 px-3">Dosage</th>
+                      <th className="py-2.5 px-3">Frequency</th>
+                      <th className="py-2.5 px-3">Duration</th>
+                      <th className="py-2.5 px-3 text-right">Instructions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-[#CBD6BA]/50">
                     {viewingPrescription.medicines.map((m, i) => (
-                      <tr key={m.id || i} className="hover:bg-gray-50/50">
-                        <td className="py-2.5 font-bold text-gray-400">{i + 1}</td>
-                        <td className="py-2.5 font-bold text-[#111D12]">{m.medicineName}</td>
-                        <td className="py-2.5 font-mono text-gray-700">{m.dosage}</td>
-                        <td className="py-2.5 font-semibold text-[#1D3B23]">{m.frequency}</td>
-                        <td className="py-2.5 font-mono text-gray-700">{m.duration}</td>
-                        <td className="py-2.5 text-right text-gray-600">{m.instructions || 'As advised'}</td>
+                      <tr key={m.id || i} className={i % 2 === 1 ? 'bg-[#FAFBF6]' : 'bg-white'}>
+                        <td className="py-2.5 px-3 font-bold text-gray-400">{i + 1}</td>
+                        <td className="py-2.5 px-3 font-black text-[#111D12]">{m.medicineName}</td>
+                        <td className="py-2.5 px-3 font-mono text-[#2D4530]">{m.dosage}</td>
+                        <td className="py-2.5 px-3 font-bold text-[#1D3B23]">{m.frequency}</td>
+                        <td className="py-2.5 px-3 font-mono text-[#2D4530]">{m.duration}</td>
+                        <td className="py-2.5 px-3 text-right text-gray-700">{m.instructions || 'As advised'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
-              {/* Advice & Instructions */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2">
-                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
-                    Dietary &amp; General Advice
+              {/* Advice & Follow-up */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3.5 rounded-2xl bg-[#FAFBF6] border border-[#CBD6BA]">
+                  <span className="text-[9.5px] font-black uppercase tracking-wider text-[#2D4530] block mb-1">
+                    Clinical &amp; Dietary Advice
                   </span>
-                  <p className="text-gray-800 leading-relaxed">{viewingPrescription.dietaryAdvice}</p>
+                  <p className="text-[#111D12] font-medium leading-relaxed">{viewingPrescription.dietaryAdvice || 'Maintain hydration & rest.'}</p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">
-                    Follow-Up Schedule
+                <div className="p-3.5 rounded-2xl bg-[#FAFBF6] border border-[#CBD6BA]">
+                  <span className="text-[9.5px] font-black uppercase tracking-wider text-[#2D4530] block mb-1">
+                    Follow-Up
                   </span>
-                  <p className="text-gray-800 leading-relaxed">{viewingPrescription.followUp}</p>
+                  <p className="text-[#111D12] font-medium leading-relaxed">{viewingPrescription.followUp || 'Review as needed.'}</p>
+                </div>
+              </div>
+
+              {/* Clean Signature Footer */}
+              <div className="pt-4 border-t border-[#CBD6BA] flex items-end justify-between text-[11px] text-[#2D4530]">
+                <span>Digitally Verified &bull; {currentTenant.name}</span>
+                <div className="text-right">
+                  <div className="w-36 border-b border-[#111D12]/40 mb-1 ml-auto" />
+                  <span className="font-black text-[#111D12]">{viewingPrescription.doctorName}</span>
                 </div>
               </div>
 

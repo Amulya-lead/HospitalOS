@@ -24,7 +24,7 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
 import { printTabularReport } from '../../lib/printTabular';
-import { openWhatsAppWithText } from '../../lib/whatsappShare';
+import { sharePdfToWhatsApp } from '../../lib/pdfGenerator';
 
 export const DailyTransactionsLedger: React.FC = () => {
   const { invoices, patients, currentTenant } = useHospitalOS();
@@ -241,9 +241,9 @@ export const DailyTransactionsLedger: React.FC = () => {
       ],
       rows: filteredDateInvoices.map(inv => [
         inv.id,
-        inv.date || '',
+        inv.invoiceDate || '',
         inv.patientName || '',
-        inv.department || (inv.items?.[0]?.description ?? 'Hospital Bill'),
+        inv.type || (inv.items?.[0]?.description ?? 'Hospital Bill'),
         inv.paymentMethod || '',
         inv.status || '',
         `₹${(Number(inv.totalAmount) || 0).toLocaleString('en-IN')}`
@@ -1072,22 +1072,35 @@ export const DailyTransactionsLedger: React.FC = () => {
               <button
                 onClick={() => {
                   const pat = patients.find(p => p.id === viewReceiptInv.patientId);
-                  const itemsText = (viewReceiptInv.items || [])
-                    .map((it, i) => `${i + 1}. ${it.description} — ₹${Number(it.total || 0).toLocaleString('en-IN')}`)
-                    .join('\n');
-                  const msg = `*${currentTenant?.name || 'HospitalOS'} — Payment Receipt*\n` +
-                    `Receipt / Bill #: ${viewReceiptInv.id}\n` +
-                    `Date: ${viewReceiptInv.invoiceDate}\n` +
-                    `Patient: ${viewReceiptInv.patientName}\n\n` +
-                    `*Items:*\n${itemsText || 'Hospital Services'}\n\n` +
-                    `Total Paid: ₹${Number(viewReceiptInv.totalAmount || 0).toLocaleString('en-IN')}\n` +
-                    `Mode: ${viewReceiptInv.paymentMethod} (${viewReceiptInv.status})`;
-                  openWhatsAppWithText(pat?.phone, msg);
+                  sharePdfToWhatsApp({
+                    hospitalName: currentTenant?.name || 'HospitalOS',
+                    title: `Payment Receipt #${viewReceiptInv.id}`,
+                    subtitle: `Date: ${viewReceiptInv.invoiceDate} • Mode: ${viewReceiptInv.paymentMethod}`,
+                    metaPairs: [
+                      ['Patient Name', viewReceiptInv.patientName],
+                      ['Receipt #', viewReceiptInv.id],
+                      ['Payment Mode', viewReceiptInv.paymentMethod],
+                      ['Status', viewReceiptInv.status]
+                    ],
+                    columns: [
+                      { label: 'Item Description', widthPct: 60 },
+                      { label: 'Qty', widthPct: 15, align: 'right' },
+                      { label: 'Amount', widthPct: 25, align: 'right' }
+                    ],
+                    rows: (viewReceiptInv.items || []).map(it => [
+                      it.description,
+                      it.quantity,
+                      `Rs.${Number(it.total || 0).toLocaleString('en-IN')}`
+                    ]),
+                    footerNote: `Total Paid: Rs.${Number(viewReceiptInv.totalAmount || 0).toLocaleString('en-IN')}`,
+                    rawPhone: pat?.phone,
+                    filename: `Receipt_${viewReceiptInv.id}.pdf`
+                  });
                 }}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-                <span>Send WhatsApp</span>
+                <span>Send PDF (WhatsApp)</span>
               </button>
               <button
                 onClick={() => {

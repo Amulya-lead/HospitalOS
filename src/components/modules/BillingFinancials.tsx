@@ -25,7 +25,7 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { BillingInvoice } from '../../types';
 import { printTabularReport } from '../../lib/printTabular';
-import { openWhatsAppWithText } from '../../lib/whatsappShare';
+import { sharePdfToWhatsApp } from '../../lib/pdfGenerator';
 
 export const BillingFinancials: React.FC = () => {
   const { invoices, payInvoice, createInvoice, deleteInvoice, clearAllInvoices, metrics, patients, currentTenant, dynamicFormFields, getFieldsForForm } = useHospitalOS();
@@ -722,24 +722,37 @@ export const BillingFinancials: React.FC = () => {
                         type="button"
                         onClick={() => {
                           const pat = patients.find(p => p.id === inv.patientId);
-                          const itemsText = (inv.items || [])
-                            .map((it, i) => `${i + 1}. ${it.description} x${it.quantity} — ₹${Number(it.total || 0).toLocaleString('en-IN')}`)
-                            .join('\n');
-                          const msg = `*${currentTenant?.name || 'HospitalOS'} — Tax Invoice*\n` +
-                            `Invoice #: ${inv.id}\n` +
-                            `Date: ${inv.invoiceDate}\n` +
-                            `Patient: ${inv.patientName}\n` +
-                            `Type: ${inv.type}\n\n` +
-                            `*Bill Details:*\n${itemsText || 'Hospital Services'}\n\n` +
-                            `Total Amount: ₹${Number(inv.totalAmount || 0).toLocaleString('en-IN')}\n` +
-                            `Paid Amount: ₹${Number(inv.paidAmount || 0).toLocaleString('en-IN')}\n` +
-                            `Status: ${inv.status} (${inv.paymentMethod || 'N/A'})`;
-                          openWhatsAppWithText(pat?.phone, msg);
+                          sharePdfToWhatsApp({
+                            hospitalName: currentTenant?.name || 'HospitalOS',
+                            title: `Tax Invoice #${inv.id}`,
+                            subtitle: `${inv.type} • Issued: ${inv.invoiceDate}`,
+                            metaPairs: [
+                              ['Patient Name', inv.patientName],
+                              ['Patient ID', inv.patientId],
+                              ['Invoice #', inv.id],
+                              ['Status', `${inv.status} (${inv.paymentMethod || 'N/A'})`]
+                            ],
+                            columns: [
+                              { label: 'Description', widthPct: 50 },
+                              { label: 'Qty', widthPct: 12, align: 'right' },
+                              { label: 'Unit Price', widthPct: 18, align: 'right' },
+                              { label: 'Total', widthPct: 20, align: 'right' }
+                            ],
+                            rows: (inv.items || []).map(it => [
+                              it.description,
+                              it.quantity,
+                              `Rs.${Number(it.unitPrice || 0).toLocaleString('en-IN')}`,
+                              `Rs.${Number(it.total || 0).toLocaleString('en-IN')}`
+                            ]),
+                            footerNote: `Total Amount: Rs.${Number(inv.totalAmount || 0).toLocaleString('en-IN')} | Paid: Rs.${Number(inv.paidAmount || 0).toLocaleString('en-IN')}`,
+                            rawPhone: pat?.phone,
+                            filename: `Invoice_${inv.id}.pdf`
+                          });
                         }}
                         className="flex-1 py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span>Send Bill to WhatsApp</span>
+                        <span>Send PDF (WhatsApp)</span>
                       </button>
                     </div>
 
@@ -1120,17 +1133,33 @@ export const BillingFinancials: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const pat = patients.find(p => p.id === noDuePatient.patientId);
-                    const msg = `*${currentTenant?.name || 'HospitalOS'} — No-Due Clearance Certificate*\n` +
-                      `Patient: ${noDuePatient.patientName} (ID: ${noDuePatient.patientId})\n` +
-                      `Total Settled: ₹${noDuePatient.totalPaid.toLocaleString('en-IN')}\n` +
-                      `Status: All Hospital Dues Cleared & Verified\n` +
-                      `Timestamp: ${new Date().toLocaleString()}`;
-                    openWhatsAppWithText(pat?.phone, msg);
+                    sharePdfToWhatsApp({
+                      hospitalName: currentTenant?.name || 'HospitalOS',
+                      title: 'No-Due Clearance Certificate',
+                      subtitle: 'All Pharmacy, Diagnostics, Room Rent & Consultation dues settled in full.',
+                      metaPairs: [
+                        ['Patient Name', noDuePatient.patientName],
+                        ['Patient ID', noDuePatient.patientId],
+                        ['Total Settled', `Rs.${noDuePatient.totalPaid.toLocaleString('en-IN')}`],
+                        ['Clearance', 'Approved for Discharge']
+                      ],
+                      columns: [
+                        { label: 'Clearance Item', widthPct: 65 },
+                        { label: 'Status', widthPct: 35, align: 'right' }
+                      ],
+                      rows: [
+                        ['Consultation & OPD/IPD Charges', 'Settled'],
+                        ['Pharmacy & Diagnostics', 'Settled'],
+                        ['Total Amount Verified', `Rs.${noDuePatient.totalPaid.toLocaleString('en-IN')}`]
+                      ],
+                      rawPhone: pat?.phone,
+                      filename: `NoDue_${noDuePatient.patientId}.pdf`
+                    });
                   }}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
+                  <span>PDF (WhatsApp)</span>
                 </button>
                 <button
                   type="button"
