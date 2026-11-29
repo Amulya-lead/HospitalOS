@@ -86,7 +86,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
 
     const onLocalNotice = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail && detail.message) setAdminUpdateNotice(detail);
+      if (detail && detail.message) {
+        setAdminUpdateNotice(detail);
+        try {
+          const histRaw = localStorage.getItem('hospitalos_received_update_history');
+          const hist = histRaw ? JSON.parse(histRaw) : [];
+          if (Array.isArray(hist) && !hist.some((h: any) => h.id === detail.id)) {
+            localStorage.setItem('hospitalos_received_update_history', JSON.stringify([{ ...detail, receivedAt: new Date().toISOString(), status: 'Received' }, ...hist].slice(0, 50)));
+            window.dispatchEvent(new Event('hospitalos:update-history-changed'));
+          }
+        } catch {}
+      }
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'hospitalos_pending_update_notice') {
@@ -113,6 +123,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
               setAdminUpdateNotice(payload);
               try {
                 localStorage.setItem('hospitalos_pending_update_notice', JSON.stringify(payload));
+                const histRaw = localStorage.getItem('hospitalos_received_update_history');
+                const hist = histRaw ? JSON.parse(histRaw) : [];
+                if (Array.isArray(hist) && !hist.some((h: any) => h.id === payload.id)) {
+                  localStorage.setItem('hospitalos_received_update_history', JSON.stringify([{ ...payload, receivedAt: new Date().toISOString(), status: 'Received' }, ...hist].slice(0, 50)));
+                  window.dispatchEvent(new Event('hospitalos:update-history-changed'));
+                }
               } catch {}
             }
           })
@@ -253,7 +269,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
   const rolesList: { id: UserRole; label: string; badge: string; code: string; gradient: string }[] = useMemo(() => {
     const baseList: { id: UserRole; label: string; badge: string; code: string; gradient: string }[] = [
       { id: 'owner', label: 'Hospital Owner', badge: 'Owner Desk', code: 'OW', gradient: 'bg-[#0E2614]' },
-      { id: 'admin', label: 'Hospital Admin', badge: 'Admin Desk', code: 'AD', gradient: 'bg-[#1D3B23]' },
+      { id: 'admin', label: 'Director', badge: 'Director Desk', code: 'DR', gradient: 'bg-[#1D3B23]' },
       { id: 'doctor', label: 'Doctor / Physician', badge: 'OPD & Rx', code: 'DR', gradient: 'bg-[#1D3B23]' },
       { id: 'nurse', label: 'Staff Nurse', badge: 'Wards & Care', code: 'NR', gradient: 'bg-[#2D5436]' },
       { id: 'receptionist', label: 'Front Desk / Triage', badge: 'Registration', code: 'FD', gradient: 'bg-[#2D5436]' },
@@ -372,25 +388,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
                 ({lastSyncTime})
               </span>
             </button>
-
-            {/* Over-The-Air Multi-Hospital App & Interface Auto-Update Pill */}
-            <button
-              type="button"
-              onClick={() => {
-                setUpdateFeedback(null);
-                setIsUpdateModalOpen(true);
-              }}
-              className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-300 text-xs font-bold text-[#1D3B23] transition-all cursor-pointer active:scale-95 shadow-2xs"
-              title="Multi-Hospital Over-The-Air Update Center: Click to check and sync updates across all 10 hospitals"
-            >
-              <Zap className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="text-[11px] font-black text-[#1D3B23]">
-                App v{appVersion}
-              </span>
-              <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-emerald-200 text-emerald-950 font-black uppercase tracking-wider">
-                Auto-Update
-              </span>
-            </button>
           </div>
 
           {/* Right Side: Unified Sector User Capsule */}
@@ -457,7 +454,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
                 type="button"
                 onClick={async () => {
                   await handleManualCheckUpdate();
-                  try { localStorage.removeItem('hospitalos_pending_update_notice'); } catch {}
+                  try {
+                    const histRaw = localStorage.getItem('hospitalos_received_update_history');
+                    const hist = histRaw ? JSON.parse(histRaw) : [];
+                    if (Array.isArray(hist)) {
+                      const updated = hist.map((h: any) => h.id === adminUpdateNotice.id ? { ...h, status: 'Applied', appliedAt: new Date().toISOString() } : h);
+                      localStorage.setItem('hospitalos_received_update_history', JSON.stringify(updated));
+                      window.dispatchEvent(new Event('hospitalos:update-history-changed'));
+                    }
+                    localStorage.removeItem('hospitalos_pending_update_notice');
+                  } catch {}
                   setAdminUpdateNotice(null);
                 }}
                 className="px-3.5 py-1.5 rounded-xl bg-[#A3E635] hover:bg-[#bef264] text-[#111D12] text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
@@ -531,86 +537,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
           canCreateMeeting={false}
           participantEmail={currentUser.email}
         />
-      )}
-
-      {/* ================= MODAL: MULTI-HOSPITAL OVER-THE-AIR UPDATE CENTER ================= */}
-      {isUpdateModalOpen && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-[#0E190F]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-3xl border border-[#CBD6BA] shadow-2xl max-w-xl w-full overflow-hidden my-auto">
-            {/* Header */}
-            <div className="p-5 bg-gradient-to-r from-[#112415] via-[#1D3B23] to-[#24482B] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Zap className="w-5 h-5 text-[#A3E635]" />
-                <h3 className="font-display font-black text-lg text-white">
-                  HospitalOS Updates
-                </h3>
-              </div>
-
-              <button
-                onClick={() => setIsUpdateModalOpen(false)}
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 space-y-4 bg-[#FAFBF6]">
-              <div className="p-3.5 bg-white rounded-2xl border border-[#CBD6BA] flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-[10px] font-bold text-[#2D4530] uppercase block">Installed Version</span>
-                  <span className="font-black text-sm text-[#111D12]">v{appVersion}</span>
-                </div>
-                <span className="text-[11px] font-bold text-emerald-700">
-                  {desktopUpdate.status === 'checking' ? 'Checking...' : 'Ready'}
-                </span>
-              </div>
-
-              {(updateFeedback || desktopUpdate.message) && (
-                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-xs font-bold text-emerald-900">
-                  {updateFeedback || desktopUpdate.message}
-                </div>
-              )}
-
-              {/* Action Button: Check & Update App Now */}
-              <div className="pt-2">
-                <button
-                  type="button"
-                  disabled={isCheckingUpdate}
-                  onClick={handleManualCheckUpdate}
-                  className="w-full py-3 rounded-2xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black shadow-md flex items-center justify-center gap-2 transition cursor-pointer active:scale-95"
-                >
-                  {isCheckingUpdate ? (
-                    <RefreshCw className="w-4 h-4 animate-spin text-[#A3E635]" />
-                  ) : (
-                    <RefreshCw className="w-4 h-4 text-[#A3E635]" />
-                  )}
-                  <span>
-                    {isCheckingUpdate
-                      ? 'Updating App & Extensions...'
-                      : isReadyToInstallBinary
-                      ? 'Restart & Install New Version Now'
-                      : 'Check & Update App & Extensions Now'}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 bg-white border-t border-[#CBD6BA] flex items-center justify-between text-xs">
-              <span className="text-[#2D4530] font-bold">
-                Licensed to {currentTenant.name} &bull; Network Fleet Node
-              </span>
-              <button
-                onClick={() => setIsUpdateModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-[#FAFBF6] hover:bg-[#E5E8CE] border border-[#CBD6BA] text-xs font-bold text-[#111D12] transition cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
       )}
     </>
   );

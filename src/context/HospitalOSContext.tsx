@@ -669,44 +669,60 @@ export const ROLE_DEFAULT_MODULES: Record<UserRole, NavigationModule> = {
 export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
   owner: [
     'daily_transactions',
-    'salaries'
+    'salaries',
+    'chat'
   ],
   admin: [
     'admin_payroll',
     'group_meeting',
     'form_builder',
     'deletion_audit',
-    'governance_customizer'
+    'governance_customizer',
+    'salaries',
+    'chat'
   ],
   doctor: [
     'doctors',
     'patients',
-    'meetings'
+    'meetings',
+    'salaries',
+    'chat'
   ],
   nurse: [
     'operations',
     'medication_schedule',
-    'shift_handover'
+    'shift_handover',
+    'salaries',
+    'chat'
   ],
   receptionist: [
     'patients',
-    'operations'
+    'operations',
+    'salaries',
+    'chat'
   ],
   lab_tech: [
-    'lims'
+    'lims',
+    'salaries',
+    'chat'
   ],
   pharmacist: [
     'pharmacy',
     'injections',
     'drug_safety',
-    'expiry_tracker'
+    'expiry_tracker',
+    'salaries',
+    'chat'
   ],
   accountant: [
     'billing',
-    'insurance'
+    'insurance',
+    'salaries',
+    'chat'
   ],
   hr_manager: [
-    'salaries'
+    'salaries',
+    'chat'
   ],
   super_admin: [
     'super_admin',
@@ -1566,19 +1582,21 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const FINANCIAL_MODULES: NavigationModule[] = ['billing', 'daily_transactions', 'insurance', 'salaries'];
 
   const getAllowedModulesForRole = (role: UserRole): NavigationModule[] => {
-    // Owner portal: ONLY Daily Transactions ledger and staff Salaries (Billing & Insurance Claims removed)
+    // Owner portal: Daily Transactions ledger, staff Salaries, and Team Chat
     if (role === 'owner') {
-      return ['daily_transactions', 'salaries'];
+      return ['daily_transactions', 'salaries', 'chat'];
     }
 
-    // Admin portal: Strictly administrative governance desks + Group Meeting
+    // Director (admin) portal: Administrative governance desks + Group Meeting + Payroll & Team Chat
     if (role === 'admin') {
       return [
         'admin_payroll',
         'group_meeting',
         'form_builder',
         'deletion_audit',
-        'governance_customizer'
+        'governance_customizer',
+        'salaries',
+        'chat'
       ];
     }
 
@@ -1596,10 +1614,15 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         mods = ROLE_ALLOWED_MODULES[role] || ['patients'];
       }
     }
-    if (role === 'doctor' && !mods.includes('meetings')) {
-      return [...mods, 'meetings'];
+    const enriched = [...mods];
+    if (role === 'doctor' && !enriched.includes('meetings')) {
+      enriched.push('meetings');
     }
-    return mods;
+    if (role !== 'super_admin' && role !== 'patient') {
+      if (!enriched.includes('salaries')) enriched.push('salaries');
+      if (!enriched.includes('chat')) enriched.push('chat');
+    }
+    return enriched;
   };
 
   const handleSetCurrentRole = (role: UserRole) => {

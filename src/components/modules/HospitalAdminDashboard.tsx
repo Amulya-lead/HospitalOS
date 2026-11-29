@@ -32,7 +32,8 @@ import {
   X,
   Edit3,
   MapPin,
-  Phone
+  Phone,
+  Bell
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
@@ -109,6 +110,22 @@ export const HospitalAdminDashboard: React.FC = () => {
   const [suspiciousEvents, setSuspiciousEvents] = useState<SuspiciousActivityEntry[]>(() =>
     getSuspiciousActivities(currentTenant?.id || '')
   );
+  const [receivedUpdates, setReceivedUpdates] = useState<Array<{
+    id: string;
+    version: string;
+    title: string;
+    message: string;
+    sentAt?: string;
+    receivedAt?: string;
+    status?: string;
+  }>>(() => {
+    try {
+      const raw = localStorage.getItem('hospitalos_received_update_history');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     syncSharedDb().then(() => setRefreshKey(k => k + 1));
@@ -117,12 +134,25 @@ export const HospitalAdminDashboard: React.FC = () => {
   useEffect(() => {
     const tid = currentTenant?.id || '';
     const reload = () => setSuspiciousEvents(getSuspiciousActivities(tid));
+    const reloadUpdates = () => {
+      try {
+        const raw = localStorage.getItem('hospitalos_received_update_history');
+        setReceivedUpdates(raw ? JSON.parse(raw) : []);
+      } catch {
+        setReceivedUpdates([]);
+      }
+    };
     reload();
+    reloadUpdates();
     window.addEventListener('hospitalos:suspicious-activity', reload);
+    window.addEventListener('hospitalos:update-notification', reloadUpdates);
     window.addEventListener('storage', reload);
+    window.addEventListener('storage', reloadUpdates);
     return () => {
       window.removeEventListener('hospitalos:suspicious-activity', reload);
+      window.removeEventListener('hospitalos:update-notification', reloadUpdates);
       window.removeEventListener('storage', reload);
+      window.removeEventListener('storage', reloadUpdates);
     };
   }, [currentTenant?.id]);
 
@@ -308,7 +338,7 @@ export const HospitalAdminDashboard: React.FC = () => {
       case 'owner':
         return { label: 'Hospital Owner', code: 'OW', icon: Crown, color: 'bg-[#0E2614] text-white' };
       case 'admin':
-        return { label: 'Hospital Admin', code: 'AD', icon: ShieldCheck, color: 'bg-[#1D3B23] text-white' };
+        return { label: 'Director', code: 'DR', icon: ShieldCheck, color: 'bg-[#1D3B23] text-white' };
       case 'doctor':
         return { label: 'Doctor OPD', code: 'DR', icon: Stethoscope, color: 'bg-[#1D3B23] text-white' };
       case 'nurse':
@@ -371,10 +401,10 @@ export const HospitalAdminDashboard: React.FC = () => {
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
             </span>
             <ShieldCheck className="w-3.5 h-3.5 text-[#1D3B23]" />
-            <span>Primary Hospital Admin Desk</span>
+            <span>Director Governance Desk</span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-[#0E1D11] tracking-tight">
-            {currentTenant?.name || 'Hospital Administration'}
+            {currentTenant?.name || 'Director Office'}
           </h1>
           <p className="text-xs sm:text-sm text-[#2D4530] font-medium max-w-2xl leading-relaxed">
             Provision and govern sector credentials for doctors, ward nurses, receptionists, pharmacists, lab technologists, and cashiers across your facility.
@@ -728,6 +758,67 @@ export const HospitalAdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Received SuperAdmin Update Notifications History */}
+      <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-[#CBD6BA] shadow-[0_12px_40px_-12px_rgba(29,59,35,0.08)] overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-[#CBD6BA]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-[#F4F7EE] via-white to-white">
+          <div className="flex items-center gap-2.5">
+            <Bell className="w-5 h-5 text-[#1D3B23]" />
+            <div>
+              <h2 className="font-display font-black text-base text-[#0E1D11] tracking-tight">
+                Received Update Notifications History
+              </h2>
+              <p className="text-xs text-[#2D4530] font-medium mt-0.5">
+                Log of release announcements and update notices received from SuperAdmin.
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-black text-[#1D3B23] bg-[#E5E8CE] px-3.5 py-1 rounded-full border border-[#CBD6BA] self-start sm:self-auto">
+            {receivedUpdates.length} Notices
+          </span>
+        </div>
+
+        {receivedUpdates.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[#2D4530]">
+            No update notifications received from SuperAdmin yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAFBF6] text-[#2D4530] uppercase font-bold tracking-wider text-[10.5px] border-b border-[#CBD6BA]/60">
+                <tr>
+                  <th className="py-3 px-5">Received At</th>
+                  <th className="py-3 px-5">Version</th>
+                  <th className="py-3 px-5">Title</th>
+                  <th className="py-3 px-5">Message</th>
+                  <th className="py-3 px-5 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#CBD6BA]/40">
+                {receivedUpdates.slice(0, 25).map((u, idx) => (
+                  <tr key={`${u.id}_${idx}`} className="hover:bg-[#F8FAF5] transition">
+                    <td className="py-3 px-5 font-mono text-[11px] text-[#111D12] whitespace-nowrap">
+                      {new Date(u.receivedAt || u.sentAt || Date.now()).toLocaleString()}
+                    </td>
+                    <td className="py-3 px-5 font-mono font-bold text-[#1D3B23]">v{u.version}</td>
+                    <td className="py-3 px-5 font-bold text-[#111D12]">{u.title}</td>
+                    <td className="py-3 px-5 text-[#2D4530] max-w-md">{u.message}</td>
+                    <td className="py-3 px-5 text-right">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                        u.status === 'Applied'
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : 'bg-amber-100 text-amber-900 border-amber-300'
+                      }`}>
+                        {u.status || 'Received'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* Suspicious Activities & Security Alerts Registry */}
       <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-rose-200/80 shadow-[0_12px_40px_-12px_rgba(120,20,30,0.08)] overflow-hidden">
         <div className="p-5 sm:p-6 border-b border-rose-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-rose-50/70 via-white to-white">
@@ -832,7 +923,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                     const r = e.target.value as UserRole;
                     setNewStaffRole(r);
                     if (r === 'owner') setNewStaffDept('Hospital Board of Trustees');
-                    else if (r === 'admin') setNewStaffDept('Hospital Administration & HR');
+                    else if (r === 'admin') setNewStaffDept('Director Office & Governance');
                     else if (r === 'doctor') setNewStaffDept('OPD Consultation Chamber 101');
                     else if (r === 'nurse') setNewStaffDept('ICU & Ward Floor 2');
                     else if (r === 'receptionist') setNewStaffDept('Central Registration Desk');
@@ -847,7 +938,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                   className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] focus:ring-4 focus:ring-[#1D3B23]/10 rounded-xl px-3.5 text-xs text-[#111D12] font-semibold transition-all duration-200 outline-none"
                 >
                   <option value="owner">Hospital Owner (Supreme Governance &amp; Board Trustee)</option>
-                  <option value="admin">Hospital Administrator (Facility Governance)</option>
+                  <option value="admin">Director (Facility Governance)</option>
                   <option value="doctor">Doctor / Physician (OPD Consultations &amp; Rx)</option>
                   <option value="nurse">Staff Nurse (Wards &amp; Bedside Charts)</option>
                   <option value="receptionist">Reception / Front Desk (Patient Registration)</option>
@@ -1040,7 +1131,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                     className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
                   >
                     <option value="owner">Hospital Owner</option>
-                    <option value="admin">Hospital Admin</option>
+                    <option value="admin">Director</option>
                     <option value="doctor">Doctor</option>
                     <option value="nurse">Staff Nurse</option>
                     <option value="receptionist">Front Desk</option>

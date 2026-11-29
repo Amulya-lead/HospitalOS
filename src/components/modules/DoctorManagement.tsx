@@ -24,7 +24,8 @@ import {
   ChevronDown,
   AlertTriangle,
   FlaskConical,
-  Sliders
+  Sliders,
+  MessageCircle
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { StaffEmployee, Patient } from '../../types';
@@ -1449,6 +1450,34 @@ export const DoctorManagement: React.FC = () => {
                 <span className="font-extrabold text-sm">Official Medical Prescription &bull; {viewingPrescription.id}</span>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    const pat = patients.find(p => p.id === viewingPrescription.patientId);
+                    const rawDigits = (pat?.phone || '').replace(/\D/g, '');
+                    const waNumber = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+                    const medsText = viewingPrescription.medicines
+                      .map((m, i) => `${i + 1}. ${m.medicineName} (${m.dosage} • ${m.frequency} • ${m.duration})`)
+                      .join('\n');
+                    const message = `*${currentTenant?.name || 'HospitalOS'} — Medical Prescription*\n` +
+                      `Rx ID: ${viewingPrescription.id}\n` +
+                      `Date: ${viewingPrescription.date}\n` +
+                      `Patient: ${viewingPrescription.patientName} (${viewingPrescription.patientAge}Y / ${viewingPrescription.patientGender})\n` +
+                      `Doctor: ${viewingPrescription.doctorName} (${viewingPrescription.department})\n` +
+                      `Diagnosis: ${viewingPrescription.diagnosis || 'General Consultation'}\n\n` +
+                      `*Prescribed Medicines:*\n${medsText || 'N/A'}\n\n` +
+                      (viewingPrescription.dietaryAdvice ? `Advice: ${viewingPrescription.dietaryAdvice}\n` : '') +
+                      (viewingPrescription.followUp ? `Follow-up: ${viewingPrescription.followUp}` : '');
+                    const url = waNumber
+                      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
+                      : `https://wa.me/?text=${encodeURIComponent(message)}`;
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                  title="Send prescription directly to patient's WhatsApp"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Send WhatsApp</span>
+                </button>
                 <button
                   onClick={() => window.print()}
                   className="px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"

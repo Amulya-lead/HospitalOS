@@ -126,6 +126,13 @@ export const AdminPortalApp: React.FC = () => {
   const [isUpdateNoticeOpen, setIsUpdateNoticeOpen] = useState(false);
   const [updateNoticeVersion, setUpdateNoticeVersion] = useState('1.1.1');
   const [updateNoticeMessage, setUpdateNoticeMessage] = useState('');
+  const [sentUpdateHistory, setSentUpdateHistory] = useState<{ id: string; version: string; message: string; sentAt: string }[]>(() => {
+    try {
+      const raw = localStorage.getItem('hospitalos_sent_update_history');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return [];
+  });
 
   useEffect(() => {
     // Clean up any legacy leaked beds in localStorage on admin.html
@@ -1694,6 +1701,9 @@ export const AdminPortalApp: React.FC = () => {
                 };
                 try {
                   localStorage.setItem('hospitalos_pending_update_notice', JSON.stringify(payload));
+                  const nextHist = [payload, ...sentUpdateHistory].slice(0, 50);
+                  setSentUpdateHistory(nextHist);
+                  localStorage.setItem('hospitalos_sent_update_history', JSON.stringify(nextHist));
                   window.dispatchEvent(new CustomEvent('hospitalos:admin-update-notice', { detail: payload }));
                 } catch {}
                 await publishNetworkRelease({
@@ -1753,6 +1763,28 @@ export const AdminPortalApp: React.FC = () => {
                 </button>
               </div>
             </form>
+
+            {/* Sent Update Notifications History */}
+            <div className="pt-3 border-t border-[#CBD6BA] space-y-2">
+              <span className="text-[10px] font-black uppercase text-[#2D4530] tracking-wider block">
+                Sent Notifications History ({sentUpdateHistory.length})
+              </span>
+              {sentUpdateHistory.length === 0 ? (
+                <p className="text-[11px] text-gray-400">No update notifications sent yet.</p>
+              ) : (
+                <div className="max-h-40 overflow-y-auto space-y-1.5">
+                  {sentUpdateHistory.map(h => (
+                    <div key={h.id} className="p-2.5 rounded-xl bg-[#FAFBF6] border border-[#CBD6BA]/70 text-xs">
+                      <div className="flex items-center justify-between font-bold text-[#1D3B23]">
+                        <span>v{h.version}</span>
+                        <span className="text-[10px] text-gray-500">{new Date(h.sentAt).toLocaleString()}</span>
+                      </div>
+                      <p className="text-[11px] text-[#111D12] mt-0.5">{h.message}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>,
         document.body

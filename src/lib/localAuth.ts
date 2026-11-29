@@ -239,7 +239,7 @@ export const DEFAULT_LOCAL_CREDENTIALS: LocalCredential[] = [
     passwordHash: hashLocalPassword('admin@123', 'adm7701'),
     role: 'admin',
     tenantId: 'hosp-city-care',
-    name: 'Primary Hospital Administrator',
+    name: 'Director',
     department: 'Hospital Administration & Governance'
   }
 ];

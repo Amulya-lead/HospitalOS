@@ -25,7 +25,8 @@ import {
   Activity,
   ShieldAlert,
   Zap,
-  Sliders
+  Sliders,
+  MessageCircle
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { LabTestOrder, LabTestStatus } from '../../types';
@@ -1372,6 +1373,32 @@ export const LaboratoryLIMS: React.FC = () => {
                     className="px-4 py-2 rounded-xl text-xs font-bold text-hospital-800 hover:text-hospital-950 hover:bg-hospital-50 transition"
                   >
                     Close
+                  </button>
+                  <button
+                    onClick={() => {
+                      const pat = patients.find(p => p.id === activeTest.patientId);
+                      const rawDigits = (pat?.phone || '').replace(/\D/g, '');
+                      const waNumber = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+                      const paramsText = (activeTest.parameters || [])
+                        .map(p => `- ${p.name}: ${p.value} ${p.unit} (Ref: ${p.normalRange} ${p.unit}) [${p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}]`)
+                        .join('\n');
+                      const message = `*${currentTenant?.name || 'HospitalOS'} — Diagnostic Lab Report*\n` +
+                        `Test: ${activeTest.testName} (${activeTest.sampleType})\n` +
+                        `Barcode: ${activeTest.barcode}\n` +
+                        `Patient: ${activeTest.patientName} (${activeTest.patientAge}Y / ${activeTest.patientGender})\n` +
+                        `Sample Drawn: ${activeTest.orderedAt}\n\n` +
+                        `*Investigation Results:*\n${paramsText || 'Report attached / verified'}\n\n` +
+                        `Verified by: ${activeTest.approvedBy || 'Pathology Lab'}`;
+                      const url = waNumber
+                        ? `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
+                        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+                      window.open(url, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    title="Send lab report directly to patient's WhatsApp"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Send WhatsApp</span>
                   </button>
                   <button
                     onClick={() => window.print()}

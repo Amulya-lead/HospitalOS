@@ -74,7 +74,9 @@ export const AccountantPayrollDesk: React.FC = () => {
     disburseSalary,
     disburseAllSalaries,
     resetPayrollCycle,
-    currentTenant
+    currentTenant,
+    currentRole,
+    currentUser
   } = useHospitalOS();
 
   // Navigation & Filter States
@@ -217,7 +219,7 @@ export const AccountantPayrollDesk: React.FC = () => {
       case 'accountant':
         return { label: 'Accounts & Billing', code: 'AC', icon: CreditCard, color: 'bg-[#111D12] text-white' };
       case 'admin':
-        return { label: 'Hospital Admin', code: 'AD', icon: ShieldCheck, color: 'bg-[#111D12] text-white' };
+        return { label: 'Director', code: 'DR', icon: ShieldCheck, color: 'bg-[#111D12] text-white' };
       default:
         return { label: 'Hospital Staff', code: 'ST', icon: UserCheck, color: 'bg-[#1D3B23] text-white' };
     }
@@ -317,6 +319,175 @@ export const AccountantPayrollDesk: React.FC = () => {
     setLeaveModalEmp(null);
     showToast(`Updated leaves for ${leaveModalEmp.name}: ${daysTaken} of ${allowance} days taken (${leaveAttendanceStatus})`);
   };
+
+  const isPayrollManager = currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager';
+
+  const myPayrollRecord: StaffEmployee = useMemo(() => {
+    const emailLower = (currentUser?.email || '').toLowerCase();
+    const nameLower = (currentUser?.name || '').toLowerCase();
+    const match = allPersonnel.find(
+      p =>
+        (emailLower && p.email.toLowerCase() === emailLower) ||
+        (nameLower && p.name.toLowerCase() === nameLower) ||
+        p.role === currentRole
+    );
+    if (match) return match;
+    return {
+      id: currentUser?.id || 'SELF-001',
+      name: currentUser?.name || 'Staff Member',
+      designation: currentRole === 'admin' ? 'Director' : `${currentRole.toUpperCase()} Specialist`,
+      department: currentRole === 'admin' ? 'Director Office' : `${currentRole.toUpperCase()} Department`,
+      role: currentRole,
+      phone: '',
+      email: currentUser?.email || '',
+      joiningDate: new Date().toISOString().slice(0, 10),
+      shift: 'General (09:00 - 18:00)',
+      attendanceStatus: 'Present',
+      baseSalary: ROLE_DEFAULT_SALARIES[currentRole] || 45000,
+      incentives: 0,
+      bonuses: 0,
+      deductions: 0,
+      leavesTaken: 0,
+      leaveAllowance: 18,
+      salaryStatus: 'Pending'
+    };
+  }, [allPersonnel, currentUser, currentRole]);
+
+  if (!isPayrollManager) {
+    const netPay = computeEmployeeNetSalary(myPayrollRecord);
+    const leavesTaken = myPayrollRecord.leavesTaken || 0;
+    const leaveAllowance = myPayrollRecord.leaveAllowance ?? 18;
+    const leavesRemaining = Math.max(0, leaveAllowance - leavesTaken);
+    const roleBadge = getRoleBadge(myPayrollRecord.role);
+    const RoleIcon = roleBadge.icon;
+
+    return (
+      <div className="space-y-6 glide-enter text-[#111D12] font-sans">
+        {/* Header Banner */}
+        <div className="p-6 sm:p-8 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E5E8CE] border border-[#CBD6BA] text-[#111D12] text-[11px] font-black uppercase tracking-wider">
+              <Wallet className="w-3.5 h-3.5 text-[#1D3B23]" />
+              <span>Personal Payroll &amp; Leave Status</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111D12] tracking-tight">
+              My Salary, Leaves, Bonuses &amp; Deductions
+            </h1>
+            <p className="text-xs sm:text-sm text-[#2D4530] font-medium">
+              {currentTenant?.name || 'HospitalOS'} &bull; Confidential compensation &amp; leave summary for <span className="font-bold text-[#111D12]">{myPayrollRecord.name}</span>.
+            </p>
+          </div>
+          <button
+            onClick={() => window.print()}
+            className="px-4 py-2.5 rounded-full bg-[#1D3B23] hover:bg-[#132817] text-white text-xs font-black flex items-center gap-2 shadow-sm transition cursor-pointer self-start sm:self-auto"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print My Payslip</span>
+          </button>
+        </div>
+
+        {/* Profile & Status Summary */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm ${roleBadge.color}`}>
+              <RoleIcon className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-display font-black text-lg text-[#111D12]">{myPayrollRecord.name}</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E5E8CE] border border-[#CBD6BA] text-[10px] font-black uppercase text-[#1D3B23]">
+                  {roleBadge.label}
+                </span>
+              </div>
+              <p className="text-xs text-[#2D4530] font-medium mt-0.5">
+                {myPayrollRecord.designation} &bull; {myPayrollRecord.department} &bull; Shift: {myPayrollRecord.shift}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className={`px-3.5 py-1.5 rounded-full text-xs font-black border ${
+              myPayrollRecord.attendanceStatus === 'Present'
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                : myPayrollRecord.attendanceStatus === 'On Leave'
+                ? 'bg-amber-50 text-amber-900 border-amber-300'
+                : 'bg-rose-50 text-rose-900 border-rose-300'
+            }`}>
+              Attendance: {myPayrollRecord.attendanceStatus || 'Present'}
+            </span>
+            <span className={`px-3.5 py-1.5 rounded-full text-xs font-black border ${
+              myPayrollRecord.salaryStatus === 'Paid'
+                ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                : 'bg-amber-100 text-amber-900 border-amber-300'
+            }`}>
+              Salary Status: {myPayrollRecord.salaryStatus}
+            </span>
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
+            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Net Payable Salary</p>
+            <p className="font-display text-2xl font-black text-[#1D3B23] mt-1">₹{netPay.toLocaleString('en-IN')}</p>
+            <p className="text-[11px] text-[#2D4530] mt-1">Base: ₹{(myPayrollRecord.baseSalary || 0).toLocaleString('en-IN')} + Incentives: ₹{(myPayrollRecord.incentives || 0).toLocaleString('en-IN')}</p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
+            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Leaves Taken</p>
+            <p className="font-display text-2xl font-black text-[#111D12] mt-1">{leavesTaken} <span className="text-sm font-bold text-[#2D4530]">/ {leaveAllowance} days</span></p>
+            <p className="text-[11px] text-emerald-800 font-bold mt-1">{leavesRemaining} leave days remaining</p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
+            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Bonuses Awarded</p>
+            <p className="font-display text-2xl font-black text-emerald-800 mt-1">+₹{(myPayrollRecord.bonuses || 0).toLocaleString('en-IN')}</p>
+            <p className="text-[11px] text-[#2D4530] mt-1">{myPayrollRecord.bonusReason || 'No bonus remarks recorded'}</p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
+            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Deductions</p>
+            <p className="font-display text-2xl font-black text-rose-800 mt-1">-₹{(myPayrollRecord.deductions || 0).toLocaleString('en-IN')}</p>
+            <p className="text-[11px] text-[#2D4530] mt-1">{myPayrollRecord.deductionReason || 'No deductions recorded'}</p>
+          </div>
+        </div>
+
+        {/* Detailed Breakdown Table */}
+        <div className="bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-[#CBD6BA]/60 bg-[#FAFBF6] flex items-center justify-between">
+            <h3 className="font-display font-black text-sm text-[#111D12]">Compensation &amp; Leave Breakdown</h3>
+            <span className="text-[11px] font-mono font-bold text-[#2D4530]">Employee ID: {myPayrollRecord.id}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <tbody className="divide-y divide-[#CBD6BA]/50">
+                <tr>
+                  <td className="py-3.5 px-5 font-bold text-[#2D4530]">Basic Monthly Salary</td>
+                  <td className="py-3.5 px-5 text-right font-mono font-bold text-[#111D12]">₹{(myPayrollRecord.baseSalary || 0).toLocaleString('en-IN')}</td>
+                </tr>
+                <tr>
+                  <td className="py-3.5 px-5 font-bold text-[#2D4530]">Clinical / Shift Incentives</td>
+                  <td className="py-3.5 px-5 text-right font-mono font-bold text-[#111D12]">+₹{(myPayrollRecord.incentives || 0).toLocaleString('en-IN')}</td>
+                </tr>
+                <tr>
+                  <td className="py-3.5 px-5 font-bold text-[#2D4530]">Performance Bonus {myPayrollRecord.bonusReason ? `(${myPayrollRecord.bonusReason})` : ''}</td>
+                  <td className="py-3.5 px-5 text-right font-mono font-bold text-emerald-800">+₹{(myPayrollRecord.bonuses || 0).toLocaleString('en-IN')}</td>
+                </tr>
+                <tr>
+                  <td className="py-3.5 px-5 font-bold text-[#2D4530]">Salary Deductions {myPayrollRecord.deductionReason ? `(${myPayrollRecord.deductionReason})` : ''}</td>
+                  <td className="py-3.5 px-5 text-right font-mono font-bold text-rose-800">-₹{(myPayrollRecord.deductions || 0).toLocaleString('en-IN')}</td>
+                </tr>
+                <tr className="bg-[#E5E8CE]/40">
+                  <td className="py-4 px-5 font-black text-sm text-[#111D12]">Net Take-Home Salary</td>
+                  <td className="py-4 px-5 text-right font-mono font-black text-base text-[#1D3B23]">₹{netPay.toLocaleString('en-IN')}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 glide-enter text-[#111D12] font-sans">

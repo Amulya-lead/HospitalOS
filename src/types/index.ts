@@ -581,7 +581,8 @@ export type NavigationModule =
   | 'shift_handover'
   | 'form_builder'
   | 'group_meeting'
-  | 'meetings';
+  | 'meetings'
+  | 'chat';
 
 export type RoleModuleMap = Record<UserRole, NavigationModule[]>;
 

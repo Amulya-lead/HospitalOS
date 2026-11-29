@@ -28,7 +28,8 @@ import {
   MapPin,
   Activity,
   Heart,
-  Video
+  Video,
+  MessageSquare
 } from 'lucide-react';
 import { useHospitalOS, NavigationModule } from '../../context/HospitalOSContext';
 import { getMeetingHistory } from '../../lib/meetingHistory';
@@ -191,10 +192,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
   const allNavItems: SidebarItem[] = [
     {
       id: 'admin_payroll',
-      label: 'Admin Governance Hub',
+      label: 'Director Governance Hub',
       sublabel: 'Issue Sector Credentials',
       icon: ShieldCheck,
-      badge: 'Admin Desk',
+      badge: 'Director Desk',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
@@ -206,19 +207,27 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       badgeColor: hasLiveMeeting ? 'bg-emerald-600 text-white animate-pulse' : 'bg-[#1D3B23] text-white'
     },
     {
+      id: 'chat',
+      label: 'Team Chat',
+      sublabel: currentRole === 'admin' ? 'Message Any Role' : currentRole === 'doctor' ? 'Director & Staff Chat' : 'Staff Messaging',
+      icon: MessageSquare,
+      badge: 'Live',
+      badgeColor: 'bg-[#1D3B23] text-white'
+    },
+    {
       id: 'form_builder',
       label: 'Dynamic Forms Studio',
       sublabel: 'Customize Patient, Rx & Role Forms',
       icon: Sliders,
-      badge: 'Admin Studio',
+      badge: 'Director Studio',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
       id: 'salaries',
-      label: 'Staff Payroll & Leaves',
-      sublabel: 'Pay Salaries, Bonus, Deduct & Leaves',
+      label: (currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager') ? 'Staff Payroll & Leaves' : 'My Payroll & Leaves',
+      sublabel: (currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager') ? 'Pay Salaries, Bonus, Deduct & Leaves' : 'Salary Status, Leaves, Bonus & Deductions',
       icon: Wallet,
-      badge: 'All Roles',
+      badge: (currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager') ? 'All Roles' : 'My Status',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {

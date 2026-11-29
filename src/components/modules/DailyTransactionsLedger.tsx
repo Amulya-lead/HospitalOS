@@ -236,6 +236,53 @@ export const DailyTransactionsLedger: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          .printable-ledger-section,
+          .printable-ledger-section * {
+            visibility: visible !important;
+          }
+          .printable-ledger-section {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 12px !important;
+            background: #ffffff !important;
+            border: none !important;
+            box-shadow: none !important;
+          }
+          .printable-ledger-table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            font-size: 10px !important;
+            table-layout: fixed !important;
+          }
+          .printable-ledger-table th,
+          .printable-ledger-table td {
+            border: 1px solid #cbd5e1 !important;
+            padding: 6px 8px !important;
+            text-align: left !important;
+            vertical-align: top !important;
+            word-break: break-word !important;
+          }
+          .printable-ledger-table th {
+            background-color: #f1f5f9 !important;
+            color: #0f172a !important;
+            font-weight: 800 !important;
+          }
+          .printable-ledger-table thead {
+            display: table-header-group !important;
+          }
+          .printable-ledger-table tr {
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
       {/* Architectural Workspace Banner */}
       <div className="workspace-banner workspace-banner-billing p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl shadow-lg border-2 border-[#CBD6BA] bg-gradient-to-r from-[#1D3B23] via-[#24472C] to-[#1D3B23]">
         <div className="space-y-1.5">
@@ -652,17 +699,27 @@ export const DailyTransactionsLedger: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-[#CBD6BA]">
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="printable-ledger-section overflow-x-auto rounded-2xl border border-[#CBD6BA] bg-white">
+            <div className="hidden print:flex items-center justify-between border-b-2 border-slate-900 pb-3 mb-3">
+              <div>
+                <h2 className="text-base font-black text-slate-900">{currentTenant?.name || 'HospitalOS'} — Daily Transactions Ledger</h2>
+                <p className="text-[11px] text-slate-600">Period: {formattedRangeDate} &bull; Generated: {new Date().toLocaleString()}</p>
+              </div>
+              <div className="text-right text-[11px] font-bold text-slate-800">
+                <div>Total Bills: {filteredDateInvoices.length}</div>
+                <div>Settled Total: ₹{dayStats.totalSettled.toLocaleString('en-IN')}</div>
+              </div>
+            </div>
+            <table className="printable-ledger-table w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-[#E5E8CE] text-[#111D12] font-black uppercase text-[10px] tracking-wider border-b border-[#CBD6BA]">
-                  <th className="p-3">Bill / Txn ID</th>
-                  <th className="p-3">Patient Details</th>
-                  <th className="p-3">Department / Service</th>
-                  <th className="p-3">Payment Method</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Amount (₹)</th>
-                  <th className="p-3 text-center">Receipt</th>
+                  <th className="p-3 w-[14%]">Bill / Txn ID</th>
+                  <th className="p-3 w-[20%]">Patient Details</th>
+                  <th className="p-3 w-[24%]">Department / Service</th>
+                  <th className="p-3 w-[16%]">Payment Method</th>
+                  <th className="p-3 w-[12%]">Status</th>
+                  <th className="p-3 w-[14%] text-right">Amount (₹)</th>
+                  <th className="p-3 text-center print:hidden">Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#CBD6BA]/50">
@@ -720,7 +777,7 @@ export const DailyTransactionsLedger: React.FC = () => {
                       <td className="p-3 text-right font-mono font-black text-sm text-[#111D12]">
                         ₹{Number(inv.totalAmount || 0).toLocaleString('en-IN')}
                       </td>
-                      <td className="p-3 text-center">
+                      <td className="p-3 text-center print:hidden">
                         <button
                           onClick={() => setViewReceiptInv(inv)}
                           className="px-2.5 py-1 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
@@ -734,6 +791,17 @@ export const DailyTransactionsLedger: React.FC = () => {
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr className="bg-[#E5E8CE]/60 border-t-2 border-[#1D3B23] font-black text-[#111D12]">
+                  <td colSpan={5} className="p-3 text-right uppercase text-[11px] tracking-wider">
+                    Ledger Total ({filteredDateInvoices.length} Bills)
+                  </td>
+                  <td className="p-3 text-right font-mono text-sm text-[#1D3B23]">
+                    ₹{filteredDateInvoices.reduce((sum, i) => sum + (Number(i.totalAmount) || 0), 0).toLocaleString('en-IN')}
+                  </td>
+                  <td className="p-3 print:hidden" />
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
