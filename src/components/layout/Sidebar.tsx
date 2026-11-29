@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Users, 
-  Stethoscope, 
-  FlaskConical, 
-  Pill, 
-  BedDouble, 
-  CreditCard, 
-  ShieldAlert, 
-  DollarSign, 
-  ShieldCheck, 
-  X, 
+import {
+  Users,
+  Stethoscope,
+  FlaskConical,
+  Pill,
+  BedDouble,
+  CreditCard,
+  ShieldAlert,
+  DollarSign,
+  ShieldCheck,
+  X,
   Wallet,
   Cloud,
   Clock,
@@ -163,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       const next = !prev;
       try {
         localStorage.setItem('hospital_os_sidebar_collapsed', String(next));
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -325,6 +325,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       badgeColor: 'bg-[#E5E8CE] text-[#111D12]'
     },
     {
+      id: 'vendor_trade',
+      label: 'Vendors, Sales & Purchase',
+      sublabel: 'Sales/Purchase History & RTV',
+      icon: Receipt,
+      badge: 'Trade Ledger',
+      badgeColor: 'bg-[#1D3B23] text-white'
+    },
+    {
       id: 'lims',
       label: 'Laboratory (LIMS)',
       sublabel: 'Test Orders & Results',
@@ -389,11 +397,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       )}
 
       <aside
-        className={`fixed md:sticky top-0 md:top-15 left-0 z-50 md:z-30 h-full md:h-[calc(100vh-3.75rem)] ${
-          isCollapsed ? 'w-20 md:w-20' : 'w-80 md:w-80 lg:w-84'
-        } flex-shrink-0 border-r border-[#E2E8DC] bg-white/95 backdrop-blur-2xl flex flex-col justify-between shadow-sm transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        }`}
+        className={`fixed md:sticky top-0 md:top-15 left-0 z-50 md:z-30 h-full md:h-[calc(100vh-3.75rem)] ${isCollapsed ? 'w-20 md:w-20' : 'w-80 md:w-80 lg:w-84'
+          } flex-shrink-0 border-r border-[#E2E8DC] bg-white/95 backdrop-blur-2xl flex flex-col justify-between shadow-sm transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+          }`}
       >
         {/* Top Nav Modules */}
         <div className="p-3 space-y-3 overflow-y-auto">
@@ -452,13 +458,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
                     onCloseMobile?.();
                   }}
                   title={isCollapsed ? `${item.label} — ${item.sublabel}` : undefined}
-                  className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer ${
-                    isCollapsed ? 'justify-center p-2.5' : 'px-3 py-2.5 justify-between'
-                  } ${
-                    isActive
+                  className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer ${isCollapsed ? 'justify-center p-2.5' : 'px-3 py-2.5 justify-between'
+                    } ${isActive
                       ? 'bg-white text-[#111D12] font-black border-2 border-[#1D3B23] shadow-md'
                       : 'bg-white/70 hover:bg-white text-[#2D4530] hover:text-[#111D12] border border-[#DCE4D6]/80 hover:border-[#CBD6BA] shadow-2xs hover:shadow-xs'
-                  }`}
+                    }`}
                 >
                   {/* Active Left Indicator Pill */}
                   {isActive && !isCollapsed && (
@@ -467,25 +471,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
 
                   <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
                     <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        isActive
-                          ? 'bg-[#1D3B23] text-white shadow-xs'
-                          : 'bg-[#F4F7EE] text-[#1D3B23] group-hover:bg-[#E8EFE3] border border-[#CBD6BA]/50'
-                      }`}
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${isActive
+                        ? 'bg-[#1D3B23] text-white shadow-xs'
+                        : 'bg-[#F4F7EE] text-[#1D3B23] group-hover:bg-[#E8EFE3] border border-[#CBD6BA]/50'
+                        }`}
                     >
                       <Icon className="w-4 h-4" />
                     </div>
 
                     {!isCollapsed && (
                       <div className="min-w-0 pr-1 text-left">
-                        <p className={`truncate leading-snug text-xs tracking-tight ${
-                          isActive ? 'font-extrabold text-[#111D12]' : 'font-semibold text-[#111D12]'
-                        }`}>
+                        <p className={`truncate leading-snug text-xs tracking-tight ${isActive ? 'font-extrabold text-[#111D12]' : 'font-semibold text-[#111D12]'
+                          }`}>
                           {item.label}
                         </p>
-                        <p className={`text-[10px] truncate leading-tight font-medium mt-0.5 ${
-                          isActive ? 'text-[#1D3B23] font-bold' : 'text-[#2D4530]/75'
-                        }`}>
+                        <p className={`text-[10px] truncate leading-tight font-medium mt-0.5 ${isActive ? 'text-[#1D3B23] font-bold' : 'text-[#2D4530]/75'
+                          }`}>
                           {item.sublabel}
                         </p>
                       </div>
@@ -495,19 +496,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
                   {!isCollapsed && (
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       {item.badge && (
-                        <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold whitespace-nowrap tabular-nums shadow-2xs transition-colors ${
-                          isActive
-                            ? 'bg-[#1D3B23] text-white'
-                            : item.badgeColor?.includes('rose')
+                        <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold whitespace-nowrap tabular-nums shadow-2xs transition-colors ${isActive
+                          ? 'bg-[#1D3B23] text-white'
+                          : item.badgeColor?.includes('rose')
                             ? 'bg-rose-50 text-rose-700 border border-rose-200'
                             : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        }`}>
+                          }`}>
                           {item.badge}
                         </span>
                       )}
-                      <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                        isActive ? 'text-[#1D3B23] translate-x-0.5' : 'text-[#2D4530]/40 group-hover:text-[#111D12]'
-                      }`} />
+                      <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-200 ${isActive ? 'text-[#1D3B23] translate-x-0.5' : 'text-[#2D4530]/40 group-hover:text-[#111D12]'
+                        }`} />
                     </div>
                   )}
                 </button>

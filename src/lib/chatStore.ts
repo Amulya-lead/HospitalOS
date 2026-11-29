@@ -1,3 +1,11 @@
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   tenantId: string;
@@ -7,10 +15,17 @@ export interface ChatMessageItem {
   toEmail: string;
   toRole: string;
   text: string;
+  attachments?: ChatAttachment[];
   sentAt: string;
 }
 
 const PENDING_PEER_KEY = 'hospitalos_pending_chat_peer';
+
+export function formatFileSize(bytes: number): string {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export function getChatKey(tenantId: string): string {
   return `hospitalos_chat__${tenantId || 'default'}`;
@@ -40,6 +55,13 @@ export function appendChatMessage(tenantId: string, item: ChatMessageItem): { ad
   const next = [...existing, item].slice(-300);
   try {
     localStorage.setItem(getChatKey(tenantId), JSON.stringify(next));
+  } catch {
+    // Fallback if storage quota is tight due to large attachments: keep latest 80 messages
+    try {
+      localStorage.setItem(getChatKey(tenantId), JSON.stringify(next.slice(-80)));
+    } catch {}
+  }
+  try {
     window.dispatchEvent(new Event('hospitalos:chat-updated'));
     window.dispatchEvent(new Event('hospitalos:chat-unread-updated'));
   } catch {}

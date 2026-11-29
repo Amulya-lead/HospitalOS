@@ -134,7 +134,13 @@ export const WhatsAppChatNotifier: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-[10px] font-bold uppercase text-emerald-700">{roleLabel}</p>
-                <p className="text-xs text-[#2D4530] mt-1 line-clamp-2 break-words">{msg.text}</p>
+                <p className="text-xs text-[#2D4530] mt-1 line-clamp-2 break-words">
+                  {msg.text || (msg.attachments && msg.attachments.length > 0
+                    ? msg.attachments[0].mimeType.startsWith('image/')
+                      ? `📷 Photo: ${msg.attachments[0].name}`
+                      : `📎 File: ${msg.attachments[0].name}`
+                    : 'New attachment')}
+                </p>
 
                 <div className="mt-2.5 flex items-center justify-end gap-2">
                   <button

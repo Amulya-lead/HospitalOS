@@ -582,7 +582,8 @@ export type NavigationModule =
   | 'form_builder'
   | 'group_meeting'
   | 'meetings'
-  | 'chat';
+  | 'chat'
+  | 'vendor_trade';
 
 export type RoleModuleMap = Record<UserRole, NavigationModule[]>;
 

@@ -24,10 +24,12 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { PharmacyItem } from '../../types';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
+import { appendSaleRecord } from '../../lib/pharmacyVendorStore';
 
 export const PharmacyManagement: React.FC = () => {
   const {
     currentRole,
+    currentTenant,
     pharmacyItems,
     dispenseMedicine,
     addPharmacyItem,
@@ -256,6 +258,22 @@ export const PharmacyManagement: React.FC = () => {
     if (!dispenseModalItem) return;
     const qtyNum = Number(dispenseQty) || 1;
     dispenseMedicine(dispenseModalItem.id, qtyNum);
+    const unitRate = Number(dispenseModalItem.unitPrice) || 0;
+    const discPct = Number(dispenseModalItem.discountPercentage) || 0;
+    const total = Math.max(0, qtyNum * unitRate * (1 - discPct / 100));
+    appendSaleRecord(currentTenant?.id || 'default', {
+      id: `SALE-${Date.now().toString(36)}`,
+      invoiceNo: `INV-${Date.now().toString().slice(-5)}`,
+      date: new Date().toISOString().slice(0, 10),
+      patientName: patientNameInput.trim() || 'Walk-in Patient',
+      itemName: dispenseModalItem.name,
+      batchNo: dispenseModalItem.batchNo,
+      quantity: qtyNum,
+      unitPrice: unitRate,
+      discountPct: discPct,
+      totalAmount: total,
+      paymentMode: 'Cash'
+    });
     setDispenseModalItem(null);
     setDispenseQty('');
   };

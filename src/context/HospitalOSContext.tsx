@@ -711,6 +711,7 @@ export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
     'injections',
     'drug_safety',
     'expiry_tracker',
+    'vendor_trade',
     'salaries',
     'chat'
   ],

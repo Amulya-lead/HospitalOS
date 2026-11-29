@@ -29,6 +29,7 @@ const DynamicFormStudio = React.lazy(() => import('./components/modules/DynamicF
 const HospitalDynamicGovernanceDesk = React.lazy(() => import('./components/modules/HospitalDynamicGovernanceDesk').then(m => ({ default: m.HospitalDynamicGovernanceDesk })));
 const MeetingsHub = React.lazy(() => import('./components/modules/MeetingsHub').then(m => ({ default: m.MeetingsHub })));
 const StaffChatHub = React.lazy(() => import('./components/modules/StaffChatHub').then(m => ({ default: m.StaffChatHub })));
+const PharmacyVendorTradeHub = React.lazy(() => import('./components/modules/PharmacyVendorTradeHub').then(m => ({ default: m.PharmacyVendorTradeHub })));
 
 const ModuleLoader = () => (
   <div className="space-y-5 glide-enter p-1">
@@ -171,6 +172,7 @@ const MainAppContent: React.FC = () => {
       case 'injections': return <InjectionsInfusionsDesk />;
       case 'drug_safety': return <DrugSafetyAllergyDesk />;
       case 'expiry_tracker': return <NearExpiryVendorDesk />;
+      case 'vendor_trade': return <PharmacyVendorTradeHub />;
       case 'operations': return <HospitalOperations />;
       case 'billing': return <BillingFinancials />;
       case 'daily_transactions': return <DailyTransactionsLedger />;

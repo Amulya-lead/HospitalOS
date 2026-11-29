@@ -16,6 +16,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
+import { PharmacyVendor, loadVendors, saveVendors } from '../../lib/pharmacyVendorStore';
 
 export interface RTVDebitMemo {
   id: string;
@@ -87,6 +88,58 @@ export const NearExpiryVendorDesk: React.FC = () => {
   const [returnQty, setReturnQty] = useState<number | string>('');
   const [vendorName, setVendorName] = useState<string>('');
   const [remarks, setRemarks] = useState<string>('');
+  const [vendors, setVendors] = useState<PharmacyVendor[]>(() => loadVendors(tenantId));
+  const [showQuickAddVendor, setShowQuickAddVendor] = useState(false);
+  const [quickVendor, setQuickVendor] = useState({
+    name: '',
+    contactPerson: '',
+    phone: '',
+    email: '',
+    gstNumber: '',
+    drugLicenseNo: '',
+    address: '',
+    city: '',
+    paymentTerms: 'Net 30 Days'
+  });
+
+  useEffect(() => {
+    const syncV = () => setVendors(loadVendors(tenantId));
+    syncV();
+    window.addEventListener('hospitalos:pharmacy-trade-updated', syncV);
+    return () => window.removeEventListener('hospitalos:pharmacy-trade-updated', syncV);
+  }, [tenantId]);
+
+  const selectedVendorDetails = useMemo(
+    () => vendors.find(v => v.name.toLowerCase() === vendorName.trim().toLowerCase()),
+    [vendors, vendorName]
+  );
+
+  const handleSaveQuickVendor = () => {
+    if (!quickVendor.name.trim()) return;
+    const created: PharmacyVendor = {
+      id: `VND-${Date.now().toString(36).toUpperCase()}`,
+      ...quickVendor,
+      name: quickVendor.name.trim(),
+      createdAt: new Date().toISOString()
+    };
+    const next = [created, ...vendors];
+    setVendors(next);
+    saveVendors(tenantId, next);
+    setVendorName(created.name);
+    setShowQuickAddVendor(false);
+    setQuickVendor({
+      name: '',
+      contactPerson: '',
+      phone: '',
+      email: '',
+      gstNumber: '',
+      drugLicenseNo: '',
+      address: '',
+      city: '',
+      paymentTerms: 'Net 30 Days'
+    });
+    triggerToast(`Added vendor "${created.name}" to directory.`);
+  };
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const triggerToast = (msg: string) => {
@@ -541,17 +594,115 @@ export const NearExpiryVendorDesk: React.FC = () => {
 
             <form onSubmit={handleCreateRtvMemo} className="space-y-4 text-xs">
               {isFieldVisible('vendorName') && (
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111D12] mb-1">
-                    Pharmaceutical Distributor / Vendor {isFieldMandatory('vendorName') && <span className="text-rose-500 font-bold">*</span>}
-                  </label>
-                  <input
-                    type="text"
-                    required={isFieldMandatory('vendorName')}
-                    value={vendorName}
-                    onChange={e => setVendorName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-bold text-[#111D12]">
+                      Pharmaceutical Distributor / Vendor {isFieldMandatory('vendorName') && <span className="text-rose-500 font-bold">*</span>}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickAddVendor(v => !v)}
+                      className="text-[11px] font-black text-[#1D3B23] hover:underline cursor-pointer"
+                    >
+                      {showQuickAddVendor ? 'Cancel Add Vendor' : '+ Add New Vendor'}
+                    </button>
+                  </div>
+
+                  {showQuickAddVendor ? (
+                    <div className="p-3 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA] space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Vendor Name *"
+                          value={quickVendor.name}
+                          onChange={e => setQuickVendor({ ...quickVendor, name: e.target.value })}
+                          className="col-span-2 px-2.5 py-1.5 rounded-lg border border-[#CBD6BA] bg-white text-[11px] font-bold"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Contact Person"
+                          value={quickVendor.contactPerson}
+                          onChange={e => setQuickVendor({ ...quickVendor, contactPerson: e.target.value })}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#CBD6BA] bg-white text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Phone"
+                          value={quickVendor.phone}
+                          onChange={e => setQuickVendor({ ...quickVendor, phone: e.target.value })}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#CBD6BA] bg-white text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="GSTIN"
+                          value={quickVendor.gstNumber}
+                          onChange={e => setQuickVendor({ ...quickVendor, gstNumber: e.target.value })}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#CBD6BA] bg-white text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Drug License No."
+                          value={quickVendor.drugLicenseNo}
+                          onChange={e => setQuickVendor({ ...quickVendor, drugLicenseNo: e.target.value })}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#CBD6BA] bg-white text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Address / City"
+                          value={quickVendor.address}
+                          onChange={e => setQuickVendor({ ...quickVendor, address: e.target.value })}
+                          className="col-span-2 px-2.5 py-1.5 rounded-lg border border-[#CBD6BA] bg-white text-[11px]"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSaveQuickVendor}
+                        className="w-full py-1.5 rounded-lg bg-[#1D3B23] text-white font-black text-[11px] cursor-pointer"
+                      >
+                        Save &amp; Select Vendor
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {vendors.length > 0 && (
+                        <select
+                          value={vendors.some(v => v.name.toLowerCase() === vendorName.trim().toLowerCase()) ? vendorName : ''}
+                          onChange={e => {
+                            if (e.target.value) setVendorName(e.target.value);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-white font-bold text-[#111D12]"
+                        >
+                          <option value="">-- Choose from Registered Vendors --</option>
+                          {vendors.map(v => (
+                            <option key={v.id} value={v.name}>
+                              {v.name} {v.city ? `(${v.city})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <input
+                        type="text"
+                        required={isFieldMandatory('vendorName')}
+                        value={vendorName}
+                        onChange={e => setVendorName(e.target.value)}
+                        placeholder="Or type distributor / vendor name..."
+                        className="w-full px-3 py-2 rounded-xl border border-[#CBD6BA] bg-[#F5F7EC] font-bold text-[#111D12]"
+                      />
+                    </>
+                  )}
+
+                  {selectedVendorDetails && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[10.5px] text-[#111D12] space-y-0.5">
+                      <p className="font-black text-[#1D3B23]">Vendor Details: {selectedVendorDetails.name}</p>
+                      <p>Contact: {selectedVendorDetails.contactPerson || '—'} &bull; Phone: {selectedVendorDetails.phone || '—'}</p>
+                      {(selectedVendorDetails.gstNumber || selectedVendorDetails.drugLicenseNo) && (
+                        <p className="font-mono">GST: {selectedVendorDetails.gstNumber || '—'} &bull; Lic: {selectedVendorDetails.drugLicenseNo || '—'}</p>
+                      )}
+                      {(selectedVendorDetails.address || selectedVendorDetails.paymentTerms) && (
+                        <p>{selectedVendorDetails.address || ''} ({selectedVendorDetails.paymentTerms || 'Net 30'})</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
