@@ -512,81 +512,6 @@ export const LaboratoryLIMS: React.FC = () => {
         </div>
       </div>
 
-      {/* 4 Lavish Laboratory LIMS KPI Metric Tiles */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Diagnostic Orders */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F6F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Diagnostic Tests</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 transition-transform">
-              <FlaskConical className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#111D12] mt-2.5 tabular-nums tracking-tight">
-            {labTests.length} <span className="text-base font-bold text-[#2D4530]">Orders</span>
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Pathology &amp; biochemistry tests</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-500/5 blur-xl" />
-        </div>
-
-        {/* Pending Samples */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F8F6] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-teal-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900">Pending Collection</span>
-            <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-800 group-hover:scale-110 transition-transform">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-teal-950 mt-2.5 tabular-nums tracking-tight">
-            {labTests.filter(t => t.status === 'Ordered').length} <span className="text-base font-bold text-teal-800">Samples</span>
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-teal-500" />
-            <span>Phlebotomy collection queue</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-teal-500/5 blur-xl" />
-        </div>
-
-        {/* Completed / Ready */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F7F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Analyzed &amp; Ready</span>
-            <div className="w-8 h-8 rounded-xl bg-[#1D3B23]/10 border border-[#1D3B23]/20 flex items-center justify-center text-[#1D3B23] group-hover:scale-110 transition-transform">
-              <Activity className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#1D3B23] mt-2.5 tabular-nums tracking-tight">
-            {labTests.filter(t => t.status === 'Analyzing' || t.status === 'Approved').length} <span className="text-base font-bold text-[#2D4530]">Results</span>
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>Clinical reports verified</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
-        </div>
-
-        {/* Critical Alerts */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#FDF8F4] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-amber-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-amber-900">Abnormal Flags</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-800 group-hover:scale-110 transition-transform">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-amber-950 mt-2.5 tabular-nums tracking-tight">
-            {labTests.filter(t => t.parameters.some(p => p.isAbnormal)).length} <span className="text-base font-bold text-amber-800">Critical</span>
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-            <span>Values outside biological reference</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
-        </div>
-      </div>
-
       {/* Category Filter Pills & Dynamic Tab Manager */}
       <div className="space-y-1.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-0.5">
@@ -1545,28 +1470,114 @@ export const LaboratoryLIMS: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-4 p-4 rounded-2xl bg-[#FAFBF6] border border-[#CBD6BA]">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CBD6BA] pb-3">
-                    <div>
-                      <p className="font-display font-black text-base text-[#111D12]">{scannedMatch.test.patientName}</p>
-                      <p className="text-xs text-[#2D4530] font-semibold">
-                        ID: {scannedMatch.test.patientId} &bull; {scannedMatch.test.patientAge}Y / {scannedMatch.test.patientGender}
-                        {scannedMatch.patient?.phone ? ` • WhatsApp: ${scannedMatch.patient.phone}` : ' • No phone on file'}
-                      </p>
+
+                  {/* ── HEADER: Barcode + Patient Identity ── */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#CBD6BA] pb-3">
+                    <div className="flex-1 min-w-0">
+                      {/* Critical / Abnormal Badge */}
+                      {(scannedMatch.test.criticalAlert || scannedMatch.test.parameters?.some(p => p.isAbnormal)) && (
+                        <div className="inline-flex items-center gap-1 mb-1.5 px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10px] font-black uppercase tracking-wide">
+                          <span>⚠</span>
+                          {scannedMatch.test.criticalAlert ? 'Critical Alert' : 'Abnormal Values Detected'}
+                        </div>
+                      )}
+                      <p className="font-display font-black text-lg text-[#111D12] leading-tight">{scannedMatch.test.patientName}</p>
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
+                        <span>ID: {scannedMatch.test.patientId}</span>
+                        <span>Age: {scannedMatch.test.patientAge}Y</span>
+                        <span>Gender: {scannedMatch.test.patientGender}</span>
+                        {scannedMatch.patient?.bloodGroup && <span>🩸 {scannedMatch.patient.bloodGroup}</span>}
+                      </div>
                       {scannedMatch.patient?.abhaId && (
-                        <p className="text-[11px] font-mono text-[#1D3B23]">ABHA: {scannedMatch.patient.abhaId} &bull; Blood: {scannedMatch.patient.bloodGroup || '—'}</p>
+                        <p className="text-[10px] font-mono text-[#1D3B23] mt-0.5">
+                          ABHA: {scannedMatch.patient.abhaId}
+                          {scannedMatch.patient.abhaAddress ? ` • ${scannedMatch.patient.abhaAddress}` : ''}
+                        </p>
+                      )}
+                      {scannedMatch.patient?.phone && (
+                        <p className="text-[11px] text-[#2D4530] mt-0.5">📱 {scannedMatch.patient.phone}{scannedMatch.patient.email ? ` • ✉ ${scannedMatch.patient.email}` : ''}</p>
+                      )}
+                      {scannedMatch.patient?.address && (
+                        <p className="text-[10px] text-[#4B6B55] mt-0.5">📍 {scannedMatch.patient.address}</p>
                       )}
                     </div>
-                    <div className="w-40">
-                      <RealBarcodeSvg code={scannedMatch.test.barcode} height={34} />
-                      <p className="font-mono text-[10px] font-bold text-center">{scannedMatch.test.barcode}</p>
+                    <div className="flex flex-col items-center gap-1">
+                      <div className="w-44 p-2 bg-white border border-[#CBD6BA] rounded-xl">
+                        <RealBarcodeSvg code={scannedMatch.test.barcode} height={40} className="w-full" />
+                        <p className="font-mono text-[10px] font-black text-center tracking-widest mt-1 text-[#111D12]">{scannedMatch.test.barcode}</p>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                        scannedMatch.test.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                        scannedMatch.test.status === 'Analyzing' ? 'bg-blue-100 text-blue-800' :
+                        scannedMatch.test.status === 'Ordered' ? 'bg-amber-100 text-amber-800' :
+                        'bg-[#E5E8CE] text-[#1D3B23]'
+                      }`}>{scannedMatch.test.status}</span>
                     </div>
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between mb-2 text-xs">
-                      <span className="font-black text-[#111D12]">{scannedMatch.test.testName} ({scannedMatch.test.sampleType})</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#E5E8CE] text-[#1D3B23] text-[10px] font-black">{scannedMatch.test.status}</span>
+                  {/* ── SECTION: Clinical Flags ── */}
+                  {((scannedMatch.patient?.allergies ?? []).length > 0 || (scannedMatch.patient?.chronicConditions ?? []).length > 0) && (
+                    <div className="flex flex-wrap gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[10px]">
+                      {(scannedMatch.patient?.allergies ?? []).length > 0 && scannedMatch.patient && (
+                        <div>
+                          <span className="font-black text-amber-800 uppercase tracking-wide">Allergies: </span>
+                          <span className="text-amber-700">{(scannedMatch.patient.allergies ?? []).join(', ')}</span>
+                        </div>
+                      )}
+                      {(scannedMatch.patient?.chronicConditions ?? []).length > 0 && scannedMatch.patient && (
+                        <div>
+                          <span className="font-black text-amber-800 uppercase tracking-wide">Chronic: </span>
+                          <span className="text-amber-700">{(scannedMatch.patient.chronicConditions ?? []).join(', ')}</span>
+                        </div>
+                      )}
                     </div>
+                  )}
+
+                  {/* ── SECTION: Test & Specimen Info ── */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                    {[
+                      { label: 'Test', value: scannedMatch.test.testName },
+                      { label: 'Category', value: scannedMatch.test.category },
+                      { label: 'Sample', value: scannedMatch.test.sampleType },
+                      { label: 'Ordered By', value: scannedMatch.test.orderedByDoctor },
+                      { label: 'Ordered At', value: scannedMatch.test.orderedAt },
+                      { label: 'Technician', value: scannedMatch.test.technicianName || '—' },
+                      { label: 'Approved By', value: scannedMatch.test.approvedBy || '—' },
+                      { label: 'Approved At', value: scannedMatch.test.doctorApprovedAt || '—' },
+                      { label: 'Cost', value: scannedMatch.test.cost ? `₹ ${scannedMatch.test.cost.toLocaleString()}` : '—' },
+                    ].map(({ label, value }) => (
+                      <div key={label} className="p-2 rounded-lg bg-white border border-[#CBD6BA]/70">
+                        <p className="text-[9px] uppercase font-black text-[#4B6B55] tracking-wide">{label}</p>
+                        <p className="font-semibold text-[#111D12] mt-0.5 truncate" title={String(value)}>{value}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* ── SECTION: Vitals (if patient has them) ── */}
+                  {scannedMatch.patient?.vitals && (
+                    <div>
+                      <p className="text-[9px] uppercase font-black text-[#4B6B55] tracking-wide mb-1.5">Last Recorded Vitals</p>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-[10px]">
+                        {[
+                          { label: 'Temp', value: scannedMatch.patient.vitals.temperature },
+                          { label: 'BP', value: scannedMatch.patient.vitals.bloodPressure },
+                          { label: 'Pulse', value: `${scannedMatch.patient.vitals.pulseRate} bpm` },
+                          { label: 'SpO₂', value: `${scannedMatch.patient.vitals.spO2}%` },
+                          { label: 'RR', value: `${scannedMatch.patient.vitals.respiratoryRate}/min` },
+                          { label: 'BMI', value: scannedMatch.patient.vitals.bmi },
+                        ].map(({ label, value }) => (
+                          <div key={label} className="p-1.5 rounded-lg bg-white border border-[#CBD6BA]/70 text-center">
+                            <p className="text-[8px] uppercase font-black text-[#4B6B55]">{label}</p>
+                            <p className="font-black text-[#111D12]">{value}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── SECTION: Lab Results Table ── */}
+                  <div>
+                    <p className="text-[9px] uppercase font-black text-[#4B6B55] tracking-wide mb-1.5">Test Results</p>
                     <table className="w-full text-left text-xs border-collapse bg-white rounded-xl overflow-hidden border border-[#CBD6BA]">
                       <thead className="bg-[#E5E8CE] text-[10px] uppercase font-black">
                         <tr>
@@ -1578,18 +1589,45 @@ export const LaboratoryLIMS: React.FC = () => {
                       </thead>
                       <tbody className="divide-y divide-[#CBD6BA]/40 font-mono">
                         {(scannedMatch.test.parameters || []).map((p, idx) => (
-                          <tr key={idx}>
+                          <tr key={idx} className={p.isAbnormal ? 'bg-rose-50' : ''}>
                             <td className="p-2 font-sans font-bold">{p.name}</td>
-                            <td className="p-2 font-bold">{p.value} {p.unit}</td>
+                            <td className={`p-2 font-black ${p.isAbnormal ? 'text-rose-700' : 'text-emerald-700'}`}>{p.value} {p.unit}</td>
                             <td className="p-2 text-[#2D4530]">{p.normalRange} {p.unit}</td>
-                            <td className="p-2 text-right font-sans font-bold">{p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}</td>
+                            <td className="p-2 text-right font-sans font-black">
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] ${p.isAbnormal ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                                {p.isAbnormal ? '⬆ ABNORMAL' : '✓ NORMAL'}
+                              </span>
+                            </td>
                           </tr>
                         ))}
+                        {(scannedMatch.test.parameters || []).length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="p-4 text-center text-[#4B6B55] text-[11px]">Results pending analysis</td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  {/* ── SECTION: Patient Status & Admission ── */}
+                  {scannedMatch.patient && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      {[
+                        { label: 'Patient Status', value: scannedMatch.patient.status },
+                        { label: 'Assigned Doctor', value: scannedMatch.patient.assignedDoctorName },
+                        { label: scannedMatch.patient.assignedBed ? 'Bed / Ward' : 'Reg. Date', value: scannedMatch.patient.assignedBed ? `${scannedMatch.patient.assignedBed} — ${scannedMatch.patient.ward || ''}` : scannedMatch.patient.registrationDate },
+                        { label: 'Insurance', value: scannedMatch.patient.insuranceProvider || 'None' },
+                      ].map(({ label, value }) => (
+                        <div key={label} className="p-2 rounded-lg bg-white border border-[#CBD6BA]/70">
+                          <p className="text-[9px] uppercase font-black text-[#4B6B55] tracking-wide">{label}</p>
+                          <p className="font-semibold text-[#111D12] mt-0.5 truncate" title={String(value)}>{value || '—'}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* ── ACTIONS ── */}
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#CBD6BA]">
                     <button
                       type="button"
                       onClick={() => printLabReportTabular(scannedMatch.test)}
@@ -1606,8 +1644,8 @@ export const LaboratoryLIMS: React.FC = () => {
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>
                         {scannedMatch.patient?.phone
-                          ? `Import to WhatsApp (${scannedMatch.patient.phone})`
-                          : 'Import to Patient WhatsApp'}
+                          ? `Send to WhatsApp (${scannedMatch.patient.phone})`
+                          : 'Send to Patient WhatsApp'}
                       </span>
                     </button>
                   </div>

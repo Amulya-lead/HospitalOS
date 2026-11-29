@@ -1619,6 +1619,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (role === 'doctor' && !enriched.includes('meetings')) {
       enriched.push('meetings');
     }
+    if (role === 'pharmacist' && !enriched.includes('vendor_trade')) {
+      enriched.push('vendor_trade');
+    }
     if (role !== 'super_admin' && role !== 'patient') {
       if (!enriched.includes('salaries')) enriched.push('salaries');
       if (!enriched.includes('chat')) enriched.push('chat');

@@ -1169,77 +1169,6 @@ export const PatientManagement: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Tiles — Lavish Glassmorphic Cards with Squircle Icons */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Patients */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F6F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Total Patients</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 transition-transform">
-              <Users className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#111D12] mt-2.5 tabular-nums tracking-tight">{totalPatients}</p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Registered clinical records</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-500/5 blur-xl" />
-        </div>
-
-        {/* Active Outpatients */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F8F6] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-teal-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900">Active Outpatients</span>
-            <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-800 group-hover:scale-110 transition-transform">
-              <Stethoscope className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-teal-950 mt-2.5 tabular-nums tracking-tight">{outpatientCount}</p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-teal-500" />
-            <span>OPD consultations &amp; triage</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-teal-500/5 blur-xl" />
-        </div>
-
-        {/* Inpatient Admissions */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F7F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Inpatient Admissions</span>
-            <div className="w-8 h-8 rounded-xl bg-[#1D3B23]/10 border border-[#1D3B23]/20 flex items-center justify-center text-[#1D3B23] group-hover:scale-110 transition-transform">
-              <BedDouble className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#1D3B23] mt-2.5 tabular-nums tracking-tight">{admittedCount}</p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            <span>IPD wards &amp; ICU beds</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
-        </div>
-
-        {/* Doctor Care Queue */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F7F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-emerald-800/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#064e3b]">
-              {currentRole === 'doctor' ? 'My Care Queue' : 'Assigned Doctors'}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-600/10 border border-emerald-600/20 flex items-center justify-center text-[#064e3b] group-hover:scale-110 transition-transform">
-              <HeartPulse className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#064e3b] mt-2.5 tabular-nums tracking-tight">
-            {currentRole === 'doctor' ? myPatientsCount : totalPatients}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-emerald-600" />
-            <span>Active clinical coverage</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-600/5 blur-xl" />
-        </div>
-      </div>
-
       {/* Filter and Search Bar — Clean, Spacious & Lavish Layout */}
       <div className="lavish-card p-4 rounded-3xl space-y-3 shadow-sm border border-[#CBD6BA]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1340,23 +1269,6 @@ export const PatientManagement: React.FC = () => {
           </div>
         )}
 
-        {/* Doctor Department Scoped Notice */}
-        {doctorDepartment && (
-          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2 text-xs text-[#1D3B23] animate-in fade-in">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-              <span>
-                Department Isolation Active: <strong className="font-extrabold">{doctorDepartment} Doctor View</strong>
-              </span>
-              <span className="text-[11px] font-bold bg-white text-[#1D3B23] px-2 py-0.5 rounded-md border border-emerald-300">
-                {filteredPatients.length} {filteredPatients.length === 1 ? 'patient' : 'patients under ' + doctorDepartment}
-              </span>
-            </div>
-            <span className="text-[11px] text-[#2D4530] font-semibold hidden sm:inline">
-              Patients diagnosed or filled under {doctorDepartment} are isolated to this specialty.
-            </span>
-          </div>
-        )}
       </div>
 
       {/* ================= INTERACTIVE VISUAL CALENDAR POPUP MODAL ================= */}

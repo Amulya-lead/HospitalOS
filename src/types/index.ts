@@ -271,7 +271,7 @@ export interface PharmacyItem {
   id: string;
   name: string;
   genericName: string;
-  category: 'Antibiotic' | 'Analgesic' | 'Cardiovascular' | 'Antidiabetic' | 'Respiratory' | 'Emergency IV';
+  category: 'Antibiotic' | 'Analgesic' | 'Cardiovascular' | 'Antidiabetic' | 'Respiratory' | 'Emergency IV' | (string & {});
   batchNo: string;
   stockQty: number;
   reorderLevel: number;

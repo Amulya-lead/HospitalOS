@@ -425,7 +425,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
                       onClick={() => {
                         logout();
                         setUserMenuOpen(false);
-                        onNavigateHome();
+                        onNavigateLogin();
                       }}
                       className="w-full text-left p-2.5 rounded-xl hover:bg-rose-50 text-rose-700 text-xs font-bold flex items-center gap-2 transition cursor-pointer"
                     >

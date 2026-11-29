@@ -177,7 +177,7 @@ export const NurseMedicationSchedule: React.FC = () => {
           return Array.from(map.values());
         });
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, [currentTenantId]);
 
   // Track expanded accordion/dropdown item IDs
@@ -198,7 +198,7 @@ export const NurseMedicationSchedule: React.FC = () => {
       try {
         const saved = localStorage.getItem(tenantMarKey);
         if (saved) setScheduleItems(JSON.parse(saved));
-      } catch (e) {}
+      } catch (e) { }
     };
 
     window.addEventListener('storage', handleStorageChange);
@@ -432,41 +432,6 @@ export const NurseMedicationSchedule: React.FC = () => {
             <Printer className="w-3.5 h-3.5" />
             <span>Print Timetable</span>
           </button>
-        </div>
-      </div>
-
-      {/* Simple Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-2xl border-2 border-[#CBD6BA] shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#2D4530] block">Total Doses Today</span>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display font-black text-2xl text-[#111D12]">{totalCount}</span>
-            <span className="text-[11px] font-bold text-[#2D4530]">doses scheduled</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border-2 border-emerald-500/40 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">Given to Patients</span>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display font-black text-2xl text-emerald-900">{givenCount}</span>
-            <span className="text-[11px] font-bold text-emerald-700">({completionPercentage}%)</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border-2 border-amber-500/40 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">Due / Pending</span>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display font-black text-2xl text-amber-900">{scheduledCount}</span>
-            <span className="text-[11px] font-bold text-amber-700">remaining</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border-2 border-rose-500/40 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-800 block">Delayed or Skipped</span>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display font-black text-2xl text-rose-900">{delayedOrSkippedCount}</span>
-            <span className="text-[11px] font-bold text-rose-700">on hold</span>
-          </div>
         </div>
       </div>
 
@@ -913,11 +878,10 @@ export const NurseMedicationSchedule: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleUpdateStatus(item.id, 'Given')}
-                      className={`px-3 py-1.5 rounded-xl font-black text-xs transition cursor-pointer active:scale-95 flex items-center gap-1.5 ${
-                        isGiven
-                          ? 'bg-emerald-800 text-white shadow-xs'
-                          : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                      }`}
+                      className={`px-3 py-1.5 rounded-xl font-black text-xs transition cursor-pointer active:scale-95 flex items-center gap-1.5 ${isGiven
+                        ? 'bg-emerald-800 text-white shadow-xs'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                        }`}
                       title="Mark medicine dose as given to patient"
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -927,11 +891,10 @@ export const NurseMedicationSchedule: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleUpdateStatus(item.id, 'Delayed')}
-                      className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer active:scale-95 ${
-                        isDelayed
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
-                      }`}
+                      className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer active:scale-95 ${isDelayed
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
+                        }`}
                       title="Patient sleeping or delayed by doctor"
                     >
                       Delayed
@@ -945,11 +908,10 @@ export const NurseMedicationSchedule: React.FC = () => {
                           handleUpdateStatus(item.id, 'Refused', reason);
                         }
                       }}
-                      className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer active:scale-95 ${
-                        isRefused
-                          ? 'bg-rose-700 text-white'
-                          : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300'
-                      }`}
+                      className={`px-2.5 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer active:scale-95 ${isRefused
+                        ? 'bg-rose-700 text-white'
+                        : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300'
+                        }`}
                       title="Patient refused medicine or doctor placed on hold"
                     >
                       Refused

@@ -303,28 +303,6 @@ export const NarcoticsRegisterDesk: React.FC = () => {
           </div>
         </div>
 
-        {/* Real KPI Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t-2 border-[#CBD6BA]/60">
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">Controlled Formulations</span>
-            <span className="text-xl font-extrabold text-[#111D12] mt-0.5 block">{controlledDrugs.length} Drugs</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200">
-            <span className="text-[10px] font-bold text-rose-800 uppercase tracking-wider block">Total Vault Stock</span>
-            <span className="text-xl font-extrabold text-rose-950 mt-0.5 block">{totalVaultUnits} Units</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">Signatory Protocol</span>
-            <span className="text-xl font-extrabold text-[#1D3B23] mt-0.5 block">Dual Verification</span>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-[#F5F7EC] border border-[#CBD6BA]">
-            <span className="text-[10px] font-bold text-[#2D4530] uppercase tracking-wider block">Dispensed Entries</span>
-            <span className="text-xl font-extrabold text-[#111D12] mt-0.5 block">{records.length} Logs</span>
-          </div>
-        </div>
       </div>
 
       {/* Safe Vault Inventory Cards */}

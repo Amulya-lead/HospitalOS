@@ -30,7 +30,7 @@ import {
   Clock
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
-import { printTabularReport } from '../../lib/printTabular';
+import { printTabularReport, PrintEmployeeProfile } from '../../lib/printTabular';
 import { StaffEmployee, UserRole } from '../../types';
 import { getLocalCredentials, updateLocalCredential, LocalCredential, pushSharedDb } from '../../lib/localAuth';
 
@@ -383,7 +383,6 @@ export const AccountantPayrollDesk: React.FC = () => {
               printTabularReport({
                 hospitalName: currentTenant?.name || 'HospitalOS',
                 title: 'Personal Payslip & Leave Statement',
-                subtitle: `${myPayrollRecord.name} (${roleBadge.label}) | Status: ${myPayrollRecord.salaryStatus} | Leaves: ${leavesTaken}/${leaveAllowance} (${leavesRemaining} left)`,
                 columns: [
                   { label: 'Component', width: '45%' },
                   { label: 'Remarks', width: '35%' },
@@ -395,7 +394,31 @@ export const AccountantPayrollDesk: React.FC = () => {
                   ['Performance Bonus', myPayrollRecord.bonusReason || '—', `+₹${(myPayrollRecord.bonuses || 0).toLocaleString('en-IN')}`],
                   ['Deductions', myPayrollRecord.deductionReason || '—', `-₹${(myPayrollRecord.deductions || 0).toLocaleString('en-IN')}`]
                 ],
-                footerRow: ['Net Take-Home Salary', `Salary Status: ${myPayrollRecord.salaryStatus}`, `₹${netPay.toLocaleString('en-IN')}`]
+                footerRow: ['Net Take-Home Salary', `Salary Status: ${myPayrollRecord.salaryStatus}`, `₹${netPay.toLocaleString('en-IN')}`],
+                employeeProfile: {
+                  id: myPayrollRecord.id,
+                  name: myPayrollRecord.name,
+                  role: myPayrollRecord.role,
+                  roleLabel: roleBadge.label,
+                  designation: myPayrollRecord.designation,
+                  department: myPayrollRecord.department,
+                  shift: myPayrollRecord.shift,
+                  email: myPayrollRecord.email || '',
+                  phone: myPayrollRecord.phone || '',
+                  joiningDate: myPayrollRecord.joiningDate,
+                  attendanceStatus: myPayrollRecord.attendanceStatus,
+                  salaryStatus: myPayrollRecord.salaryStatus,
+                  leavesTaken: leavesTaken,
+                  leaveAllowance: leaveAllowance,
+                  baseSalary: myPayrollRecord.baseSalary || 0,
+                  incentives: myPayrollRecord.incentives || 0,
+                  bonuses: myPayrollRecord.bonuses || 0,
+                  deductions: myPayrollRecord.deductions || 0,
+                  netPay: netPay,
+                  bonusReason: myPayrollRecord.bonusReason,
+                  deductionReason: myPayrollRecord.deductionReason,
+                  lastDisbursedDate: myPayrollRecord.lastDisbursedDate,
+                }
               });
             }}
             className="px-4 py-2.5 rounded-full bg-[#1D3B23] hover:bg-[#132817] text-white text-xs font-black flex items-center gap-2 shadow-sm transition cursor-pointer self-start sm:self-auto"
@@ -425,49 +448,20 @@ export const AccountantPayrollDesk: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <span className={`px-3.5 py-1.5 rounded-full text-xs font-black border ${
-              myPayrollRecord.attendanceStatus === 'Present'
+            <span className={`px-3.5 py-1.5 rounded-full text-xs font-black border ${myPayrollRecord.attendanceStatus === 'Present'
                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                 : myPayrollRecord.attendanceStatus === 'On Leave'
-                ? 'bg-amber-50 text-amber-900 border-amber-300'
-                : 'bg-rose-50 text-rose-900 border-rose-300'
-            }`}>
+                  ? 'bg-amber-50 text-amber-900 border-amber-300'
+                  : 'bg-rose-50 text-rose-900 border-rose-300'
+              }`}>
               Attendance: {myPayrollRecord.attendanceStatus || 'Present'}
             </span>
-            <span className={`px-3.5 py-1.5 rounded-full text-xs font-black border ${
-              myPayrollRecord.salaryStatus === 'Paid'
+            <span className={`px-3.5 py-1.5 rounded-full text-xs font-black border ${myPayrollRecord.salaryStatus === 'Paid'
                 ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                 : 'bg-amber-100 text-amber-900 border-amber-300'
-            }`}>
+              }`}>
               Salary Status: {myPayrollRecord.salaryStatus}
             </span>
-          </div>
-        </div>
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Net Payable Salary</p>
-            <p className="font-display text-2xl font-black text-[#1D3B23] mt-1">₹{netPay.toLocaleString('en-IN')}</p>
-            <p className="text-[11px] text-[#2D4530] mt-1">Base: ₹{(myPayrollRecord.baseSalary || 0).toLocaleString('en-IN')} + Incentives: ₹{(myPayrollRecord.incentives || 0).toLocaleString('en-IN')}</p>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Leaves Taken</p>
-            <p className="font-display text-2xl font-black text-[#111D12] mt-1">{leavesTaken} <span className="text-sm font-bold text-[#2D4530]">/ {leaveAllowance} days</span></p>
-            <p className="text-[11px] text-emerald-800 font-bold mt-1">{leavesRemaining} leave days remaining</p>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Bonuses Awarded</p>
-            <p className="font-display text-2xl font-black text-emerald-800 mt-1">+₹{(myPayrollRecord.bonuses || 0).toLocaleString('en-IN')}</p>
-            <p className="text-[11px] text-[#2D4530] mt-1">{myPayrollRecord.bonusReason || 'No bonus remarks recorded'}</p>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-sm">
-            <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Deductions</p>
-            <p className="font-display text-2xl font-black text-rose-800 mt-1">-₹{(myPayrollRecord.deductions || 0).toLocaleString('en-IN')}</p>
-            <p className="text-[11px] text-[#2D4530] mt-1">{myPayrollRecord.deductionReason || 'No deductions recorded'}</p>
           </div>
         </div>
 
@@ -556,48 +550,6 @@ export const AccountantPayrollDesk: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Aggregate KPI Metrics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {/* KPI 1: Total Personnel */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Hospital Personnel</span>
-          <p className="font-display text-2xl font-black text-[#111D12]">{stats.totalStaff}</p>
-          <span className="text-[10px] text-[#1D3B23] font-bold">Active across all sectors</span>
-        </div>
-
-        {/* KPI 2: Total Net Payroll */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Monthly Net Payroll</span>
-          <p className="font-mono text-xl sm:text-2xl font-black text-[#1D3B23]">
-            ₹{stats.totalPayroll.toLocaleString('en-IN')}
-          </p>
-          <span className="text-[10px] text-[#2D4530] font-bold">
-            +₹{stats.totalBonuses.toLocaleString('en-IN')} bonus &bull; -₹{stats.totalDeductions.toLocaleString('en-IN')} ded.
-          </span>
-        </div>
-
-        {/* KPI 3: Leaves Taken */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Staff Leaves Taken</span>
-          <p className="font-display text-2xl font-black text-[#111D12] flex items-baseline gap-1.5">
-            <span>{stats.totalLeaves}</span>
-            <span className="text-xs text-[#2D4530] font-bold">Days Recorded</span>
-          </p>
-          <span className="text-[10px] text-[#1D3B23] font-bold">Updated across all rosters</span>
-        </div>
-
-        {/* KPI 4: Disbursement Status */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">Pay Cycle Status</span>
-          <p className="font-display text-base sm:text-lg font-black text-[#111D12] flex items-center gap-1.5">
-            <span className="text-emerald-700">{stats.paidCount} Paid</span>
-            <span>&bull;</span>
-            <span className="text-amber-800">{stats.pendingCount} Pending</span>
-          </p>
-          <span className="text-[10px] text-[#2D4530] font-bold">Current month ledger</span>
-        </div>
-      </div>
-
       {/* 3. Role / Sector Selection Tabs */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs">
         {/* Search */}
@@ -626,11 +578,10 @@ export const AccountantPayrollDesk: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setSelectedRoleFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition glidable-pill cursor-pointer whitespace-nowrap ${
-                selectedRoleFilter === tab.id
+              className={`px-3 py-1.5 rounded-xl text-xs font-black transition glidable-pill cursor-pointer whitespace-nowrap ${selectedRoleFilter === tab.id
                   ? 'bg-[#1D3B23] text-white shadow-xs'
                   : 'bg-[#E5E8CE] text-[#111D12] hover:bg-[#CBD6BA]'
-              }`}
+                }`}
             >
               {tab.label}
             </button>
@@ -734,11 +685,10 @@ export const AccountantPayrollDesk: React.FC = () => {
                       {/* Department */}
                       <td className="py-3.5 px-4 font-semibold text-[#2D4530]">
                         <p>{emp.department}</p>
-                        <span className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded mt-0.5 ${
-                          emp.attendanceStatus === 'On Leave'
+                        <span className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded mt-0.5 ${emp.attendanceStatus === 'On Leave'
                             ? 'bg-rose-100 text-rose-800 border border-rose-200'
                             : 'bg-[#E5E8CE] text-[#1D3B23]'
-                        }`}>
+                          }`}>
                           {emp.attendanceStatus || 'Present'}
                         </span>
                       </td>
@@ -824,11 +774,10 @@ export const AccountantPayrollDesk: React.FC = () => {
 
                       {/* Payment Status */}
                       <td className="py-3.5 px-4 text-center">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border ${
-                          isPaid
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border ${isPaid
                             ? 'bg-emerald-100 text-emerald-950 border-emerald-300'
                             : 'bg-amber-100 text-amber-950 border-amber-300'
-                        }`}>
+                          }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${isPaid ? 'bg-emerald-700' : 'bg-amber-600 animate-pulse'}`} />
                           <span>{isPaid ? 'Disbursed' : 'Pending'}</span>
                         </span>

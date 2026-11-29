@@ -166,7 +166,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
                   { label: 'Record Title', width: '24%' },
                   { label: 'Resource ID', width: '14%' },
                   { label: 'Deleted By', width: '18%' },
-                  { label: 'Risk', width: '8%' },
+                  { label: 'Amount', align: 'right', width: '8%' },
                   { label: 'Status', width: '8%' }
                 ],
                 rows: filteredRecords.map(r => [
@@ -175,7 +175,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
                   r.title,
                   r.resourceId,
                   r.deletedByName,
-                  r.isCashRisk ? 'Cash Risk' : 'Standard',
+                  r.financialAmount ? `₹${r.financialAmount.toLocaleString('en-IN')}` : '—',
                   r.status
                 ])
               });
@@ -217,81 +217,6 @@ export const AdminDeletionAuditVault: React.FC = () => {
         </div>
       )}
 
-      {/* ================= KPI CARDS ================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono tabular-nums">
-        {/* Total Vault Records */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-          <div className="flex items-center justify-between pb-1">
-            <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">
-              Total Erased Items
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#E5E8CE] text-[#1D3B23]">
-              Vault Sealed
-            </span>
-          </div>
-          <div className="text-2xl font-black text-hospital-950 mt-1">
-            {stats.totalCount} Records
-          </div>
-          <div className="text-[11px] font-sans text-hospital-700 mt-1">
-            Captured across billing, medicines &amp; patients
-          </div>
-        </div>
-
-        {/* High Risk Cash Deletions */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-rose-300 shadow-xs">
-          <div className="flex items-center justify-between pb-1">
-            <span className="text-[11px] font-bold text-rose-900 uppercase font-sans tracking-wide">
-              Cash Deletion Volume
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-900 border border-rose-200">
-              High Risk
-            </span>
-          </div>
-          <div className="text-2xl font-black text-rose-700 mt-1">
-            ₹{stats.totalCashDeleted.toLocaleString('en-IN')}
-          </div>
-          <div className="text-[11px] font-sans text-rose-800 mt-1">
-            {stats.cashCount} cash bills deleted from system
-          </div>
-        </div>
-
-        {/* Total Financial Exposure */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-          <div className="flex items-center justify-between pb-1">
-            <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">
-              Total Value Deleted
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-900 border border-amber-200">
-              All Modes
-            </span>
-          </div>
-          <div className="text-2xl font-black text-hospital-950 mt-1">
-            ₹{stats.totalAmtDeleted.toLocaleString('en-IN')}
-          </div>
-          <div className="text-[11px] font-sans text-hospital-700 mt-1">
-            Cumulative financial amount in erased bills
-          </div>
-        </div>
-
-        {/* Restored by Admin */}
-        <div className="p-4 rounded-2xl bg-white border-2 border-[#1D3B23] shadow-xs">
-          <div className="flex items-center justify-between pb-1">
-            <span className="text-[11px] font-bold text-hospital-900 uppercase font-sans tracking-wide">
-              Restored Records
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-200">
-              Recovered
-            </span>
-          </div>
-          <div className="text-2xl font-black text-[#1D3B23] mt-1">
-            {stats.restoredCount} Restored
-          </div>
-          <div className="text-[11px] font-sans text-hospital-700 mt-1">
-            {stats.flaggedCount} flagged for administrative audit
-          </div>
-        </div>
-      </div>
-
       {/* ================= FILTER & SEARCH BAR ================= */}
       <div className="p-4 rounded-2xl bg-white border-2 border-[#CBD6BA] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
@@ -326,21 +251,20 @@ export const AdminDeletionAuditVault: React.FC = () => {
               <button
                 key={rf}
                 onClick={() => setFilterRisk(rf)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                  filterRisk === rf
-                    ? 'bg-[#1D3B23] text-white shadow-xs'
-                    : 'text-hospital-800 hover:text-hospital-950 hover:bg-white'
-                }`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${filterRisk === rf
+                  ? 'bg-[#1D3B23] text-white shadow-xs'
+                  : 'text-hospital-800 hover:text-hospital-950 hover:bg-white'
+                  }`}
               >
                 {rf === 'ALL'
                   ? 'All'
                   : rf === 'CASH_RISK'
-                  ? '🚨 Cash Risk'
-                  : rf === 'DELETED'
-                  ? 'Erased'
-                  : rf === 'RESTORED'
-                  ? 'Restored'
-                  : 'Flagged'}
+                    ? '🚨 Cash Risk'
+                    : rf === 'DELETED'
+                      ? 'Erased'
+                      : rf === 'RESTORED'
+                        ? 'Restored'
+                        : 'Flagged'}
               </button>
             ))}
           </div>
@@ -396,13 +320,12 @@ export const AdminDeletionAuditVault: React.FC = () => {
                   return (
                     <tr
                       key={rec.id}
-                      className={`hover:bg-[#E5E8CE]/30 transition ${
-                        isCash && !isRestored
-                          ? 'bg-rose-50/40'
-                          : idx % 2 === 0
+                      className={`hover:bg-[#E5E8CE]/30 transition ${isCash && !isRestored
+                        ? 'bg-rose-50/40'
+                        : idx % 2 === 0
                           ? 'bg-white'
                           : 'bg-[#FDFEFB]'
-                      }`}
+                        }`}
                     >
                       <td className="p-3">
                         <div className="flex items-center gap-2">
@@ -471,13 +394,12 @@ export const AdminDeletionAuditVault: React.FC = () => {
 
                       <td className="p-3">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black border ${
-                            isRestored
-                              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                              : isFlagged
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black border ${isRestored
+                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                            : isFlagged
                               ? 'bg-amber-100 text-amber-900 border-amber-300'
                               : 'bg-rose-100 text-rose-900 border-rose-300'
-                          }`}
+                            }`}
                         >
                           {rec.status}
                         </span>
@@ -585,8 +507,8 @@ export const AdminDeletionAuditVault: React.FC = () => {
                   {selectedEntry.snapshot && typeof selectedEntry.snapshot === 'object' ? (
                     Object.entries(selectedEntry.snapshot).map(([key, val]) => {
                       if (val === null || val === undefined) return null;
-                      const formattedVal = typeof val === 'object' 
-                        ? (Array.isArray(val) ? `${val.length} item(s)` : 'Detailed record') 
+                      const formattedVal = typeof val === 'object'
+                        ? (Array.isArray(val) ? `${val.length} item(s)` : 'Detailed record')
                         : String(val);
                       const humanKey = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
                       return (

@@ -71,10 +71,10 @@ const MainAppContent: React.FC = () => {
     localStorage.setItem('hospital_os_current_view', currentView);
   }, [currentView]);
 
-  // If user logs out, switch to home view
+  // If user logs out, switch to login view
   useEffect(() => {
     if (!isAuthenticated && currentView === 'os') {
-      setCurrentView('home');
+      setCurrentView('login');
     }
   }, [isAuthenticated, currentView]);
 
@@ -85,7 +85,7 @@ const MainAppContent: React.FC = () => {
         <PatientPortal 
           onNavigateHome={() => {
             logout();
-            setCurrentView('home');
+            setCurrentView('login');
           }} 
         />
       </Suspense>
@@ -107,7 +107,7 @@ const MainAppContent: React.FC = () => {
           <button
             onClick={() => {
               logout();
-              setCurrentView('home');
+              setCurrentView('login');
             }}
             className="w-full py-2.5 rounded-xl bg-[#1D4840] hover:bg-[#10221F] text-white text-xs font-bold transition"
           >

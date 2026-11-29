@@ -326,10 +326,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     },
     {
       id: 'vendor_trade',
-      label: 'Vendors, Sales & Purchase',
-      sublabel: 'Sales/Purchase History & RTV',
+      label: 'Purchases',
+      sublabel: 'Sales & Purchase History',
       icon: Receipt,
-      badge: 'Trade Ledger',
+      badge: 'Sales & Purchases',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {

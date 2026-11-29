@@ -54,6 +54,66 @@ export const PharmacyManagement: React.FC = () => {
     return f ? f.isCompulsory : false;
   };
 
+  const DEFAULT_PHARMACY_CATEGORIES = [
+    'Antibiotic',
+    'Analgesic',
+    'Cardiovascular',
+    'Antidiabetic',
+    'Respiratory',
+    'Emergency IV'
+  ];
+
+  const categoryStorageKey = `hospital_pharmacy_categories_${currentTenant?.id || 'default'}`;
+  const [customCategories, setCustomCategories] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(categoryStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+
+  const allCategories = useMemo(() => {
+    const set = new Set<string>([...DEFAULT_PHARMACY_CATEGORIES, ...customCategories]);
+    pharmacyItems.forEach(item => {
+      if (item.category) set.add(item.category);
+    });
+    return Array.from(set);
+  }, [customCategories, pharmacyItems]);
+
+  const handleAddCategory = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = newCategoryInput.trim();
+    if (!trimmed) return;
+    if (!allCategories.some(c => c.toLowerCase() === trimmed.toLowerCase())) {
+      const updated = [...customCategories, trimmed];
+      setCustomCategories(updated);
+      try {
+        localStorage.setItem(categoryStorageKey, JSON.stringify(updated));
+      } catch {}
+      setSelectedCategory(trimmed);
+      setToastMessage(`Added medicine category "${trimmed}".`);
+    } else {
+      const existing = allCategories.find(c => c.toLowerCase() === trimmed.toLowerCase()) || trimmed;
+      setSelectedCategory(existing);
+    }
+    setNewCategoryInput('');
+    setIsAddingCategory(false);
+  };
+
+  const handleRemoveCustomCategory = (cat: string) => {
+    const updated = customCategories.filter(c => c !== cat);
+    setCustomCategories(updated);
+    try {
+      localStorage.setItem(categoryStorageKey, JSON.stringify(updated));
+    } catch {}
+    if (selectedCategory === cat) setSelectedCategory('ALL');
+  };
+
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -340,81 +400,6 @@ export const PharmacyManagement: React.FC = () => {
         </div>
       )}
 
-      {/* 4 Lavish Pharmacy KPI Metric Tiles */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Formulary Medicines */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F6F9F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-[#1D3B23]/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#1D3B23]">Formulary Medicines</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-800 group-hover:scale-110 group-hover:rotate-6 transition-all">
-              <Pill className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#111D12] mt-2.5 tabular-nums tracking-tight">
-            {pharmacyItems.length} <span className="text-base font-bold text-[#2D4530]">SKUs</span>
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Hospital approved formulary list</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-500/5 blur-xl" />
-        </div>
-
-        {/* Total Units in Stock */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F8F6] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-teal-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900">Total Units in Stock</span>
-            <div className="w-8 h-8 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-800 group-hover:scale-110 transition-transform">
-              <Package className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-teal-950 mt-2.5 tabular-nums tracking-tight">
-            {totalStockUnits}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-teal-500" />
-            <span>Cumulative units across all batches</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-teal-500/5 blur-xl" />
-        </div>
-
-        {/* Low Stock Alerts */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#FDF8F4] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-amber-700/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-amber-900">Low Stock Alerts</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-800 group-hover:scale-110 transition-transform">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-amber-950 mt-2.5 tabular-nums tracking-tight">
-            {lowStockCount === 0 ? '0 All Sufficient' : `${lowStockCount} Reorders`}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className={`w-2 h-2 rounded-full ${lowStockCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
-            <span>Automatic threshold reorder alert</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-amber-500/5 blur-xl" />
-        </div>
-
-        {/* Safety & Batch Compliance */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-white to-[#F2F7F2] p-5 border border-[#CBD6BA] shadow-xs hover:shadow-md hover:border-emerald-800/50 transition-all duration-300 hover:-translate-y-0.5 group">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#064e3b]">Safety &amp; Compliance</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-600/10 border border-emerald-600/20 flex items-center justify-center text-[#064e3b] group-hover:scale-110 transition-transform">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="font-display text-3xl font-black text-[#064e3b] mt-2.5 tabular-nums tracking-tight">
-            100% Verified
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-[#2D4530]">
-            <span className="w-2 h-2 rounded-full bg-emerald-600" />
-            <span>Zero expired batches in circulation</span>
-          </div>
-          <div className="pointer-events-none absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-emerald-600/5 blur-xl" />
-        </div>
-      </div>
-
       {/* Filter and Search Bar — Smooth Wide Pill Style */}
       <div className="p-2 sm:p-2.5 rounded-full bg-white/95 backdrop-blur-md border border-[#CBD6BA] flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div className="relative flex-1 min-w-[260px] max-w-lg">
@@ -428,20 +413,69 @@ export const PharmacyManagement: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pr-2 pb-1 sm:pb-0">
-          {['ALL', 'Antibiotic', 'Analgesic', 'Emergency IV', 'Respiratory'].map(cat => (
+        <div className="flex items-center gap-1.5 overflow-x-auto pr-2 pb-1 sm:pb-0 flex-wrap">
+          {['ALL', ...allCategories].map(cat => {
+            const isCustom = customCategories.includes(cat);
+            return (
+              <div key={cat} className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${selectedCategory === cat
+                    ? 'bg-[#1D3B23] text-white shadow-sm border border-emerald-500/30'
+                    : 'bg-[#F7F9F4] text-[#2D4530] hover:bg-stone-100 hover:text-[#111D12] border border-[#CBD6BA]/50'
+                    }`}
+                >
+                  <span>{cat}</span>
+                </button>
+                {isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveCustomCategory(cat)}
+                    title={`Remove custom category "${cat}"`}
+                    className="p-1 rounded-full text-[#2D4530]/60 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          {isAddingCategory ? (
+            <form onSubmit={handleAddCategory} className="inline-flex items-center gap-1.5 ml-1">
+              <input
+                type="text"
+                autoFocus
+                value={newCategoryInput}
+                onChange={e => setNewCategoryInput(e.target.value)}
+                placeholder="New category..."
+                className="px-3 py-1 rounded-full bg-[#F7F9F4] border border-[#1D3B23] text-xs font-bold text-[#111D12] focus:outline-none w-36"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1 rounded-full bg-[#1D3B23] text-white text-xs font-extrabold hover:bg-[#132817] transition cursor-pointer"
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsAddingCategory(false); setNewCategoryInput(''); }}
+                className="p-1 rounded-full text-[#2D4530] hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          ) : (
             <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${selectedCategory === cat
-                ? 'bg-[#1D3B23] text-white shadow-sm border border-emerald-500/30'
-                : 'bg-[#F7F9F4] text-[#2D4530] hover:bg-stone-100 hover:text-[#111D12] border border-[#CBD6BA]/50'
-                }`}
+              type="button"
+              onClick={() => setIsAddingCategory(true)}
+              className="px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap bg-[#E5E8CE]/70 hover:bg-[#E5E8CE] text-[#1D3B23] border border-dashed border-[#1D3B23]/40 flex items-center gap-1 transition cursor-pointer"
             >
-              <span>{cat}</span>
-              {cat === 'Respiratory' && <ChevronDown className="w-3 h-3 opacity-60" />}
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Category</span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -699,12 +733,9 @@ export const PharmacyManagement: React.FC = () => {
                       onChange={e => setNewMedForm({ ...newMedForm, category: e.target.value as any })}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F9F4] border border-[#CBD6BA] text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23] focus:bg-white transition cursor-pointer"
                     >
-                      <option value="Antibiotic">Antibiotic</option>
-                      <option value="Analgesic">Analgesic</option>
-                      <option value="Cardiovascular">Cardiovascular</option>
-                      <option value="Antidiabetic">Antidiabetic</option>
-                      <option value="Respiratory">Respiratory</option>
-                      <option value="Emergency IV">Emergency IV</option>
+                      {allCategories.map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                     </select>
                   </div>
 
@@ -969,12 +1000,9 @@ export const PharmacyManagement: React.FC = () => {
                       onChange={e => setEditMedForm({ ...editMedForm, category: e.target.value as any })}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F9F4] border border-[#CBD6BA] font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23] focus:bg-white transition cursor-pointer"
                     >
-                      <option value="Antibiotic">Antibiotic</option>
-                      <option value="Analgesic">Analgesic</option>
-                      <option value="Cardiovascular">Cardiovascular</option>
-                      <option value="Antidiabetic">Antidiabetic</option>
-                      <option value="Respiratory">Respiratory</option>
-                      <option value="Emergency IV">Emergency IV</option>
+                      {allCategories.map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                     </select>
                   </div>
 

@@ -15,7 +15,8 @@ import {
   CheckCircle2,
   X,
   Receipt,
-  Printer
+  Printer,
+  Trash2
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { printTabularReport } from '../../lib/printTabular';
@@ -32,13 +33,13 @@ import {
 } from '../../lib/pharmacyVendorStore';
 import { RTVDebitMemo } from './NearExpiryVendorDesk';
 
-type TradeTab = 'sales' | 'purchases' | 'vendors_rtv';
+type TradeTab = 'all' | 'purchases' | 'sales' | 'vendors_rtv';
 
 export const PharmacyVendorTradeHub: React.FC = () => {
   const { currentTenant, pharmacyItems } = useHospitalOS();
   const tenantId = currentTenant?.id || 'default';
 
-  const [activeTab, setActiveTab] = useState<TradeTab>('sales');
+  const [activeTab, setActiveTab] = useState<TradeTab>('all');
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
 
@@ -367,6 +368,20 @@ export const PharmacyVendorTradeHub: React.FC = () => {
     setPurchaseModalOpen(false);
   };
 
+  const handleDeleteSale = (sale: PharmacySaleRecord) => {
+    const updated = sales.filter(s => s.id !== sale.id);
+    setSales(updated);
+    saveSalesHistory(tenantId, updated);
+    showToast(`Deleted sale ${sale.invoiceNo}.`);
+  };
+
+  const handleDeletePurchase = (purchase: PharmacyPurchaseRecord) => {
+    const updated = purchases.filter(p => p.id !== purchase.id);
+    setPurchases(updated);
+    savePurchaseHistory(tenantId, updated);
+    showToast(`Deleted purchase ${purchase.billNo}.`);
+  };
+
   const handleSaveRtv = (e: React.FormEvent) => {
     e.preventDefault();
     if (!rtvForm.vendorName.trim() || !rtvForm.itemName.trim()) return;
@@ -460,41 +475,17 @@ export const PharmacyVendorTradeHub: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-          <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Sales Revenue</p>
-          <p className="font-display text-2xl font-black text-[#1D3B23] mt-1">₹{totalSalesAmount.toLocaleString('en-IN')}</p>
-          <p className="text-[11px] text-[#2D4530] mt-0.5">{sales.length} recorded sales</p>
-        </div>
-        <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-          <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Purchase Value</p>
-          <p className="font-display text-2xl font-black text-[#111D12] mt-1">₹{totalPurchaseAmount.toLocaleString('en-IN')}</p>
-          <p className="text-[11px] text-[#2D4530] mt-0.5">{purchases.length} vendor bills</p>
-        </div>
-        <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-          <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">Registered Vendors</p>
-          <p className="font-display text-2xl font-black text-[#1D3B23] mt-1">{vendors.length}</p>
-          <p className="text-[11px] text-[#2D4530] mt-0.5">Active suppliers &amp; distributors</p>
-        </div>
-        <div className="p-5 rounded-3xl bg-white border-2 border-[#CBD6BA] shadow-xs">
-          <p className="text-[11px] font-black uppercase tracking-wider text-[#2D4530]">RTV Debit Credits</p>
-          <p className="font-display text-2xl font-black text-amber-800 mt-1">₹{totalRtvCredit.toLocaleString('en-IN')}</p>
-          <p className="text-[11px] text-[#2D4530] mt-0.5">{rtvMemos.length} return memos</p>
-        </div>
-      </div>
-
       {/* Tabs + Search Bar */}
       <div className="p-4 rounded-2xl bg-white border border-[#CBD6BA] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => setActiveTab('sales')}
+            onClick={() => setActiveTab('all')}
             className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
-              activeTab === 'sales' ? 'bg-[#1D3B23] text-white shadow-sm' : 'bg-[#F5F8ED] text-[#2D4530] hover:bg-[#E5E8CE]'
+              activeTab === 'all' ? 'bg-[#1D3B23] text-white shadow-sm' : 'bg-[#F5F8ED] text-[#2D4530] hover:bg-[#E5E8CE]'
             }`}
           >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Sales History ({sales.length})</span>
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Sales &amp; Purchases ({sales.length + purchases.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('purchases')}
@@ -504,6 +495,15 @@ export const PharmacyVendorTradeHub: React.FC = () => {
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>Purchase History ({purchases.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('sales')}
+            className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
+              activeTab === 'sales' ? 'bg-[#1D3B23] text-white shadow-sm' : 'bg-[#F5F8ED] text-[#2D4530] hover:bg-[#E5E8CE]'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>Sales History ({sales.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('vendors_rtv')}
@@ -529,7 +529,7 @@ export const PharmacyVendorTradeHub: React.FC = () => {
       </div>
 
       {/* TAB 1: SALES HISTORY */}
-      {activeTab === 'sales' && (
+      {(activeTab === 'all' || activeTab === 'sales') && (
         <div className="bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-sm overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-[#CBD6BA]/60 bg-[#FAFBF6] flex items-center justify-between">
             <div>
@@ -633,13 +633,22 @@ export const PharmacyVendorTradeHub: React.FC = () => {
                         ₹{(Number(s.totalAmount) || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <button
-                          onClick={() => openEditSale(s)}
-                          className="px-2.5 py-1 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>Edit</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => openEditSale(s)}
+                            className="px-2.5 py-1 rounded-lg bg-[#E5E8CE] hover:bg-[#CBD6BA] text-[#1D3B23] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteSale(s)}
+                            title={`Delete sale ${s.invoiceNo}`}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -651,7 +660,7 @@ export const PharmacyVendorTradeHub: React.FC = () => {
       )}
 
       {/* TAB 2: PURCHASE HISTORY */}
-      {activeTab === 'purchases' && (
+      {(activeTab === 'all' || activeTab === 'purchases') && (
         <div className="bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-sm overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-[#CBD6BA]/60 bg-[#FAFBF6] flex items-center justify-between">
             <div>
@@ -787,6 +796,13 @@ export const PharmacyVendorTradeHub: React.FC = () => {
                           >
                             <Edit3 className="w-3 h-3" />
                             <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeletePurchase(p)}
+                            title={`Delete purchase ${p.billNo}`}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
                       </td>
