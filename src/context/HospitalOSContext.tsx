@@ -721,9 +721,7 @@ export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
 export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Session & Auth state (persisted across browser refresh)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    const isAuth = localStorage.getItem('hospital_auth') === 'true';
-    const mode = localStorage.getItem('hospital_auth_mode');
-    return isAuth && (mode === 'local_offline' || import.meta.env.DEV);
+    return localStorage.getItem('hospital_auth') === 'true';
   });
 
   const [authMode, setAuthMode] = useState<'supabase' | 'local_offline' | 'dev_preview'>(() => {
@@ -976,7 +974,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           });
           setActiveModule(ROLE_DEFAULT_MODULES[preferredRole] || 'admin_payroll');
           setIsAuthenticated(true);
-        } else if (!import.meta.env.DEV) {
+        } else if (!import.meta.env.DEV && localStorage.getItem('hospital_auth_mode') !== 'local_offline') {
           setIsAuthenticated(false);
         }
       } catch {
