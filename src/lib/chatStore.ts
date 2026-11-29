@@ -12,6 +12,12 @@ export interface ChatVoiceNote {
   mimeType: string;
 }
 
+export interface ChatReplyRef {
+  id: string;
+  fromName: string;
+  text: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   tenantId: string;
@@ -26,6 +32,9 @@ export interface ChatMessageItem {
   attachments?: ChatAttachment[];
   voiceNote?: ChatVoiceNote;
   pinned?: boolean;
+  forwarded?: boolean;
+  starredBy?: string[];
+  replyTo?: ChatReplyRef;
   reactions?: Record<string, string[]>;
   sentAt: string;
 }

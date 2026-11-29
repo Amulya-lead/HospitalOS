@@ -25,7 +25,11 @@ import {
   Plus,
   Check,
   Volume2,
-  VolumeX
+  VolumeX,
+  CornerUpRight,
+  CornerUpLeft,
+  Star,
+  CheckSquare
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { getHospitalCredentials, LocalCredential } from '../../lib/localAuth';
@@ -34,6 +38,7 @@ import {
   ChatAttachment,
   ChatGroup,
   ChatMessageItem,
+  ChatReplyRef,
   ChatUserSettings,
   ChatVoiceNote,
   appendChatMessage,
@@ -96,6 +101,17 @@ function getRoleAvatarStyle(role: string): string {
   }
 }
 
+function formatDayLabel(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((today - target) / 86400000);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -133,6 +149,18 @@ export const StaffChatHub: React.FC = () => {
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupMembers, setNewGroupMembers] = useState<string[]>([]);
 
+  // Reply, Forward, Star, In-Chat Search, Multi-Select
+  const [replyingTo, setReplyingTo] = useState<ChatReplyRef | null>(null);
+  const [forwardingMessages, setForwardingMessages] = useState<ChatMessageItem[]>([]);
+  const [forwardTargets, setForwardTargets] = useState<string[]>([]);
+  const [forwardSearch, setForwardSearch] = useState('');
+  const [showInChatSearch, setShowInChatSearch] = useState(false);
+  const [inChatQuery, setInChatQuery] = useState('');
+  const [starredOnly, setStarredOnly] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedMsgIds, setSelectedMsgIds] = useState<string[]>([]);
+  const [toastBanner, setToastBanner] = useState<string | null>(null);
+
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
@@ -145,6 +173,11 @@ export const StaffChatHub: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showQuickToast = (msg: string) => {
+    setToastBanner(msg);
+    setTimeout(() => setToastBanner(null), 2600);
+  };
 
   useEffect(() => {
     const pending = consumePendingChatPeer();
@@ -177,25 +210,25 @@ export const StaffChatHub: React.FC = () => {
     const client = getSupabaseClient();
     const channel = client && tenantId
       ? client
-        .channel(`hospitalos_chat__${tenantId}`)
-        .on('broadcast', { event: 'chat-msg' }, ({ payload }: any) => {
-          if (!payload || payload.tenantId !== tenantId) return;
-          setMessages(prev => {
-            if (prev.some(m => m.id === payload.id)) return prev;
-            return saveChatMessages(tenantId, [...prev, payload as ChatMessageItem]);
-          });
-        })
-        .on('broadcast', { event: 'chat-group' }, ({ payload }: any) => {
-          if (!payload || payload.tenantId !== tenantId) return;
-          const grp = payload as ChatGroup;
-          setGroups(prev => {
-            if (prev.some(g => g.id === grp.id)) return prev;
-            const next = [grp, ...prev];
-            saveChatGroups(tenantId, next);
-            return next;
-          });
-        })
-        .subscribe()
+          .channel(`hospitalos_chat__${tenantId}`)
+          .on('broadcast', { event: 'chat-msg' }, ({ payload }: any) => {
+            if (!payload || payload.tenantId !== tenantId) return;
+            setMessages(prev => {
+              if (prev.some(m => m.id === payload.id)) return prev;
+              return saveChatMessages(tenantId, [...prev, payload as ChatMessageItem]);
+            });
+          })
+          .on('broadcast', { event: 'chat-group' }, ({ payload }: any) => {
+            if (!payload || payload.tenantId !== tenantId) return;
+            const grp = payload as ChatGroup;
+            setGroups(prev => {
+              if (prev.some(g => g.id === grp.id)) return prev;
+              const next = [grp, ...prev];
+              saveChatGroups(tenantId, next);
+              return next;
+            });
+          })
+          .subscribe()
       : null;
 
     return () => {
@@ -203,7 +236,7 @@ export const StaffChatHub: React.FC = () => {
       window.removeEventListener('hospitalos:chat-updated', onLocalChat);
       window.removeEventListener('hospitalos:chat-groups-updated', onLocalGroups);
       if (channel && client) {
-        try { client.removeChannel(channel); } catch { }
+        try { client.removeChannel(channel); } catch {}
       }
     };
   }, [tenantId]);
@@ -232,61 +265,51 @@ export const StaffChatHub: React.FC = () => {
     | { kind: 'group'; id: string; group: ChatGroup; title: string; subtitle: string; role: string; pinned: boolean }
     | { kind: 'dm'; id: string; peer: LocalCredential; title: string; subtitle: string; role: string; pinned: boolean };
 
+  const allAvailableThreads = useMemo<SidebarThread[]>(() => {
+    const pinnedSet = new Set(settings.pinnedChats.map(x => x.toLowerCase()));
+    const list: SidebarThread[] = [];
+    for (const g of myGroups) {
+      const tid = `group:${g.id}`;
+      list.push({
+        kind: 'group',
+        id: tid,
+        group: g,
+        title: g.name,
+        subtitle: `${g.members.length} members`,
+        role: 'group',
+        pinned: pinnedSet.has(tid.toLowerCase())
+      });
+    }
+    for (const c of contacts) {
+      const roleLabel = c.role === 'admin' ? 'Director' : c.role.replace('_', ' ').toUpperCase();
+      list.push({
+        kind: 'dm',
+        id: c.email.toLowerCase(),
+        peer: c,
+        title: c.name,
+        subtitle: `${roleLabel} • ${c.department}`,
+        role: c.role,
+        pinned: pinnedSet.has(c.email.toLowerCase())
+      });
+    }
+    list.sort((a, b) => (a.pinned === b.pinned ? 0 : a.pinned ? -1 : 1));
+    return list;
+  }, [myGroups, contacts, settings.pinnedChats]);
+
   const sidebarThreads = useMemo<SidebarThread[]>(() => {
     const q = contactSearch.trim().toLowerCase();
-    const pinnedSet = new Set(settings.pinnedChats.map(x => x.toLowerCase()));
-    const items: SidebarThread[] = [];
-
-    if (roleFilter === 'ALL' || roleFilter === 'groups') {
-      for (const g of myGroups) {
-        const tid = `group:${g.id}`;
-        if (q && !g.name.toLowerCase().includes(q)) continue;
-        items.push({
-          kind: 'group',
-          id: tid,
-          group: g,
-          title: g.name,
-          subtitle: `${g.members.length} members`,
-          role: 'group',
-          pinned: pinnedSet.has(tid.toLowerCase())
-        });
-      }
-    }
-
-    if (roleFilter !== 'groups') {
-      for (const c of contacts) {
-        const matchesRole =
-          roleFilter === 'ALL' ||
-          (roleFilter === 'doctor' ? c.role === 'doctor' : c.role !== 'doctor');
-        if (!matchesRole) continue;
-        if (
-          q &&
-          !c.name.toLowerCase().includes(q) &&
-          !c.role.toLowerCase().includes(q) &&
-          !(c.department || '').toLowerCase().includes(q)
-        ) {
-          continue;
-        }
-        const roleLabel = c.role === 'admin' ? 'Director' : c.role.replace('_', ' ').toUpperCase();
-        items.push({
-          kind: 'dm',
-          id: c.email.toLowerCase(),
-          peer: c,
-          title: c.name,
-          subtitle: `${roleLabel} • ${c.department}`,
-          role: c.role,
-          pinned: pinnedSet.has(c.email.toLowerCase())
-        });
-      }
-    }
-
-    items.sort((a, b) => (a.pinned === b.pinned ? 0 : a.pinned ? -1 : 1));
-    return items;
-  }, [contacts, myGroups, contactSearch, roleFilter, settings.pinnedChats]);
+    return allAvailableThreads.filter(t => {
+      if (roleFilter === 'groups' && t.kind !== 'group') return false;
+      if (roleFilter === 'doctor' && (t.kind !== 'dm' || t.peer.role !== 'doctor')) return false;
+      if (roleFilter === 'staff' && (t.kind !== 'dm' || t.peer.role === 'doctor')) return false;
+      if (q && !t.title.toLowerCase().includes(q) && !t.subtitle.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [allAvailableThreads, contactSearch, roleFilter]);
 
   const activeThread = useMemo(
-    () => sidebarThreads.find(t => t.id.toLowerCase() === selectedThreadId.toLowerCase()),
-    [sidebarThreads, selectedThreadId]
+    () => allAvailableThreads.find(t => t.id.toLowerCase() === selectedThreadId.toLowerCase()),
+    [allAvailableThreads, selectedThreadId]
   );
 
   const getLastMessageForThread = (threadId: string): ChatMessageItem | undefined => {
@@ -313,18 +336,33 @@ export const StaffChatHub: React.FC = () => {
 
   const threadMessages = useMemo(() => {
     if (!activeThread) return [];
+    let base: ChatMessageItem[];
     if (activeThread.kind === 'group') {
       const gid = activeThread.group.id.toLowerCase();
-      return messages.filter(m => m.groupId?.toLowerCase() === gid);
+      base = messages.filter(m => m.groupId?.toLowerCase() === gid);
+    } else {
+      const peerEmail = activeThread.peer.email.toLowerCase();
+      base = messages.filter(
+        m =>
+          !m.groupId &&
+          ((m.fromEmail.toLowerCase() === myEmail && m.toEmail.toLowerCase() === peerEmail) ||
+            (m.fromEmail.toLowerCase() === peerEmail && m.toEmail.toLowerCase() === myEmail))
+      );
     }
-    const peerEmail = activeThread.peer.email.toLowerCase();
-    return messages.filter(
-      m =>
-        !m.groupId &&
-        ((m.fromEmail.toLowerCase() === myEmail && m.toEmail.toLowerCase() === peerEmail) ||
-          (m.fromEmail.toLowerCase() === peerEmail && m.toEmail.toLowerCase() === myEmail))
-    );
-  }, [messages, activeThread, myEmail]);
+    if (starredOnly) {
+      base = base.filter(m => (m.starredBy || []).includes(myEmail));
+    }
+    const q = inChatQuery.trim().toLowerCase();
+    if (q) {
+      base = base.filter(
+        m =>
+          m.text.toLowerCase().includes(q) ||
+          m.fromName.toLowerCase().includes(q) ||
+          (m.attachments || []).some(a => a.name.toLowerCase().includes(q))
+      );
+    }
+    return base;
+  }, [messages, activeThread, myEmail, starredOnly, inChatQuery]);
 
   const pinnedThreadMessages = useMemo(
     () => threadMessages.filter(m => m.pinned),
@@ -340,6 +378,12 @@ export const StaffChatHub: React.FC = () => {
     setVisibleLimit(60);
     setShowHeaderMenu(false);
     setShowEmojiPicker(false);
+    setReplyingTo(null);
+    setSelectMode(false);
+    setSelectedMsgIds([]);
+    setStarredOnly(false);
+    setShowInChatSearch(false);
+    setInChatQuery('');
   }, [selectedThreadId]);
 
   useEffect(() => {
@@ -398,7 +442,7 @@ export const StaffChatHub: React.FC = () => {
     ch.subscribe((st) => {
       if (st === 'SUBSCRIBED') {
         ch.send({ type: 'broadcast', event: 'chat-msg', payload: item });
-        setTimeout(() => { try { client.removeChannel(ch); } catch { } }, 1200);
+        setTimeout(() => { try { client.removeChannel(ch); } catch {} }, 1200);
       }
     });
   };
@@ -425,12 +469,14 @@ export const StaffChatHub: React.FC = () => {
       text,
       attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
       voiceNote,
+      replyTo: replyingTo || undefined,
       sentAt: new Date().toISOString()
     };
 
     const res = appendChatMessage(tenantId, item);
     setMessages(res.messages);
     markThreadRead(tenantId, myEmail, activeThread.id);
+    setReplyingTo(null);
     broadcastMessage(item);
   };
 
@@ -506,7 +552,7 @@ export const StaffChatHub: React.FC = () => {
     }
   };
 
-  // Message Actions: Copy, Delete, Pin, React
+  // Message Actions: Copy, Delete, Pin, Star, React, Forward
   const handleCopyMessage = (m: ChatMessageItem) => {
     if (!m.text) return;
     navigator.clipboard?.writeText(m.text);
@@ -514,15 +560,32 @@ export const StaffChatHub: React.FC = () => {
     setTimeout(() => setCopiedMsgId(null), 1600);
   };
 
-  const handleDeleteMessage = (msgId: string) => {
-    const next = saveChatMessages(tenantId, messages.filter(m => m.id !== msgId));
+  const handleDeleteMessages = (ids: string[]) => {
+    const idSet = new Set(ids);
+    const next = saveChatMessages(tenantId, messages.filter(m => !idSet.has(m.id)));
     setMessages(next);
+    setSelectedMsgIds([]);
+    setSelectMode(false);
+    showQuickToast(`Deleted ${ids.length} message${ids.length > 1 ? 's' : ''}.`);
   };
 
   const handleTogglePinMessage = (msgId: string) => {
     const next = saveChatMessages(
       tenantId,
       messages.map(m => (m.id === msgId ? { ...m, pinned: !m.pinned } : m))
+    );
+    setMessages(next);
+  };
+
+  const handleToggleStarMessage = (msgId: string) => {
+    const next = saveChatMessages(
+      tenantId,
+      messages.map(m => {
+        if (m.id !== msgId) return m;
+        const list = m.starredBy || [];
+        const updated = list.includes(myEmail) ? list.filter(e => e !== myEmail) : [...list, myEmail];
+        return { ...m, starredBy: updated };
+      })
     );
     setMessages(next);
   };
@@ -546,6 +609,52 @@ export const StaffChatHub: React.FC = () => {
     setMessages(next);
   };
 
+  const openForwardModal = (msgs: ChatMessageItem[]) => {
+    setForwardingMessages(msgs);
+    setForwardTargets([]);
+    setForwardSearch('');
+  };
+
+  const handleConfirmForward = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forwardingMessages.length === 0 || forwardTargets.length === 0) return;
+    let currentList = [...messages];
+
+    for (const targetId of forwardTargets) {
+      const targetThread = allAvailableThreads.find(t => t.id.toLowerCase() === targetId.toLowerCase());
+      if (!targetThread) continue;
+      if (targetThread.kind === 'dm' && !canInitiateToPeer(targetThread.peer)) continue;
+
+      for (const orig of forwardingMessages) {
+        const fwdItem: ChatMessageItem = {
+          id: `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          tenantId,
+          fromEmail: myEmail,
+          fromName: currentUser?.name || currentRole,
+          fromRole: currentRole,
+          toEmail: targetThread.kind === 'group' ? `group:${targetThread.group.id}` : targetThread.peer.email.toLowerCase(),
+          toRole: targetThread.kind === 'group' ? 'group' : targetThread.peer.role,
+          groupId: targetThread.kind === 'group' ? targetThread.group.id : undefined,
+          groupName: targetThread.kind === 'group' ? targetThread.group.name : undefined,
+          text: orig.text,
+          attachments: orig.attachments,
+          voiceNote: orig.voiceNote,
+          forwarded: true,
+          sentAt: new Date().toISOString()
+        };
+        currentList = [...currentList, fwdItem];
+        broadcastMessage(fwdItem);
+      }
+    }
+
+    setMessages(saveChatMessages(tenantId, currentList));
+    showQuickToast(`Forwarded to ${forwardTargets.length} chat${forwardTargets.length > 1 ? 's' : ''}.`);
+    setForwardingMessages([]);
+    setForwardTargets([]);
+    setSelectMode(false);
+    setSelectedMsgIds([]);
+  };
+
   const handleClearCurrentChat = () => {
     if (!activeThread) return;
     if (!window.confirm(`Clear all chat history with "${activeThread.title}"?`)) return;
@@ -566,6 +675,20 @@ export const StaffChatHub: React.FC = () => {
     }
     setMessages(saveChatMessages(tenantId, remaining));
     setShowHeaderMenu(false);
+    showQuickToast('Chat history cleared.');
+  };
+
+  const handleDeleteGroup = () => {
+    if (!activeThread || activeThread.kind !== 'group') return;
+    if (!window.confirm(`Delete group "${activeThread.title}" and its messages?`)) return;
+    const gid = activeThread.group.id.toLowerCase();
+    const nextGroups = groups.filter(g => g.id.toLowerCase() !== gid);
+    setGroups(nextGroups);
+    saveChatGroups(tenantId, nextGroups);
+    setMessages(saveChatMessages(tenantId, messages.filter(m => m.groupId?.toLowerCase() !== gid)));
+    setSelectedThreadId('');
+    setShowHeaderMenu(false);
+    showQuickToast(`Deleted group "${activeThread.title}".`);
   };
 
   const handleExportChat = () => {
@@ -606,7 +729,7 @@ export const StaffChatHub: React.FC = () => {
       ch.subscribe((st) => {
         if (st === 'SUBSCRIBED') {
           ch.send({ type: 'broadcast', event: 'chat-group', payload: grp });
-          setTimeout(() => { try { client.removeChannel(ch); } catch { } }, 1000);
+          setTimeout(() => { try { client.removeChannel(ch); } catch {} }, 1000);
         }
       });
     }
@@ -630,17 +753,24 @@ export const StaffChatHub: React.FC = () => {
     settings.wallpaper === 'dots'
       ? { backgroundImage: 'radial-gradient(rgba(29, 59, 35, 0.06) 1px, transparent 1px)', backgroundSize: '18px 18px' }
       : settings.wallpaper === 'emerald'
-        ? { backgroundColor: '#EEF5EC' }
-        : { backgroundColor: '#FFFFFF' };
+      ? { backgroundColor: '#EEF5EC' }
+      : { backgroundColor: '#FFFFFF' };
 
   return (
-    <div className="space-y-4 glide-enter">
+    <div className="space-y-4 glide-enter relative">
       <style>{`
         .chat-scroll::-webkit-scrollbar { width: 6px; }
         .chat-scroll::-webkit-scrollbar-track { background: transparent; }
         .chat-scroll::-webkit-scrollbar-thumb { background: rgba(29, 59, 35, 0.22); border-radius: 9999px; }
         .chat-scroll::-webkit-scrollbar-thumb:hover { background: rgba(29, 59, 35, 0.42); }
       `}</style>
+
+      {toastBanner && (
+        <div className="fixed top-5 right-5 z-[9998] bg-[#1D3B23] text-white px-4 py-2.5 rounded-2xl shadow-xl border border-white/20 text-xs font-bold flex items-center gap-2">
+          <Check className="w-4 h-4 text-[#A3E635]" />
+          <span>{toastBanner}</span>
+        </div>
+      )}
 
       {/* Top Header */}
       <div className="relative overflow-hidden p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-[#0F2214] via-[#1D3B23] to-[#264E2E] text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -690,10 +820,11 @@ export const StaffChatHub: React.FC = () => {
                     key={f}
                     type="button"
                     onClick={() => setRoleFilter(f)}
-                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase transition cursor-pointer ${roleFilter === f
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase transition cursor-pointer ${
+                      roleFilter === f
                         ? 'bg-[#1D3B23] text-white'
                         : 'bg-white text-[#2D4530] border border-[#CBD6BA] hover:bg-[#E5E8CE]'
-                      }`}
+                    }`}
                   >
                     {f === 'ALL' ? 'All' : f === 'groups' ? 'Groups' : f === 'doctor' ? 'Docs' : 'Staff'}
                   </button>
@@ -724,9 +855,9 @@ export const StaffChatHub: React.FC = () => {
                 const unreadCount = isSelected ? 0 : getUnreadCountByPeer(tenantId, myEmail, t.id);
                 const lastPreview = lastMsg
                   ? lastMsg.text ||
-                  (lastMsg.voiceNote
-                    ? `🎤 Voice (${formatDuration(lastMsg.voiceNote.durationSec)})`
-                    : lastMsg.attachments?.[0]?.mimeType.startsWith('image/')
+                    (lastMsg.voiceNote
+                      ? `🎤 Voice (${formatDuration(lastMsg.voiceNote.durationSec)})`
+                      : lastMsg.attachments?.[0]?.mimeType.startsWith('image/')
                       ? '📷 Photo'
                       : `📎 ${lastMsg.attachments?.[0]?.name || 'File'}`)
                   : '';
@@ -735,10 +866,11 @@ export const StaffChatHub: React.FC = () => {
                   <div
                     key={t.id}
                     onClick={() => setSelectedThreadId(t.id)}
-                    className={`w-full text-left p-3 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center gap-3 group ${isSelected
+                    className={`w-full text-left p-3 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center gap-3 group ${
+                      isSelected
                         ? 'bg-gradient-to-r from-[#1D3B23] to-[#264E2E] text-white border-[#1D3B23] shadow-md translate-x-0.5'
                         : 'bg-white hover:bg-[#EFF4E5] text-[#111D12] border-[#CBD6BA]/70 hover:border-[#1D3B23]/40'
-                      }`}
+                    }`}
                   >
                     <div className="relative shrink-0">
                       <div
@@ -789,8 +921,9 @@ export const StaffChatHub: React.FC = () => {
                           e.stopPropagation();
                           togglePinChat(t.id);
                         }}
-                        className={`p-1 rounded-lg opacity-0 group-hover:opacity-100 transition cursor-pointer ${isSelected ? 'hover:bg-white/15 text-white' : 'hover:bg-[#E5E8CE] text-[#1D3B23]'
-                          }`}
+                        className={`p-1 rounded-lg opacity-0 group-hover:opacity-100 transition cursor-pointer ${
+                          isSelected ? 'hover:bg-white/15 text-white' : 'hover:bg-[#E5E8CE] text-[#1D3B23]'
+                        }`}
                         title={t.pinned ? 'Unpin chat' : 'Pin chat'}
                       >
                         <Pin className="w-3.5 h-3.5" />
@@ -834,7 +967,7 @@ export const StaffChatHub: React.FC = () => {
               <div className="space-y-1">
                 <p className="text-base font-black text-[#111D12]">Select a chat or create a group</p>
                 <p className="text-xs max-w-sm text-[#2D4530]/80">
-                  Send messages, voice notes, emojis, images, and documents securely within {currentTenant?.name}.
+                  Send messages, forward notes, record voice messages, react with emojis, and share files within {currentTenant?.name}.
                 </p>
               </div>
             </div>
@@ -856,8 +989,37 @@ export const StaffChatHub: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStarredOnly(v => !v)}
+                    className={`p-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      starredOnly
+                        ? 'bg-amber-50 border-amber-300 text-amber-700'
+                        : 'bg-white border-transparent hover:bg-[#F5F8ED] text-[#1D3B23]'
+                    }`}
+                    title={starredOnly ? 'Showing starred messages' : 'Filter starred messages'}
+                  >
+                    <Star className={`w-4 h-4 ${starredOnly ? 'fill-amber-500 text-amber-500' : ''}`} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowInChatSearch(v => !v);
+                      setInChatQuery('');
+                    }}
+                    className={`p-2 rounded-xl border transition cursor-pointer ${
+                      showInChatSearch
+                        ? 'bg-[#E5E8CE] border-[#CBD6BA] text-[#1D3B23]'
+                        : 'bg-white border-transparent hover:bg-[#F5F8ED] text-[#1D3B23]'
+                    }`}
+                    title="Search in conversation"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+
+                  <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black">
                     <Shield className="w-3 h-3" />
                     <span>Hospital Scoped</span>
                   </span>
@@ -873,7 +1035,19 @@ export const StaffChatHub: React.FC = () => {
                     </button>
 
                     {showHeaderMenu && (
-                      <div className="absolute right-0 mt-1 w-52 bg-white rounded-2xl border border-[#CBD6BA] shadow-xl py-1.5 z-40 text-xs font-bold text-[#111D12]">
+                      <div className="absolute right-0 mt-1 w-56 bg-white rounded-2xl border border-[#CBD6BA] shadow-xl py-1.5 z-40 text-xs font-bold text-[#111D12]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectMode(v => !v);
+                            setSelectedMsgIds([]);
+                            setShowHeaderMenu(false);
+                          }}
+                          className="w-full px-3.5 py-2 hover:bg-[#F5F8ED] flex items-center gap-2 text-left cursor-pointer"
+                        >
+                          <CheckSquare className="w-3.5 h-3.5 text-[#1D3B23]" />
+                          <span>{selectMode ? 'Exit Multi-Select' : 'Select Multiple Messages'}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -913,11 +1087,78 @@ export const StaffChatHub: React.FC = () => {
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Clear Chat History</span>
                         </button>
+                        {activeThread.kind === 'group' && (
+                          <button
+                            type="button"
+                            onClick={handleDeleteGroup}
+                            className="w-full px-3.5 py-2 hover:bg-rose-50 text-rose-700 flex items-center gap-2 text-left cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Group</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
               </div>
+
+              {/* In-Chat Search Bar */}
+              {showInChatSearch && (
+                <div className="px-4 py-2 bg-[#FAFBF6] border-b border-[#CBD6BA] flex items-center gap-2 shrink-0">
+                  <Search className="w-3.5 h-3.5 text-[#2D4530]" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={inChatQuery}
+                    onChange={e => setInChatQuery(e.target.value)}
+                    placeholder="Search messages or filenames in this chat..."
+                    className="flex-1 bg-transparent text-xs font-medium text-[#111D12] focus:outline-none"
+                  />
+                  {inChatQuery && (
+                    <button type="button" onClick={() => setInChatQuery('')} className="text-gray-500 hover:text-black cursor-pointer">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Multi-Select Action Bar */}
+              {selectMode && (
+                <div className="px-4 py-2 bg-[#1D3B23] text-white flex items-center justify-between gap-2 text-xs shrink-0">
+                  <span className="font-black">{selectedMsgIds.length} selected</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={selectedMsgIds.length === 0}
+                      onClick={() => openForwardModal(threadMessages.filter(m => selectedMsgIds.includes(m.id)))}
+                      className="px-3 py-1 rounded-full bg-[#25D366] hover:bg-[#1ebc59] disabled:opacity-40 text-white font-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <CornerUpRight className="w-3.5 h-3.5" />
+                      <span>Forward</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedMsgIds.length === 0}
+                      onClick={() => handleDeleteMessages(selectedMsgIds)}
+                      className="px-3 py-1 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectMode(false);
+                        setSelectedMsgIds([]);
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Pinned Message Banner */}
               {pinnedThreadMessages.length > 0 && (
@@ -959,184 +1200,293 @@ export const StaffChatHub: React.FC = () => {
                 {displayedMessages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center py-10 space-y-2">
                     <span className="px-3.5 py-1.5 rounded-full bg-white border border-[#CBD6BA] text-xs font-bold text-[#2D4530] shadow-2xs">
-                      Start your conversation in {activeThread.title}
+                      {starredOnly
+                        ? 'No starred messages in this conversation.'
+                        : inChatQuery
+                        ? 'No messages match your search.'
+                        : `Start your conversation in ${activeThread.title}`}
                     </span>
                   </div>
                 ) : (
-                  displayedMessages.map(m => {
+                  displayedMessages.map((m, idx) => {
                     const isMine = m.fromEmail.toLowerCase() === myEmail;
                     const reactionEntries = Object.entries(m.reactions || {}).filter(([, users]) => users.length > 0);
-                    return (
-                      <div key={m.id} className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                        <div className={`flex items-end gap-2 max-w-[82%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
-                          {!isMine && (
-                            <div
-                              className={`w-7 h-7 rounded-xl bg-gradient-to-br ${getRoleAvatarStyle(
-                                m.fromRole
-                              )} flex items-center justify-center font-black text-[10px] shrink-0 shadow-2xs`}
-                            >
-                              {getInitials(m.fromName)}
-                            </div>
-                          )}
+                    const isStarred = (m.starredBy || []).includes(myEmail);
+                    const isMsgSelected = selectedMsgIds.includes(m.id);
+                    const dayLabel = formatDayLabel(m.sentAt);
+                    const prevDayLabel = idx > 0 ? formatDayLabel(displayedMessages[idx - 1].sentAt) : null;
+                    const showDayPill = idx === 0 || dayLabel !== prevDayLabel;
 
-                          <div
-                            className={`relative rounded-2xl px-4 py-2.5 text-xs shadow-xs transition-all space-y-2 ${isMine
-                                ? 'bg-gradient-to-br from-[#1D3B23] to-[#264E2E] text-white rounded-br-sm'
-                                : 'bg-white text-[#111D12] border border-[#CBD6BA] rounded-bl-sm'
-                              } ${m.pinned ? 'ring-2 ring-amber-400' : ''}`}
-                          >
-                            {activeThread.kind === 'group' && !isMine && (
-                              <p className="text-[10px] font-black text-emerald-700">{m.fromName}</p>
+                    return (
+                      <React.Fragment key={m.id}>
+                        {showDayPill && (
+                          <div className="flex justify-center py-1">
+                            <span className="px-3 py-0.5 rounded-full bg-white/90 border border-[#CBD6BA] text-[10px] font-black text-[#2D4530] shadow-2xs">
+                              {dayLabel}
+                            </span>
+                          </div>
+                        )}
+
+                        <div
+                          className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
+                            isMsgSelected ? 'bg-emerald-500/10 rounded-2xl p-1 -m-1' : ''
+                          }`}
+                          onClick={() => {
+                            if (!selectMode) return;
+                            setSelectedMsgIds(prev =>
+                              prev.includes(m.id) ? prev.filter(id => id !== m.id) : [...prev, m.id]
+                            );
+                          }}
+                        >
+                          <div className={`flex items-end gap-2 max-w-[84%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
+                            {selectMode && (
+                              <input
+                                type="checkbox"
+                                checked={isMsgSelected}
+                                onChange={() => {}}
+                                className="w-4 h-4 accent-[#1D3B23] mb-2 shrink-0 cursor-pointer"
+                              />
                             )}
 
-                            {/* Voice Note */}
-                            {m.voiceNote && (
-                              <div className={`flex items-center gap-2.5 p-2 rounded-xl border ${isMine ? 'bg-white/10 border-white/20' : 'bg-[#F5F8ED] border-[#CBD6BA]'}`}>
-                                <Mic className={`w-4 h-4 shrink-0 ${isMine ? 'text-[#A3E635]' : 'text-[#1D3B23]'}`} />
-                                <audio controls src={m.voiceNote.dataUrl} className="h-8 max-w-[210px]" />
-                                <span className={`text-[10px] font-mono font-bold shrink-0 ${isMine ? 'text-white/80' : 'text-[#2D4530]'}`}>
-                                  {formatDuration(m.voiceNote.durationSec)}
-                                </span>
+                            {!isMine && (
+                              <div
+                                className={`w-7 h-7 rounded-xl bg-gradient-to-br ${getRoleAvatarStyle(
+                                  m.fromRole
+                                )} flex items-center justify-center font-black text-[10px] shrink-0 shadow-2xs`}
+                              >
+                                {getInitials(m.fromName)}
                               </div>
                             )}
 
-                            {/* Attachments */}
-                            {m.attachments && m.attachments.length > 0 && (
-                              <div className="space-y-2">
-                                {m.attachments.map(att => {
-                                  if (att.mimeType.startsWith('image/')) {
+                            <div
+                              className={`relative rounded-2xl px-4 py-2.5 text-xs shadow-xs transition-all space-y-2 ${
+                                isMine
+                                  ? 'bg-gradient-to-br from-[#1D3B23] to-[#264E2E] text-white rounded-br-sm'
+                                  : 'bg-white text-[#111D12] border border-[#CBD6BA] rounded-bl-sm'
+                              } ${m.pinned ? 'ring-2 ring-amber-400' : ''}`}
+                            >
+                              {m.forwarded && (
+                                <p className={`text-[10px] italic font-bold flex items-center gap-1 ${isMine ? 'text-[#A3E635]' : 'text-emerald-700'}`}>
+                                  <CornerUpRight className="w-3 h-3" />
+                                  <span>Forwarded</span>
+                                </p>
+                              )}
+
+                              {activeThread.kind === 'group' && !isMine && (
+                                <p className="text-[10px] font-black text-emerald-700">{m.fromName}</p>
+                              )}
+
+                              {/* Quoted Reply */}
+                              {m.replyTo && (
+                                <div
+                                  className={`px-2.5 py-1.5 rounded-xl border-l-4 text-[11px] ${
+                                    isMine
+                                      ? 'bg-white/10 border-[#A3E635] text-white/90'
+                                      : 'bg-[#F5F8ED] border-[#1D3B23] text-[#2D4530]'
+                                  }`}
+                                >
+                                  <p className="font-black text-[10px]">{m.replyTo.fromName}</p>
+                                  <p className="truncate max-w-[220px]">{m.replyTo.text}</p>
+                                </div>
+                              )}
+
+                              {/* Voice Note */}
+                              {m.voiceNote && (
+                                <div className={`flex items-center gap-2.5 p-2 rounded-xl border ${isMine ? 'bg-white/10 border-white/20' : 'bg-[#F5F8ED] border-[#CBD6BA]'}`}>
+                                  <Mic className={`w-4 h-4 shrink-0 ${isMine ? 'text-[#A3E635]' : 'text-[#1D3B23]'}`} />
+                                  <audio controls src={m.voiceNote.dataUrl} className="h-8 max-w-[210px]" />
+                                  <span className={`text-[10px] font-mono font-bold shrink-0 ${isMine ? 'text-white/80' : 'text-[#2D4530]'}`}>
+                                    {formatDuration(m.voiceNote.durationSec)}
+                                  </span>
+                                </div>
+                              )}
+
+                              {/* Attachments */}
+                              {m.attachments && m.attachments.length > 0 && (
+                                <div className="space-y-2">
+                                  {m.attachments.map(att => {
+                                    if (att.mimeType.startsWith('image/')) {
+                                      return (
+                                        <div key={att.id} className="relative group/img rounded-xl overflow-hidden border border-black/10">
+                                          <img
+                                            src={att.dataUrl}
+                                            alt={att.name}
+                                            onClick={() => !selectMode && setLightboxImage(att)}
+                                            className="max-h-56 w-auto rounded-xl object-cover cursor-pointer hover:opacity-95 transition"
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => downloadAttachment(att)}
+                                            className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white opacity-0 group-hover/img:opacity-100 transition cursor-pointer"
+                                            title={`Download ${att.name}`}
+                                          >
+                                            <Download className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      );
+                                    }
                                     return (
-                                      <div key={att.id} className="relative group/img rounded-xl overflow-hidden border border-black/10">
-                                        <img
-                                          src={att.dataUrl}
-                                          alt={att.name}
-                                          onClick={() => setLightboxImage(att)}
-                                          className="max-h-56 w-auto rounded-xl object-cover cursor-pointer hover:opacity-95 transition"
-                                        />
+                                      <div
+                                        key={att.id}
+                                        className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border ${
+                                          isMine
+                                            ? 'bg-white/10 border-white/20 text-white'
+                                            : 'bg-[#F8FAF5] border-[#CBD6BA] text-[#111D12]'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isMine ? 'bg-white/15' : 'bg-[#E5E8CE]'}`}>
+                                            <FileText className="w-4 h-4" />
+                                          </div>
+                                          <div className="min-w-0">
+                                            <p className="text-[11px] font-bold truncate">{att.name}</p>
+                                            <p className={`text-[9.5px] ${isMine ? 'text-white/70' : 'text-gray-500'}`}>
+                                              {formatFileSize(att.size)}
+                                            </p>
+                                          </div>
+                                        </div>
                                         <button
                                           type="button"
                                           onClick={() => downloadAttachment(att)}
-                                          className="absolute bottom-2 right-2 p-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white opacity-0 group-hover/img:opacity-100 transition cursor-pointer"
-                                          title={`Download ${att.name}`}
+                                          className={`p-1.5 rounded-lg transition cursor-pointer shrink-0 ${
+                                            isMine ? 'hover:bg-white/20 text-white' : 'hover:bg-[#E5E8CE] text-[#1D3B23]'
+                                          }`}
+                                          title="Download file"
                                         >
                                           <Download className="w-3.5 h-3.5" />
                                         </button>
                                       </div>
                                     );
+                                  })}
+                                </div>
+                              )}
+
+                              {m.text && <p className="leading-relaxed whitespace-pre-wrap break-words">{m.text}</p>}
+
+                              <div className={`flex items-center justify-end gap-1.5 text-[9.5px] font-semibold ${isMine ? 'text-white/75' : 'text-gray-400'}`}>
+                                {isStarred && <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />}
+                                {m.pinned && <Pin className="w-2.5 h-2.5 text-amber-400" />}
+                                <span>{new Date(m.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                {isMine && <CheckCheck className="w-3 h-3 text-[#A3E635]" />}
+                              </div>
+                            </div>
+
+                            {/* Hover Quick Actions Bar */}
+                            {!selectMode && (
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 bg-white border border-[#CBD6BA] rounded-full px-1.5 py-0.5 shadow-sm shrink-0">
+                                {QUICK_REACTIONS.map(em => (
+                                  <button
+                                    key={em}
+                                    type="button"
+                                    onClick={() => handleToggleReaction(m.id, em)}
+                                    className="hover:scale-125 transition text-xs px-0.5 cursor-pointer"
+                                    title={`React ${em}`}
+                                  >
+                                    {em}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReplyingTo({
+                                      id: m.id,
+                                      fromName: m.fromName,
+                                      text: m.text || (m.voiceNote ? '🎤 Voice message' : '📎 Attachment')
+                                    })
                                   }
-                                  return (
-                                    <div
-                                      key={att.id}
-                                      className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border ${isMine
-                                          ? 'bg-white/10 border-white/20 text-white'
-                                          : 'bg-[#F8FAF5] border-[#CBD6BA] text-[#111D12]'
-                                        }`}
-                                    >
-                                      <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isMine ? 'bg-white/15' : 'bg-[#E5E8CE]'}`}>
-                                          <FileText className="w-4 h-4" />
-                                        </div>
-                                        <div className="min-w-0">
-                                          <p className="text-[11px] font-bold truncate">{att.name}</p>
-                                          <p className={`text-[9.5px] ${isMine ? 'text-white/70' : 'text-gray-500'}`}>
-                                            {formatFileSize(att.size)}
-                                          </p>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() => downloadAttachment(att)}
-                                        className={`p-1.5 rounded-lg transition cursor-pointer shrink-0 ${isMine ? 'hover:bg-white/20 text-white' : 'hover:bg-[#E5E8CE] text-[#1D3B23]'
-                                          }`}
-                                        title="Download file"
-                                      >
-                                        <Download className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  );
-                                })}
+                                  className="p-1 text-[#1D3B23] hover:bg-[#F5F8ED] rounded-full cursor-pointer"
+                                  title="Reply"
+                                >
+                                  <CornerUpLeft className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openForwardModal([m])}
+                                  className="p-1 text-[#1D3B23] hover:bg-[#F5F8ED] rounded-full cursor-pointer"
+                                  title="Forward message"
+                                >
+                                  <CornerUpRight className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStarMessage(m.id)}
+                                  className={`p-1 rounded-full cursor-pointer ${isStarred ? 'text-amber-500 bg-amber-50' : 'text-[#1D3B23] hover:bg-[#F5F8ED]'}`}
+                                  title={isStarred ? 'Unstar' : 'Star message'}
+                                >
+                                  <Star className={`w-3 h-3 ${isStarred ? 'fill-amber-400' : ''}`} />
+                                </button>
+                                {m.text && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyMessage(m)}
+                                    className="p-1 text-[#1D3B23] hover:bg-[#F5F8ED] rounded-full cursor-pointer"
+                                    title="Copy message"
+                                  >
+                                    {copiedMsgId === m.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePinMessage(m.id)}
+                                  className={`p-1 rounded-full cursor-pointer ${m.pinned ? 'text-amber-600 bg-amber-50' : 'text-[#1D3B23] hover:bg-[#F5F8ED]'}`}
+                                  title={m.pinned ? 'Unpin message' : 'Pin message'}
+                                >
+                                  <Pin className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMessages([m.id])}
+                                  className="p-1 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
+                                  title="Delete message"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
                               </div>
                             )}
-
-                            {m.text && <p className="leading-relaxed whitespace-pre-wrap break-words">{m.text}</p>}
-
-                            <div className={`flex items-center justify-end gap-1.5 text-[9.5px] font-semibold ${isMine ? 'text-white/75' : 'text-gray-400'}`}>
-                              {m.pinned && <Pin className="w-2.5 h-2.5 text-amber-400" />}
-                              <span>{new Date(m.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                              {isMine && <CheckCheck className="w-3 h-3 text-[#A3E635]" />}
-                            </div>
                           </div>
 
-                          {/* Hover Quick Actions Bar */}
-                          <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 bg-white border border-[#CBD6BA] rounded-full px-1.5 py-0.5 shadow-sm shrink-0">
-                            {QUICK_REACTIONS.map(em => (
-                              <button
-                                key={em}
-                                type="button"
-                                onClick={() => handleToggleReaction(m.id, em)}
-                                className="hover:scale-125 transition text-xs px-0.5 cursor-pointer"
-                                title={`React ${em}`}
-                              >
-                                {em}
-                              </button>
-                            ))}
-                            {m.text && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyMessage(m)}
-                                className="p-1 text-[#1D3B23] hover:bg-[#F5F8ED] rounded-full cursor-pointer"
-                                title="Copy message"
-                              >
-                                {copiedMsgId === m.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleTogglePinMessage(m.id)}
-                              className={`p-1 rounded-full cursor-pointer ${m.pinned ? 'text-amber-600 bg-amber-50' : 'text-[#1D3B23] hover:bg-[#F5F8ED]'}`}
-                              title={m.pinned ? 'Unpin message' : 'Pin message'}
-                            >
-                              <Pin className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMessage(m.id)}
-                              className="p-1 text-rose-600 hover:bg-rose-50 rounded-full cursor-pointer"
-                              title="Delete message"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Emoji Reactions Display */}
-                        {reactionEntries.length > 0 && (
-                          <div className={`flex items-center gap-1 mt-1 ${isMine ? 'mr-2' : 'ml-9'}`}>
-                            {reactionEntries.map(([em, users]) => (
-                              <button
-                                key={em}
-                                type="button"
-                                onClick={() => handleToggleReaction(m.id, em)}
-                                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs cursor-pointer ${users.includes(myEmail)
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                                    : 'bg-white border-[#CBD6BA] text-[#111D12]'
+                          {/* Emoji Reactions Display */}
+                          {reactionEntries.length > 0 && (
+                            <div className={`flex items-center gap-1 mt-1 ${isMine ? 'mr-2' : 'ml-9'}`}>
+                              {reactionEntries.map(([em, users]) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => handleToggleReaction(m.id, em)}
+                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs cursor-pointer ${
+                                    users.includes(myEmail)
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                      : 'bg-white border-[#CBD6BA] text-[#111D12]'
                                   }`}
-                              >
-                                {em} {users.length}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                                >
+                                  {em} {users.length}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </React.Fragment>
                     );
                   })
                 )}
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Composer / Voice / Emoji / Attachments */}
+              {/* Composer / Reply Quote / Voice / Emoji / Attachments */}
               {activeThread.kind === 'group' || canInitiateToPeer(activeThread.peer) ? (
                 <div className="border-t border-[#CBD6BA] bg-white p-3.5 space-y-2.5 shrink-0 relative">
+                  {replyingTo && (
+                    <div className="px-3 py-2 rounded-xl bg-[#F5F8ED] border-l-4 border-[#1D3B23] flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-black text-[#1D3B23] text-[10.5px]">Replying to {replyingTo.fromName}</p>
+                        <p className="text-[#2D4530] truncate">{replyingTo.text}</p>
+                      </div>
+                      <button type="button" onClick={() => setReplyingTo(null)} className="text-gray-500 hover:text-black cursor-pointer">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
                   {uploadError && (
                     <div className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold flex items-center justify-between">
                       <span>{uploadError}</span>
@@ -1316,6 +1666,75 @@ export const StaffChatHub: React.FC = () => {
         </div>
       </div>
 
+      {/* FORWARD MESSAGE MODAL */}
+      {forwardingMessages.length > 0 && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-black/45 flex items-center justify-center p-4" onClick={() => setForwardingMessages([])}>
+          <div className="w-full max-w-md bg-white rounded-3xl border-2 border-[#CBD6BA] shadow-2xl p-6 space-y-4 max-h-[88vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#CBD6BA] pb-3">
+              <h3 className="font-display font-black text-base text-[#111D12]">
+                Forward {forwardingMessages.length} Message{forwardingMessages.length > 1 ? 's' : ''}
+              </h3>
+              <button onClick={() => setForwardingMessages([])} className="p-1 rounded-lg hover:bg-stone-100 cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={handleConfirmForward} className="space-y-3 text-xs flex-1 flex flex-col min-h-0">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={forwardSearch}
+                  onChange={e => setForwardSearch(e.target.value)}
+                  placeholder="Search colleagues or groups..."
+                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#CBD6BA] focus:outline-none focus:border-[#1D3B23]"
+                />
+              </div>
+              <div className="flex-1 overflow-y-auto border border-[#CBD6BA] rounded-2xl p-2 space-y-1 max-h-60">
+                {allAvailableThreads
+                  .filter(t => t.kind === 'group' || canInitiateToPeer(t.peer))
+                  .filter(t => !forwardSearch.trim() || t.title.toLowerCase().includes(forwardSearch.trim().toLowerCase()))
+                  .map(t => {
+                    const checked = forwardTargets.includes(t.id);
+                    return (
+                      <label
+                        key={t.id}
+                        className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition ${
+                          checked ? 'bg-[#E5E8CE]' : 'hover:bg-[#FAFBF6]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#111D12] truncate">{t.title}</p>
+                          <p className="text-[10px] text-[#2D4530] uppercase truncate">{t.subtitle}</p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setForwardTargets(prev =>
+                              prev.includes(t.id) ? prev.filter(x => x !== t.id) : [...prev, t.id]
+                            );
+                          }}
+                          className="w-4 h-4 accent-[#1D3B23]"
+                        />
+                      </label>
+                    );
+                  })}
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setForwardingMessages([])} className="px-4 py-2 rounded-xl border border-[#CBD6BA] font-bold cursor-pointer">Cancel</button>
+                <button
+                  type="submit"
+                  disabled={forwardTargets.length === 0}
+                  className="px-5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebc59] disabled:opacity-50 text-white font-black flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CornerUpRight className="w-3.5 h-3.5" />
+                  <span>Forward ({forwardTargets.length})</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* NEW GROUP MODAL */}
       {showNewGroupModal && createPortal(
         <div className="fixed inset-0 z-[9999] bg-black/45 flex items-center justify-center p-4" onClick={() => setShowNewGroupModal(false)}>
@@ -1345,8 +1764,9 @@ export const StaffChatHub: React.FC = () => {
                       return (
                         <label
                           key={c.email}
-                          className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition ${checked ? 'bg-[#E5E8CE]' : 'hover:bg-[#FAFBF6]'
-                            }`}
+                          className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition ${
+                            checked ? 'bg-[#E5E8CE]' : 'hover:bg-[#FAFBF6]'
+                          }`}
                         >
                           <div className="min-w-0">
                             <p className="font-bold text-[#111D12] truncate">{c.name}</p>
@@ -1404,8 +1824,9 @@ export const StaffChatHub: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => updateSettings({ soundEnabled: !settings.soundEnabled })}
-                  className={`px-3 py-1 rounded-full font-black text-[11px] cursor-pointer ${settings.soundEnabled ? 'bg-[#25D366] text-white' : 'bg-gray-200 text-gray-700'
-                    }`}
+                  className={`px-3 py-1 rounded-full font-black text-[11px] cursor-pointer ${
+                    settings.soundEnabled ? 'bg-[#25D366] text-white' : 'bg-gray-200 text-gray-700'
+                  }`}
                 >
                   {settings.soundEnabled ? 'ON' : 'OFF'}
                 </button>
@@ -1423,10 +1844,11 @@ export const StaffChatHub: React.FC = () => {
                       key={w.id}
                       type="button"
                       onClick={() => updateSettings({ wallpaper: w.id })}
-                      className={`py-2 px-3 rounded-xl border font-bold text-[11px] cursor-pointer ${settings.wallpaper === w.id
+                      className={`py-2 px-3 rounded-xl border font-bold text-[11px] cursor-pointer ${
+                        settings.wallpaper === w.id
                           ? 'bg-[#1D3B23] text-white border-[#1D3B23]'
                           : 'bg-white text-[#111D12] border-[#CBD6BA] hover:bg-[#FAFBF6]'
-                        }`}
+                      }`}
                     >
                       {w.label}
                     </button>
