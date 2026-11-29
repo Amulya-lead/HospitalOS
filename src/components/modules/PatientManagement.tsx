@@ -1071,16 +1071,18 @@ export const PatientManagement: React.FC = () => {
                 <span>+ Register Patient</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setIsTokenBoardOpen(prev => !prev)}
-                className={`px-4 py-2 rounded-full font-bold text-xs flex items-center gap-2 shadow-sm transition active:scale-[0.98] cursor-pointer ${isTokenBoardOpen ? 'bg-amber-500 text-white border border-amber-400' : 'bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-md'
-                  }`}
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-300" />
-                <span>Token #{servingToken}</span>
-                <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isTokenBoardOpen ? 'rotate-180' : ''}`} />
-              </button>
+              {currentRole !== 'doctor' && currentUser.role !== 'doctor' && (
+                <button
+                  type="button"
+                  onClick={() => setIsTokenBoardOpen(prev => !prev)}
+                  className={`px-4 py-2 rounded-full font-bold text-xs flex items-center gap-2 shadow-sm transition active:scale-[0.98] cursor-pointer ${isTokenBoardOpen ? 'bg-amber-500 text-white border border-amber-400' : 'bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-md'
+                    }`}
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Token #{servingToken}</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isTokenBoardOpen ? 'rotate-180' : ''}`} />
+                </button>
+              )}
 
               {/* Backup List is strictly for Admin / Owner, removed from Doctor portal */}
               {currentRole !== 'doctor' && currentUser.role !== 'doctor' && (
@@ -1110,7 +1112,7 @@ export const PatientManagement: React.FC = () => {
       )}
 
       {/* ================= RECEPTIONIST OPD TOKEN BOARD DRAWER ================= */}
-      {isTokenBoardOpen && (
+      {currentRole !== 'doctor' && currentUser.role !== 'doctor' && isTokenBoardOpen && (
         <div className="p-5 sm:p-6 rounded-2xl border-2 border-[#CBD6BA] bg-white shadow-md space-y-4 animate-in fade-in duration-200">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#CBD6BA]">
             <div>

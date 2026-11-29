@@ -43,7 +43,8 @@ import {
   resetLocalUserPassword,
   LocalCredential,
   syncSharedDb,
-  pushSharedDb
+  pushSharedDb,
+  publishNetworkRelease
 } from '../lib/localAuth';
 import {
   getSupabaseConfig,
@@ -120,6 +121,11 @@ export const AdminPortalApp: React.FC = () => {
   const [editAdminEmail, setEditAdminEmail] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
   const [showEditAdminPassword, setShowEditAdminPassword] = useState(false);
+
+  // SuperAdmin Update Notification Broadcaster
+  const [isUpdateNoticeOpen, setIsUpdateNoticeOpen] = useState(false);
+  const [updateNoticeVersion, setUpdateNoticeVersion] = useState('1.1.1');
+  const [updateNoticeMessage, setUpdateNoticeMessage] = useState('');
 
   useEffect(() => {
     // Clean up any legacy leaked beds in localStorage on admin.html
@@ -710,6 +716,15 @@ export const AdminPortalApp: React.FC = () => {
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#1D3B23]" />
               <span>Sync Hospital Network</span>
+            </button>
+
+            <button
+              onClick={() => setIsUpdateNoticeOpen(true)}
+              className="px-3.5 py-2 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-white/20"
+              title="Send update notification to Hospital Admin portals"
+            >
+              <Radio className="w-3.5 h-3.5 text-[#A3E635]" />
+              <span>Send Update Notice</span>
             </button>
 
             <button
@@ -1636,6 +1651,105 @@ export const AdminPortalApp: React.FC = () => {
                 >
                   <Check className="w-4 h-4" />
                   <span>Save Hospital &amp; Admin Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal: Send Update Notification to Hospital Admin Portals */}
+      {isUpdateNoticeOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setIsUpdateNoticeOpen(false); }}
+        >
+          <div className="bg-white rounded-3xl border border-[#CBD6BA] shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#CBD6BA] pb-3">
+              <div className="flex items-center gap-2.5">
+                <Radio className="w-5 h-5 text-[#1D3B23]" />
+                <h3 className="font-display font-black text-base text-[#111D12]">
+                  Send Update Notification
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsUpdateNoticeOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!updateNoticeMessage.trim()) return;
+                const payload = {
+                  id: `upd-${Date.now()}`,
+                  version: updateNoticeVersion.trim() || '1.1.1',
+                  message: updateNoticeMessage.trim(),
+                  sentAt: new Date().toISOString()
+                };
+                try {
+                  localStorage.setItem('hospitalos_pending_update_notice', JSON.stringify(payload));
+                  window.dispatchEvent(new CustomEvent('hospitalos:admin-update-notice', { detail: payload }));
+                } catch {}
+                await publishNetworkRelease({
+                  version: payload.version,
+                  releaseNotes: payload.message
+                });
+                const client = getSupabaseClient();
+                if (client) {
+                  const ch = client.channel('hospitalos_update_announcements');
+                  ch.subscribe((st) => {
+                    if (st === 'SUBSCRIBED') {
+                      ch.send({ type: 'broadcast', event: 'update-announcement', payload });
+                      setTimeout(() => { try { client.removeChannel(ch); } catch {} }, 1200);
+                    }
+                  });
+                }
+                setIsUpdateNoticeOpen(false);
+                setUpdateNoticeMessage('');
+                showToast(`Update notification (${payload.version}) sent to all Hospital Admin portals.`);
+              }}
+              className="space-y-3"
+            >
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase">Release Version</label>
+                <input
+                  type="text"
+                  required
+                  value={updateNoticeVersion}
+                  onChange={(e) => setUpdateNoticeVersion(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-[#FAFBF6] border border-[#CBD6BA] text-xs font-mono font-bold text-[#111D12]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase">Update Message</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={updateNoticeMessage}
+                  onChange={(e) => setUpdateNoticeMessage(e.target.value)}
+                  placeholder="Describe the new update for Hospital Admins..."
+                  className="w-full p-3 rounded-xl bg-[#FAFBF6] border border-[#CBD6BA] text-xs font-medium text-[#111D12]"
+                />
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsUpdateNoticeOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-[#CBD6BA] text-xs font-bold text-[#111D12] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black cursor-pointer"
+                >
+                  Send Notification
                 </button>
               </div>
             </form>

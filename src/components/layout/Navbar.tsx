@@ -61,7 +61,72 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     startedAt: string;
   } | null>(null);
   const [isDoctorMeetingOpen, setIsDoctorMeetingOpen] = useState(false);
+  const [adminUpdateNotice, setAdminUpdateNotice] = useState<{
+    id: string;
+    version: string;
+    message: string;
+    sentAt: string;
+  } | null>(null);
   const headerRef = useRef<HTMLElement>(null);
+
+  // Hospital Admin live update announcement listener
+  useEffect(() => {
+    if (currentRole !== 'admin') {
+      setAdminUpdateNotice(null);
+      return;
+    }
+
+    try {
+      const saved = localStorage.getItem('hospitalos_pending_update_notice');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.message) setAdminUpdateNotice(parsed);
+      }
+    } catch {}
+
+    const onLocalNotice = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail && detail.message) setAdminUpdateNotice(detail);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'hospitalos_pending_update_notice') {
+        if (!e.newValue) {
+          setAdminUpdateNotice(null);
+        } else {
+          try {
+            const parsed = JSON.parse(e.newValue);
+            if (parsed && parsed.message) setAdminUpdateNotice(parsed);
+          } catch {}
+        }
+      }
+    };
+
+    window.addEventListener('hospitalos:admin-update-notice', onLocalNotice);
+    window.addEventListener('storage', onStorage);
+
+    const client = getSupabaseClient();
+    const updChannel = client
+      ? client
+          .channel('hospitalos_update_announcements')
+          .on('broadcast', { event: 'update-announcement' }, ({ payload }: any) => {
+            if (payload && payload.message) {
+              setAdminUpdateNotice(payload);
+              try {
+                localStorage.setItem('hospitalos_pending_update_notice', JSON.stringify(payload));
+              } catch {}
+            }
+          })
+          .subscribe()
+      : null;
+
+    return () => {
+      window.removeEventListener('hospitalos:admin-update-notice', onLocalNotice);
+      window.removeEventListener('storage', onStorage);
+      if (updChannel && client) {
+        try { client.removeChannel(updChannel); } catch {}
+      }
+    };
+  }, [currentRole]);
 
   // Doctor-only live video conference notification listener
   useEffect(() => {
@@ -377,6 +442,44 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
           </div>
         </div>
       </header>
+
+      {/* Hospital Admin Update Notification Banner from SuperAdmin */}
+      {currentRole === 'admin' && adminUpdateNotice && (
+        <div className="bg-gradient-to-r from-[#112415] via-[#1D3B23] to-[#24482B] text-white px-4 py-2.5 border-b border-[#A3E635]/30 shadow-md">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs">
+              <Radio className="w-4 h-4 text-[#A3E635] animate-pulse shrink-0" />
+              <span className="font-black">New Update (v{adminUpdateNotice.version}):</span>
+              <span className="text-white/90">{adminUpdateNotice.message}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleManualCheckUpdate();
+                  try { localStorage.removeItem('hospitalos_pending_update_notice'); } catch {}
+                  setAdminUpdateNotice(null);
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-[#A3E635] hover:bg-[#bef264] text-[#111D12] text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Update Now</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try { localStorage.removeItem('hospitalos_pending_update_notice'); } catch {}
+                  setAdminUpdateNotice(null);
+                }}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Doctor-Only Live Group Meeting / Video Conference Notification */}
       {currentRole === 'doctor' && doctorMeetingAlert && (

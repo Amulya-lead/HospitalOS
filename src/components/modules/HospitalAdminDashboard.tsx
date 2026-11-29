@@ -37,6 +37,7 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
 import { ALL_AVAILABLE_MODULES } from '../../lib/dynamicGovernance';
+import { getSuspiciousActivities, SuspiciousActivityEntry } from '../../lib/securityAudit';
 import {
   getLocalCredentials,
   addLocalCredential,
@@ -105,10 +106,25 @@ export const HospitalAdminDashboard: React.FC = () => {
 
   // Version counter to force re-render on credential updates
   const [refreshKey, setRefreshKey] = useState(0);
+  const [suspiciousEvents, setSuspiciousEvents] = useState<SuspiciousActivityEntry[]>(() =>
+    getSuspiciousActivities(currentTenant?.id || '')
+  );
 
   useEffect(() => {
     syncSharedDb().then(() => setRefreshKey(k => k + 1));
   }, []);
+
+  useEffect(() => {
+    const tid = currentTenant?.id || '';
+    const reload = () => setSuspiciousEvents(getSuspiciousActivities(tid));
+    reload();
+    window.addEventListener('hospitalos:suspicious-activity', reload);
+    window.addEventListener('storage', reload);
+    return () => {
+      window.removeEventListener('hospitalos:suspicious-activity', reload);
+      window.removeEventListener('storage', reload);
+    };
+  }, [currentTenant?.id]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -710,6 +726,69 @@ export const HospitalAdminDashboard: React.FC = () => {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Suspicious Activities & Security Alerts Registry */}
+      <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-rose-200/80 shadow-[0_12px_40px_-12px_rgba(120,20,30,0.08)] overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-rose-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-rose-50/70 via-white to-white">
+          <div className="flex items-center gap-2.5">
+            <Shield className="w-5 h-5 text-rose-700" />
+            <div>
+              <h2 className="font-display font-black text-base text-[#0E1D11] tracking-tight">
+                Suspicious Activities &amp; Security Alerts
+              </h2>
+              <p className="text-xs text-[#2D4530] font-medium mt-0.5">
+                Failed logins, blocked access attempts, and sensitive security events for {currentTenant?.name || 'this hospital'}.
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-black text-rose-900 bg-rose-100 px-3.5 py-1 rounded-full border border-rose-200 self-start sm:self-auto">
+            {suspiciousEvents.length} Events
+          </span>
+        </div>
+
+        {suspiciousEvents.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[#2D4530]">
+            No suspicious activities recorded for {currentTenant?.name || 'this hospital'}.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAFBF6] text-[#2D4530] uppercase font-bold tracking-wider text-[10.5px] border-b border-rose-100">
+                <tr>
+                  <th className="py-3 px-5">Timestamp</th>
+                  <th className="py-3 px-5">Actor</th>
+                  <th className="py-3 px-5">Severity</th>
+                  <th className="py-3 px-5">Reason</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rose-100/70">
+                {suspiciousEvents.slice(0, 25).map(ev => (
+                  <tr key={ev.id} className="hover:bg-rose-50/40 transition">
+                    <td className="py-3 px-5 font-mono text-[11px] text-[#111D12] whitespace-nowrap">
+                      {new Date(ev.timestamp).toLocaleString()}
+                    </td>
+                    <td className="py-3 px-5 font-mono font-bold text-[#111D12]">{ev.actor}</td>
+                    <td className="py-3 px-5">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                          ev.severity === 'Critical'
+                            ? 'bg-rose-100 text-rose-900 border-rose-300'
+                            : ev.severity === 'High'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-stone-100 text-stone-800 border-stone-300'
+                        }`}
+                      >
+                        {ev.severity}
+                      </span>
+                    </td>
+                    <td className="py-3 px-5 font-medium text-[#111D12]">{ev.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Modal: Issue Sector Credential */}

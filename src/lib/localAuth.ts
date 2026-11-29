@@ -1,6 +1,7 @@
 import { Tenant, UserRole, TenantAccountStatus, SubscriptionPlan, DynamicFormField } from '../types';
 import seedSharedDb from '../../data/hospitalos_shared_db.json';
 import { pushSharedSnapshotToSupabase, fetchSharedSnapshotFromSupabase } from './supabase';
+import { recordSuspiciousActivity } from './securityAudit';
 import {
   loadStoredFormFields,
   saveStoredFormFields,
@@ -758,17 +759,41 @@ export function authenticateLocalUser(
   const isPasswordMatch = verifyLocalPassword(cleanPass, found.passwordHash || '', found.plainPassword);
 
   if (!isPasswordMatch) {
+    if (found.tenantId) {
+      recordSuspiciousActivity({
+        tenantId: found.tenantId,
+        actor: cleanEmail,
+        severity: 'Medium',
+        reason: `Failed login attempt with incorrect password for ${cleanEmail}`
+      });
+    }
     return { success: false, error: 'Incorrect password for this account.' };
   }
 
   // Enforce employee account status (No More / Suspended)
   if (found.status === 'No More') {
+    if (found.tenantId) {
+      recordSuspiciousActivity({
+        tenantId: found.tenantId,
+        actor: cleanEmail,
+        severity: 'High',
+        reason: `Blocked login attempt by former/inactive employee (${cleanEmail})`
+      });
+    }
     return {
       success: false,
       error: 'Access Denied: This employee is no longer with the hospital.'
     };
   }
   if (found.status === 'Suspended') {
+    if (found.tenantId) {
+      recordSuspiciousActivity({
+        tenantId: found.tenantId,
+        actor: cleanEmail,
+        severity: 'High',
+        reason: `Blocked login attempt on suspended employee account (${cleanEmail})`
+      });
+    }
     return {
       success: false,
       error: 'Access Suspended: This employee account has been suspended by Hospital Administration.'
@@ -796,6 +821,12 @@ export function authenticateLocalUser(
       };
     }
     if (String(hosp.status).toLowerCase() === 'suspended') {
+      recordSuspiciousActivity({
+        tenantId: hosp.id,
+        actor: cleanEmail,
+        severity: 'Critical',
+        reason: `Attempted login to suspended hospital (${hosp.name}) by ${cleanEmail}`
+      });
       return {
         success: false,
         error: `This hospital is suspended (${hosp.name}). All credentials are blocked by Platform Administration.`
@@ -811,6 +842,12 @@ export function authenticateLocalUser(
       h => h.id.toLowerCase() === cleanHosp || h.name.toLowerCase() === cleanHosp
     );
     if (matchedHosp && found.tenantId && found.tenantId !== matchedHosp.id) {
+      recordSuspiciousActivity({
+        tenantId: matchedHosp.id,
+        actor: cleanEmail,
+        severity: 'Critical',
+        reason: `Cross-hospital login attempt: ${cleanEmail} (belongs to ${found.tenantId}) tried accessing ${matchedHosp.name}`
+      });
       return {
         success: false,
         error: `Access Denied: This credential belongs to another hospital facility.`
