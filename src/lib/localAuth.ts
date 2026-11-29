@@ -9,6 +9,8 @@ import {
   isDynamicFieldDeleted
 } from './dynamicForms';
 
+export type StaffAccountStatus = 'Active' | 'On Leave' | 'Suspended' | 'No More';
+
 export interface LocalCredential {
   email: string;
   passwordHash: string;
@@ -17,6 +19,11 @@ export interface LocalCredential {
   tenantId: string;
   name: string;
   department: string;
+  phone?: string;
+  address?: string;
+  emergencyContact?: string;
+  qualification?: string;
+  status?: StaffAccountStatus;
   baseSalary?: number;
   leavesTaken?: number;
   leaveAllowance?: number;
@@ -321,7 +328,14 @@ export function getLocalCredentials(): LocalCredential[] {
 
 export function saveLocalCredentials(creds: LocalCredential[]): void {
   try {
-    localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(creds));
+    // Never persist plaintext passwords on disk or shared snapshots
+    const sanitized = creds.map(({ plainPassword: _omit, ...c }) => ({
+      ...c,
+      passwordHash: (c.passwordHash || '').startsWith('v1$')
+        ? c.passwordHash
+        : hashLocalPassword(c.passwordHash || '')
+    }));
+    localStorage.setItem(LOCAL_CRED_STORAGE_KEY, JSON.stringify(sanitized));
   } catch { }
   pushSharedDb();
 }
@@ -656,13 +670,14 @@ export function addLocalCredential(cred: LocalCredential): void {
   unmarkCredentialAsDeleted(cred.email);
   const current = getLocalCredentials();
   const filtered = current.filter(c => c.email.toLowerCase() !== cred.email.toLowerCase());
-  const rawPlain = cred.plainPassword || (!cred.passwordHash.startsWith('v1$') ? cred.passwordHash : undefined);
+  const rawSecret = cred.passwordHash || cred.plainPassword || '';
+  const { plainPassword: _omit, ...rest } = cred;
   const toSave: LocalCredential = {
-    ...cred,
-    plainPassword: rawPlain,
-    passwordHash: (cred.passwordHash || '').startsWith('v1$')
-      ? cred.passwordHash
-      : hashLocalPassword(cred.passwordHash || '')
+    ...rest,
+    status: rest.status || 'Active',
+    passwordHash: rawSecret.startsWith('v1$')
+      ? rawSecret
+      : hashLocalPassword(rawSecret)
   };
   filtered.push(toSave);
   saveLocalCredentials(filtered);
@@ -673,13 +688,18 @@ export function updateLocalCredential(
   updates: Partial<LocalCredential>
 ): boolean {
   const creds = getLocalCredentials();
-  const found = creds.find(c => c.email.toLowerCase() === email.trim().toLowerCase());
-  if (found) {
-    if (updates.passwordHash && !updates.passwordHash.startsWith('v1$')) {
-      found.plainPassword = updates.passwordHash;
-      updates.passwordHash = hashLocalPassword(updates.passwordHash);
+  const idx = creds.findIndex(c => c.email.toLowerCase() === email.trim().toLowerCase());
+  if (idx >= 0) {
+    const { plainPassword: _omit, ...cleanUpdates } = updates;
+    if (cleanUpdates.passwordHash && !cleanUpdates.passwordHash.startsWith('v1$')) {
+      cleanUpdates.passwordHash = hashLocalPassword(cleanUpdates.passwordHash);
     }
-    Object.assign(found, updates);
+    if (cleanUpdates.email) {
+      cleanUpdates.email = cleanUpdates.email.trim().toLowerCase();
+      unmarkCredentialAsDeleted(cleanUpdates.email);
+    }
+    creds[idx] = { ...creds[idx], ...cleanUpdates };
+    delete creds[idx].plainPassword;
     saveLocalCredentials(creds);
     return true;
   }
@@ -702,7 +722,7 @@ export function resetLocalUserPassword(email: string, newPassword: string): bool
   const creds = getLocalCredentials();
   const found = creds.find(c => c.email.toLowerCase() === email.trim().toLowerCase());
   if (found) {
-    found.plainPassword = newPassword.trim();
+    delete found.plainPassword;
     found.passwordHash = hashLocalPassword(newPassword);
     saveLocalCredentials(creds);
     return true;
@@ -735,24 +755,32 @@ export function authenticateLocalUser(
     };
   }
 
-  const isHashMatch = verifyLocalPassword(cleanPass, found.passwordHash || '', found.plainPassword);
-  const isAdminMatch = cleanEmail === 'admin@hospital.com' && (
-    cleanPass === 'admin@123' || cleanPass === 'admin123' || cleanPass === 'admin'
-  );
-  const isStaffMatch = (cleanEmail === 'staff@hospital.com' || cleanEmail === 'staff@gmail.com') && (
-    cleanPass === 'staff123' || cleanPass === 'staff@123' || cleanPass === 'doctor_kcRafKwn' || cleanPass === 'nurse123' || cleanPass === 'doctor123'
-  );
-
-  const isPasswordMatch = isHashMatch || isAdminMatch || isStaffMatch;
+  const isPasswordMatch = verifyLocalPassword(cleanPass, found.passwordHash || '', found.plainPassword);
 
   if (!isPasswordMatch) {
     return { success: false, error: 'Incorrect password for this account.' };
   }
 
-  // Transparent security upgrade: If legacy plaintext was stored, upgrade to salted hash immediately
-  if (!found.passwordHash.startsWith('v1$')) {
-    found.plainPassword = found.plainPassword || cleanPass;
-    found.passwordHash = hashLocalPassword(cleanPass);
+  // Enforce employee account status (No More / Suspended)
+  if (found.status === 'No More') {
+    return {
+      success: false,
+      error: 'Access Denied: This employee is no longer with the hospital.'
+    };
+  }
+  if (found.status === 'Suspended') {
+    return {
+      success: false,
+      error: 'Access Suspended: This employee account has been suspended by Hospital Administration.'
+    };
+  }
+
+  // Transparent security upgrade: upgrade legacy plaintext to salted hash & strip plainPassword
+  if (!found.passwordHash.startsWith('v1$') || found.plainPassword) {
+    delete found.plainPassword;
+    if (!found.passwordHash.startsWith('v1$')) {
+      found.passwordHash = hashLocalPassword(cleanPass);
+    }
     saveLocalCredentials(creds);
   }
 

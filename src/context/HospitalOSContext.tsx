@@ -719,9 +719,11 @@ export const ROLE_ALLOWED_MODULES: Record<UserRole, NavigationModule[]> = {
 };
 
 export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Session & Auth state
+  // Session & Auth state (persisted across browser refresh)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return import.meta.env.DEV && localStorage.getItem('hospital_auth') === 'true';
+    const isAuth = localStorage.getItem('hospital_auth') === 'true';
+    const mode = localStorage.getItem('hospital_auth_mode');
+    return isAuth && (mode === 'local_offline' || import.meta.env.DEV);
   });
 
   const [authMode, setAuthMode] = useState<'supabase' | 'local_offline' | 'dev_preview'>(() => {
@@ -742,11 +744,16 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   });
 
   const [currentUser, setCurrentUser] = useState<UserSession>(() => {
+    try {
+      const saved = localStorage.getItem('hospital_current_user');
+      if (saved) return JSON.parse(saved);
+    } catch {}
     return DEFAULT_ROLE_USERS[currentRole] || DEFAULT_ROLE_USERS.admin;
   });
 
   const [activeModule, setActiveModule] = useState<NavigationModule>(() => {
-    return ROLE_DEFAULT_MODULES[currentRole] || 'admin_payroll';
+    const saved = localStorage.getItem('hospital_active_module') as NavigationModule | null;
+    return saved || ROLE_DEFAULT_MODULES[currentRole] || 'admin_payroll';
   });
 
   // Persistent Hospitals state
@@ -1414,7 +1421,9 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     localStorage.setItem('hospital_role', currentRole);
     localStorage.setItem('hospital_tenant_id', currentTenantId);
     localStorage.setItem('hospital_release_channel', releaseChannel);
-  }, [isAuthenticated, authMode, currentRole, currentTenantId, releaseChannel]);
+    localStorage.setItem('hospital_active_module', activeModule);
+    try { localStorage.setItem('hospital_current_user', JSON.stringify(currentUser)); } catch {}
+  }, [isAuthenticated, authMode, currentRole, currentTenantId, releaseChannel, activeModule, currentUser]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -1932,6 +1941,8 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     try {
       localStorage.removeItem('hospital_tenants');
       localStorage.removeItem('hospital_tenant_id');
+      localStorage.removeItem('hospital_current_user');
+      localStorage.removeItem('hospital_active_module');
       localStorage.removeItem('hospital_sync_ts_tenants');
       [
         'hospital_staff', 'hospital_beds', 'hospital_patients',

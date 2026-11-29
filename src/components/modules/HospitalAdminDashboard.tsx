@@ -29,7 +29,10 @@ import {
   Shield,
   ShieldPlus,
   Sparkles,
-  X
+  X,
+  Edit3,
+  MapPin,
+  Phone
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
@@ -37,9 +40,11 @@ import { ALL_AVAILABLE_MODULES } from '../../lib/dynamicGovernance';
 import {
   getLocalCredentials,
   addLocalCredential,
+  updateLocalCredential,
   deleteLocalCredential,
   resetLocalUserPassword,
   LocalCredential,
+  StaffAccountStatus,
   getLocalHospitals,
   addLocalHospital,
   syncSharedDb,
@@ -60,6 +65,23 @@ export const HospitalAdminDashboard: React.FC = () => {
   const [newStaffDept, setNewStaffDept] = useState('Hospital Board of Trustees');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffPassword, setNewStaffPassword] = useState('');
+  const [newStaffPhone, setNewStaffPhone] = useState('');
+  const [newStaffAddress, setNewStaffAddress] = useState('');
+  const [newStaffEmergency, setNewStaffEmergency] = useState('');
+  const [newStaffQualification, setNewStaffQualification] = useState('');
+
+  // Edit Staff & Credential Modal
+  const [editingCred, setEditingCred] = useState<LocalCredential | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('doctor');
+  const [editDept, setEditDept] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAddress, setEditAddress] = useState('');
+  const [editEmergency, setEditEmergency] = useState('');
+  const [editQualification, setEditQualification] = useState('');
+  const [editStatus, setEditStatus] = useState<StaffAccountStatus>('Active');
+  const [editNewPassword, setEditNewPassword] = useState('');
 
   // Add Custom Role Type Modal
   const [isAddRoleModalOpen, setIsAddRoleModalOpen] = useState(false);
@@ -80,9 +102,6 @@ export const HospitalAdminDashboard: React.FC = () => {
 
   // Delete Credential Confirmation Modal
   const [deleteTargetCred, setDeleteTargetCred] = useState<LocalCredential | null>(null);
-
-  // Visible password toggles
-  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
 
   // Version counter to force re-render on credential updates
   const [refreshKey, setRefreshKey] = useState(0);
@@ -138,8 +157,12 @@ export const HospitalAdminDashboard: React.FC = () => {
       role: newStaffRole,
       department: newStaffDept.trim() || `${newStaffRole.toUpperCase()} Department`,
       email: newStaffEmail.trim().toLowerCase(),
-      plainPassword: newStaffPassword.trim(),
       passwordHash: newStaffPassword.trim(),
+      phone: newStaffPhone.trim(),
+      address: newStaffAddress.trim(),
+      emergencyContact: newStaffEmergency.trim(),
+      qualification: newStaffQualification.trim(),
+      status: 'Active',
       tenantId: currentTenant?.id || 'hosp-city-care'
     };
 
@@ -151,6 +174,7 @@ export const HospitalAdminDashboard: React.FC = () => {
       role: cred.role,
       department: cred.department,
       email: cred.email,
+      phone: cred.phone || '',
       baseSalary: 45000,
       leavesTaken: 0,
       leaveAllowance: 18,
@@ -162,13 +186,62 @@ export const HospitalAdminDashboard: React.FC = () => {
     await pushSharedDb();
     setRefreshKey(k => k + 1);
     setIsCreateModalOpen(false);
-    showToast(`Credentials created for ${cred.name}! Ready to share.`);
+    showToast(`Encrypted credentials created for ${cred.name}!`);
 
     // Reset form
     setNewStaffName('');
     setNewStaffDept('');
     setNewStaffEmail('');
     setNewStaffPassword('');
+    setNewStaffPhone('');
+    setNewStaffAddress('');
+    setNewStaffEmergency('');
+    setNewStaffQualification('');
+  };
+
+  const openEditCredModal = (c: LocalCredential) => {
+    setEditingCred(c);
+    setEditName(c.name || '');
+    setEditRole(c.role);
+    setEditDept(c.department || '');
+    setEditEmail(c.email || '');
+    setEditPhone(c.phone || '');
+    setEditAddress(c.address || '');
+    setEditEmergency(c.emergencyContact || '');
+    setEditQualification(c.qualification || '');
+    setEditStatus(c.status || 'Active');
+    setEditNewPassword('');
+  };
+
+  const handleEditCredSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCred || !editName.trim() || !editEmail.trim()) return;
+    const updates: Partial<LocalCredential> = {
+      name: editName.trim(),
+      role: editRole,
+      department: editDept.trim() || 'General',
+      email: editEmail.trim().toLowerCase(),
+      phone: editPhone.trim(),
+      address: editAddress.trim(),
+      emergencyContact: editEmergency.trim(),
+      qualification: editQualification.trim(),
+      status: editStatus
+    };
+    if (editNewPassword.trim()) {
+      updates.passwordHash = editNewPassword.trim();
+    }
+    updateLocalCredential(editingCred.email, updates);
+    await pushSharedDb();
+    setRefreshKey(k => k + 1);
+    setEditingCred(null);
+    showToast(`Updated profile & status for ${updates.name}.`);
+  };
+
+  const handleStatusChange = async (c: LocalCredential, nextStatus: StaffAccountStatus) => {
+    updateLocalCredential(c.email, { status: nextStatus });
+    await pushSharedDb();
+    setRefreshKey(k => k + 1);
+    showToast(`${c.name} status updated to ${nextStatus}.`);
   };
 
   const confirmDeleteCredential = async () => {
@@ -182,17 +255,10 @@ export const HospitalAdminDashboard: React.FC = () => {
     showToast(`Permanently revoked credentials for ${targetName} (${targetEmail}).`);
   };
 
-  const getDisplayPassword = (c: LocalCredential): string => {
-    if (c.plainPassword) return c.plainPassword;
-    if (c.passwordHash && !c.passwordHash.startsWith('v1$')) return c.passwordHash;
-    return '•••••• (Click Reset to view)';
-  };
-
   const handleCopyCredentials = (c: LocalCredential) => {
-    const pw = getDisplayPassword(c);
-    const text = `Hospital: ${currentTenant?.name || 'HospitalOS'}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nPassword: ${pw}`;
+    const text = `Hospital: ${currentTenant?.name || 'HospitalOS'}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nStatus: ${c.status || 'Active'}\n(Password is encrypted — use Reset if employee needs a new password)`;
     navigator.clipboard.writeText(text);
-    showToast(`Copied login credentials for ${c.name} to clipboard!`);
+    showToast(`Copied login info for ${c.name} (passwords remain encrypted).`);
   };
 
   const handleCreateCustomRoleSubmit = (e: React.FormEvent) => {
@@ -518,26 +584,51 @@ export const HospitalAdminDashboard: React.FC = () => {
               ) : (
                 filteredCredentials.map(c => {
                   const meta = getRoleBadge(c.role);
-                  const isPwVisible = visiblePasswords[c.email] || false;
+                  const empStatus: StaffAccountStatus = c.status || 'Active';
+                  const statusTone =
+                    empStatus === 'Active'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : empStatus === 'On Leave'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-rose-50 text-rose-800 border-rose-200';
 
                   return (
                     <tr key={c.email} className="hover:bg-gradient-to-r hover:from-[#F8FAF5] hover:via-white hover:to-[#F8FAF5] transition-all duration-200">
                       <td className="py-4 px-5">
-                        <div className="flex items-center gap-3.5">
+                        <div className="flex items-start gap-3.5">
                           <span className={`w-9 h-9 rounded-2xl ${meta.color} font-display font-extrabold text-[11px] flex items-center justify-center flex-shrink-0 shadow-sm ring-1 ring-white/20`}>
                             {meta.code}
                           </span>
-                          <div>
+                          <div className="space-y-0.5 min-w-0">
                             <p className="font-extrabold text-[#0E1D11] text-xs tracking-tight">{c.name}</p>
-                            <span className="inline-block px-2.5 py-0.5 mt-0.5 rounded-full text-[9.5px] font-bold uppercase bg-[#1D3B23]/5 border border-[#1D3B23]/10 text-[#1D3B23]">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[9.5px] font-bold uppercase bg-[#1D3B23]/5 border border-[#1D3B23]/10 text-[#1D3B23]">
                               {meta.label}
                             </span>
+                            {(c.phone || c.address || c.qualification) && (
+                              <div className="pt-1 space-y-0.5 text-[10.5px] text-[#2D4530]">
+                                {c.phone && (
+                                  <p className="flex items-center gap-1"><Phone className="w-3 h-3 text-[#1D3B23]" /><span>{c.phone}</span></p>
+                                )}
+                                {c.address && (
+                                  <p className="flex items-center gap-1 truncate max-w-[220px]" title={c.address}>
+                                    <MapPin className="w-3 h-3 text-[#1D3B23] shrink-0" />
+                                    <span className="truncate">{c.address}</span>
+                                  </p>
+                                )}
+                                {c.qualification && (
+                                  <p className="text-[10px] font-semibold text-emerald-800">{c.qualification}</p>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
 
                       <td className="py-4 px-5 font-semibold text-[#2D4530]">
-                        {c.department || 'General'}
+                        <div>{c.department || 'General'}</div>
+                        {c.emergencyContact && (
+                          <div className="text-[10px] text-gray-500 mt-0.5">ICE: {c.emergencyContact}</div>
+                        )}
                       </td>
 
                       <td className="py-4 px-5 font-mono font-bold text-[#0E1D11]">
@@ -545,41 +636,46 @@ export const HospitalAdminDashboard: React.FC = () => {
                       </td>
 
                       <td className="py-4 px-5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-black text-xs text-[#1D3B23] bg-white px-2.5 py-1 rounded-xl border border-[#1D3B23]/15 shadow-xs">
-                            {isPwVisible ? getDisplayPassword(c) : '••••••••'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setVisiblePasswords(prev => ({ ...prev, [c.email]: !isPwVisible }))}
-                            className="p-1.5 rounded-lg text-[#2D4530] hover:text-[#111D12] hover:bg-[#1D3B23]/5 transition cursor-pointer"
-                            title={isPwVisible ? 'Hide Password' : 'Show Password'}
-                          >
-                            {isPwVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-                      </td>
-
-                      <td className="py-4 px-5">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-xs">
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
-                          </span>
-                          <span>Active</span>
+                        <span className="inline-flex items-center gap-1.5 font-mono font-bold text-[11px] text-[#1D3B23] bg-[#F8FAF5] px-2.5 py-1 rounded-xl border border-[#1D3B23]/15">
+                          <Lock className="w-3 h-3 text-emerald-700" />
+                          <span>Encrypted</span>
                         </span>
                       </td>
 
+                      <td className="py-4 px-5">
+                        <select
+                          value={empStatus}
+                          onChange={(e) => handleStatusChange(c, e.target.value as StaffAccountStatus)}
+                          className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border shadow-xs outline-none cursor-pointer ${statusTone}`}
+                          title="Update employee status"
+                        >
+                          <option value="Active">Active</option>
+                          <option value="On Leave">On Leave</option>
+                          <option value="Suspended">Suspended</option>
+                          <option value="No More">No More</option>
+                        </select>
+                      </td>
+
                       <td className="py-4 px-5 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditCredModal(c)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold flex items-center gap-1 transition-all shadow-xs cursor-pointer"
+                            title="Edit staff details & status"
+                          >
+                            <Edit3 className="w-3 h-3 text-[#1D3B23]" />
+                            <span>Edit</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleCopyCredentials(c)}
-                            className="px-3 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold flex items-center gap-1.5 transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
-                            title="Copy credentials for employee handoff"
+                            className="px-2.5 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold flex items-center gap-1 transition-all shadow-xs cursor-pointer"
+                            title="Copy login email"
                           >
                             <Copy className="w-3 h-3 text-[#1D3B23]" />
-                            <span>Copy Login</span>
+                            <span>Copy</span>
                           </button>
 
                           <button
@@ -588,7 +684,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                               setResetModalEmail(c.email);
                               setNewResetPassword('');
                             }}
-                            className="px-3 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-xl bg-white border border-[#1D3B23]/15 hover:bg-[#1D3B23]/5 text-[#111D12] text-[11px] font-bold transition-all shadow-xs cursor-pointer"
                             title="Reset password"
                           >
                             Reset
@@ -598,7 +694,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setDeleteTargetCred(c)}
-                              className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1.5 transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 transition-all shadow-xs cursor-pointer"
                               title={`Revoke & delete access for ${c.name}`}
                             >
                               <Trash2 className="w-3 h-3 text-rose-600" />
@@ -717,9 +813,54 @@ export const HospitalAdminDashboard: React.FC = () => {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Phone Number</label>
+                  <input
+                    type="text"
+                    value={newStaffPhone}
+                    onChange={e => setNewStaffPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Qualification / License</label>
+                  <input
+                    type="text"
+                    value={newStaffQualification}
+                    onChange={e => setNewStaffQualification(e.target.value)}
+                    placeholder="e.g. MD / B.Sc Nursing / B.Pharm"
+                    className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Residential Address (Where They Live)</label>
+                <input
+                  type="text"
+                  value={newStaffAddress}
+                  onChange={e => setNewStaffAddress(e.target.value)}
+                  placeholder="House No, Street, Area, City, PIN"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Emergency Contact</label>
+                <input
+                  type="text"
+                  value={newStaffEmergency}
+                  onChange={e => setNewStaffEmergency(e.target.value)}
+                  placeholder="Next-of-kin name & phone"
+                  className="w-full h-11 bg-[#F8FAF5] focus:bg-white border border-[#1D3B23]/15 focus:border-[#1D3B23] rounded-xl px-3.5 text-xs text-[#111D12] font-semibold outline-none"
+                />
+              </div>
+
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Password</label>
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Password (Stored Encrypted)</label>
                   <button
                     type="button"
                     onClick={handleGeneratePassword}
@@ -729,7 +870,7 @@ export const HospitalAdminDashboard: React.FC = () => {
                   </button>
                 </div>
                 <input
-                  type="text"
+                  type="password"
                   required
                   value={newStaffPassword}
                   onChange={e => setNewStaffPassword(e.target.value)}
@@ -744,6 +885,182 @@ export const HospitalAdminDashboard: React.FC = () => {
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Issue &amp; Activate Credential</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal: Edit Staff Details, Status & Credentials */}
+      {editingCred && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingCred(null);
+          }}
+        >
+          <div
+            className="relative w-full max-w-lg bg-white rounded-3xl border border-[#1D3B23]/15 shadow-2xl p-6 sm:p-7 space-y-4 my-auto overflow-y-auto"
+            style={{ maxHeight: 'calc(100dvh - 32px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#1D3B23]/10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#1D3B23] text-white flex items-center justify-center">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-black text-[#0E1D11] text-base">Edit Staff Details &amp; Status</h3>
+                  <p className="text-[11px] text-[#2D4530]">{editingCred.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCred(null)}
+                className="text-[#2D4530] hover:text-[#111D12] font-black p-1.5 rounded-xl hover:bg-[#1D3B23]/5 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleEditCredSubmit} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Full Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={e => setEditName(e.target.value)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Employment Status</label>
+                  <select
+                    value={editStatus}
+                    onChange={e => setEditStatus(e.target.value as StaffAccountStatus)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-bold outline-none focus:border-[#1D3B23]"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="On Leave">On Leave</option>
+                    <option value="Suspended">Suspended (Login Blocked)</option>
+                    <option value="No More">No More / Former (Login Blocked)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Role / Sector</label>
+                  <select
+                    value={editRole}
+                    onChange={e => setEditRole(e.target.value as UserRole)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                  >
+                    <option value="owner">Hospital Owner</option>
+                    <option value="admin">Hospital Admin</option>
+                    <option value="doctor">Doctor</option>
+                    <option value="nurse">Staff Nurse</option>
+                    <option value="receptionist">Front Desk</option>
+                    <option value="pharmacist">Pharmacist</option>
+                    <option value="lab_tech">Lab Technologist</option>
+                    <option value="accountant">Accountant</option>
+                    {customRoles?.map(cr => (
+                      <option key={cr.id} value={cr.id}>{cr.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Department / Room</label>
+                  <input
+                    type="text"
+                    value={editDept}
+                    onChange={e => setEditDept(e.target.value)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Login Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={editEmail}
+                    onChange={e => setEditEmail(e.target.value)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-mono font-semibold outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Phone Number</label>
+                  <input
+                    type="text"
+                    value={editPhone}
+                    onChange={e => setEditPhone(e.target.value)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase">Residential Address (Where They Live)</label>
+                <input
+                  type="text"
+                  value={editAddress}
+                  onChange={e => setEditAddress(e.target.value)}
+                  className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Qualification</label>
+                  <input
+                    type="text"
+                    value={editQualification}
+                    onChange={e => setEditQualification(e.target.value)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase">Emergency Contact</label>
+                  <input
+                    type="text"
+                    value={editEmergency}
+                    onChange={e => setEditEmergency(e.target.value)}
+                    className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-semibold outline-none focus:border-[#1D3B23]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#111D12] uppercase">New Password (Optional, Encrypted)</label>
+                <input
+                  type="password"
+                  value={editNewPassword}
+                  onChange={e => setEditNewPassword(e.target.value)}
+                  placeholder="Leave blank to keep existing encrypted password"
+                  className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-mono font-semibold outline-none focus:border-[#1D3B23]"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingCred(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-[#1D3B23]/15 text-xs font-bold text-[#2D4530] hover:bg-[#1D3B23]/5 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Save Staff Changes
                 </button>
               </div>
             </form>
