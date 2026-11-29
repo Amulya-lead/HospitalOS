@@ -746,7 +746,8 @@ export const BillingFinancials: React.FC = () => {
                             ]),
                             footerNote: `Total Amount: Rs.${Number(inv.totalAmount || 0).toLocaleString('en-IN')} | Paid: Rs.${Number(inv.paidAmount || 0).toLocaleString('en-IN')}`,
                             rawPhone: pat?.phone,
-                            filename: `Invoice_${inv.id}.pdf`
+                            filename: `Invoice_${inv.id}.pdf`,
+                            tenantId: currentTenant?.id
                           });
                         }}
                         className="flex-1 py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
@@ -1153,7 +1154,8 @@ export const BillingFinancials: React.FC = () => {
                         ['Total Amount Verified', `Rs.${noDuePatient.totalPaid.toLocaleString('en-IN')}`]
                       ],
                       rawPhone: pat?.phone,
-                      filename: `NoDue_${noDuePatient.patientId}.pdf`
+                      filename: `NoDue_${noDuePatient.patientId}.pdf`,
+                      tenantId: currentTenant?.id
                     });
                   }}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 cursor-pointer"

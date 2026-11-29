@@ -1470,7 +1470,8 @@ export const DoctorManagement: React.FC = () => {
                       ]),
                       footerNote: `Advice: ${viewingPrescription.dietaryAdvice || '—'} | Follow-up: ${viewingPrescription.followUp || '—'}`,
                       rawPhone: pat?.phone,
-                      filename: `Prescription_${viewingPrescription.id}.pdf`
+                      filename: `Prescription_${viewingPrescription.id}.pdf`,
+                      tenantId: currentTenant?.id
                     });
                   }}
                   className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"

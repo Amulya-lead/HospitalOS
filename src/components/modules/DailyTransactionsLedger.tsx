@@ -1094,7 +1094,8 @@ export const DailyTransactionsLedger: React.FC = () => {
                     ]),
                     footerNote: `Total Paid: Rs.${Number(viewReceiptInv.totalAmount || 0).toLocaleString('en-IN')}`,
                     rawPhone: pat?.phone,
-                    filename: `Receipt_${viewReceiptInv.id}.pdf`
+                    filename: `Receipt_${viewReceiptInv.id}.pdf`,
+                    tenantId: currentTenant?.id
                   });
                 }}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"

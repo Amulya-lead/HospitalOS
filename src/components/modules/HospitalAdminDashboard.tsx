@@ -43,6 +43,7 @@ import { ALL_AVAILABLE_MODULES } from '../../lib/dynamicGovernance';
 import { getSuspiciousActivities, SuspiciousActivityEntry } from '../../lib/securityAudit';
 import { ChatMessageItem, formatDuration, loadChatMessages } from '../../lib/chatStore';
 import { printTabularReport } from '../../lib/printTabular';
+import { loadWhatsAppApiConfig, saveWhatsAppApiConfig, WhatsAppApiConfig } from '../../lib/pdfGenerator';
 import {
   getLocalCredentials,
   addLocalCredential,
@@ -134,6 +135,9 @@ export const HospitalAdminDashboard: React.FC = () => {
     loadChatMessages(currentTenant?.id || '')
   );
   const [chatMonitorSearch, setChatMonitorSearch] = useState('');
+  const [waConfig, setWaConfig] = useState<WhatsAppApiConfig>(() =>
+    loadWhatsAppApiConfig(currentTenant?.id || '')
+  );
 
   useEffect(() => {
     syncSharedDb().then(() => setRefreshKey(k => k + 1));
@@ -1043,6 +1047,107 @@ export const HospitalAdminDashboard: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* WhatsApp PDF Gateway Settings (1-Click Direct PDF Delivery) */}
+      <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-[#CBD6BA] shadow-sm p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#CBD6BA]/60 pb-3">
+          <div>
+            <h2 className="font-display font-black text-base text-[#0E1D11]">
+              WhatsApp Direct PDF Gateway Settings
+            </h2>
+            <p className="text-xs text-[#2D4530] mt-0.5">
+              Connect Meta WhatsApp Cloud API or UltraMsg so Rx, Lab, and Billing PDFs are sent directly to patients&apos; WhatsApp in 1 click.
+            </p>
+          </div>
+          <span className={`px-3 py-1 rounded-full text-[11px] font-black border self-start sm:self-auto ${
+            waConfig.provider !== 'none'
+              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+              : 'bg-stone-100 text-stone-700 border-stone-300'
+          }`}>
+            {waConfig.provider === 'meta_cloud'
+              ? 'Meta Cloud API Active'
+              : waConfig.provider === 'ultramsg'
+              ? 'UltraMsg Active'
+              : 'Not Configured'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block font-bold text-[#111D12] mb-1">Provider</label>
+            <select
+              value={waConfig.provider}
+              onChange={e => setWaConfig({ ...waConfig, provider: e.target.value as WhatsAppApiConfig['provider'] })}
+              className="w-full h-10 px-3 rounded-xl border border-[#CBD6BA] bg-[#FAFBF6] font-bold"
+            >
+              <option value="none">Not Configured (Supabase Storage Fallback)</option>
+              <option value="meta_cloud">Meta WhatsApp Cloud API</option>
+              <option value="ultramsg">UltraMsg WhatsApp Gateway</option>
+            </select>
+          </div>
+
+          {waConfig.provider === 'meta_cloud' && (
+            <>
+              <div>
+                <label className="block font-bold text-[#111D12] mb-1">Phone Number ID</label>
+                <input
+                  value={waConfig.phoneNumberId || ''}
+                  onChange={e => setWaConfig({ ...waConfig, phoneNumberId: e.target.value })}
+                  placeholder="e.g. 123456789012345"
+                  className="w-full h-10 px-3 rounded-xl border border-[#CBD6BA] bg-[#FAFBF6] font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[#111D12] mb-1">Permanent Access Token</label>
+                <input
+                  type="password"
+                  value={waConfig.accessToken || ''}
+                  onChange={e => setWaConfig({ ...waConfig, accessToken: e.target.value })}
+                  placeholder="EAA..."
+                  className="w-full h-10 px-3 rounded-xl border border-[#CBD6BA] bg-[#FAFBF6] font-mono"
+                />
+              </div>
+            </>
+          )}
+
+          {waConfig.provider === 'ultramsg' && (
+            <>
+              <div>
+                <label className="block font-bold text-[#111D12] mb-1">UltraMsg Instance ID</label>
+                <input
+                  value={waConfig.instanceId || ''}
+                  onChange={e => setWaConfig({ ...waConfig, instanceId: e.target.value })}
+                  placeholder="instance12345"
+                  className="w-full h-10 px-3 rounded-xl border border-[#CBD6BA] bg-[#FAFBF6] font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[#111D12] mb-1">UltraMsg Token</label>
+                <input
+                  type="password"
+                  value={waConfig.ultraToken || ''}
+                  onChange={e => setWaConfig({ ...waConfig, ultraToken: e.target.value })}
+                  placeholder="Token..."
+                  className="w-full h-10 px-3 rounded-xl border border-[#CBD6BA] bg-[#FAFBF6] font-mono"
+                />
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              saveWhatsAppApiConfig(currentTenant?.id || '', waConfig);
+              showToast('Saved WhatsApp PDF Gateway settings.');
+            }}
+            className="px-5 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#132817] text-white text-xs font-black cursor-pointer"
+          >
+            Save WhatsApp Settings
+          </button>
+        </div>
+      </div>
 
       {/* Modal: Issue Sector Credential */}
       {isCreateModalOpen && createPortal(

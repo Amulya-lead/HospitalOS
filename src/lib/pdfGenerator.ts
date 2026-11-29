@@ -1,3 +1,5 @@
+import { getSupabaseClient } from './supabase';
+
 export interface PdfColumn {
   label: string;
   widthPct: number;
@@ -239,36 +241,153 @@ export function downloadPdfBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+export interface WhatsAppApiConfig {
+  provider: 'none' | 'meta_cloud' | 'ultramsg';
+  phoneNumberId?: string;
+  accessToken?: string;
+  instanceId?: string;
+  ultraToken?: string;
+}
+
+export function loadWhatsAppApiConfig(tenantId: string): WhatsAppApiConfig {
+  try {
+    const raw = localStorage.getItem(`hospitalos_whatsapp_api__${tenantId || 'default'}`);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { provider: 'none' };
+}
+
+export function saveWhatsAppApiConfig(tenantId: string, cfg: WhatsAppApiConfig): void {
+  try {
+    localStorage.setItem(`hospitalos_whatsapp_api__${tenantId || 'default'}`, JSON.stringify(cfg));
+  } catch {}
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      resolve(res.includes(',') ? res.split(',')[1] : res);
+    };
+    reader.onerror = () => reject(new Error('Failed to encode PDF'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function sharePdfToWhatsApp(
-  opts: PdfReportOptions & { rawPhone?: string; filename: string }
-): Promise<'downloaded_and_opened'> {
+  opts: PdfReportOptions & { rawPhone?: string; filename: string; tenantId?: string }
+): Promise<'sent_via_api' | 'opened_pdf_link' | 'needs_setup'> {
   const blob = generateTabularPdfBlob(opts);
   const safeName = opts.filename.endsWith('.pdf') ? opts.filename : `${opts.filename}.pdf`;
-
-  downloadPdfBlob(blob, safeName);
   const digits = (opts.rawPhone || '').replace(/\D/g, '');
   const waNumber = digits.length === 10 ? `91${digits}` : digits;
 
-  const metaLines = (opts.metaPairs || []).map(([k, v]) => `${k}: ${v}`).join('\n');
-  const rowLines = opts.rows
-    .slice(0, 15)
-    .map(r => `• ${r.filter(c => String(c ?? '').trim() !== '').join(' | ')}`)
-    .join('\n');
-  const summaryText = [
-    `*${opts.hospitalName}*`,
-    `*${opts.title}*`,
-    opts.subtitle ? opts.subtitle : '',
-    metaLines,
-    rowLines ? `\n${rowLines}` : '',
-    opts.footerNote ? `\n${opts.footerNote}` : '',
-    `\n(PDF saved: ${safeName})`
-  ]
-    .filter(Boolean)
-    .join('\n');
+  if (!waNumber) {
+    alert('No WhatsApp phone number is recorded for this patient. Please add a phone number to the patient profile first.');
+    return 'needs_setup';
+  }
 
-  const waUrl = waNumber
-    ? `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(summaryText)}`
-    : `https://web.whatsapp.com/send?text=${encodeURIComponent(summaryText)}`;
-  window.open(waUrl, '_blank', 'noopener,noreferrer');
-  return 'downloaded_and_opened';
+  const cfg = loadWhatsAppApiConfig(opts.tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default');
+
+  // 1. Direct 1-click PDF delivery via Meta WhatsApp Cloud API
+  if (cfg.provider === 'meta_cloud' && cfg.phoneNumberId && cfg.accessToken) {
+    try {
+      const form = new FormData();
+      form.append('messaging_product', 'whatsapp');
+      form.append('type', 'application/pdf');
+      form.append('file', new File([blob], safeName, { type: 'application/pdf' }));
+
+      const uploadRes = await fetch(`https://graph.facebook.com/v19.0/${cfg.phoneNumberId}/media`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cfg.accessToken}` },
+        body: form
+      });
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok || !uploadData.id) {
+        throw new Error(uploadData?.error?.message || 'Media upload failed');
+      }
+
+      const msgRes = await fetch(`https://graph.facebook.com/v19.0/${cfg.phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: waNumber,
+          type: 'document',
+          document: {
+            id: uploadData.id,
+            filename: safeName
+          }
+        })
+      });
+      if (!msgRes.ok) {
+        const err = await msgRes.json();
+        throw new Error(err?.error?.message || 'Message send failed');
+      }
+      alert(`PDF "${safeName}" sent directly to +${waNumber} on WhatsApp!`);
+      return 'sent_via_api';
+    } catch (err: any) {
+      alert(`WhatsApp API error: ${err?.message || 'Failed to send PDF'}`);
+      return 'needs_setup';
+    }
+  }
+
+  // 2. Direct 1-click PDF delivery via UltraMsg
+  if (cfg.provider === 'ultramsg' && cfg.instanceId && cfg.ultraToken) {
+    try {
+      const base64 = await blobToBase64(blob);
+      const body = new URLSearchParams({
+        token: cfg.ultraToken,
+        to: `+${waNumber}`,
+        filename: safeName,
+        document: base64
+      });
+      const res = await fetch(`https://api.ultramsg.com/${cfg.instanceId}/messages/document`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body
+      });
+      if (!res.ok) throw new Error('UltraMsg send failed');
+      alert(`PDF "${safeName}" sent directly to +${waNumber} on WhatsApp!`);
+      return 'sent_via_api';
+    } catch (err: any) {
+      alert(`UltraMsg API error: ${err?.message || 'Failed to send PDF'}`);
+      return 'needs_setup';
+    }
+  }
+
+  // 3. Try Supabase Storage public PDF URL (sends only the PDF link, no local download & no text summary)
+  const sb = getSupabaseClient();
+  if (sb) {
+    try {
+      const path = `${opts.tenantId || 'hospital'}/${Date.now()}_${safeName}`;
+      const { error } = await sb.storage.from('hospital-pdfs').upload(path, blob, {
+        contentType: 'application/pdf',
+        upsert: true
+      });
+      if (!error) {
+        const { data } = sb.storage.from('hospital-pdfs').getPublicUrl(path);
+        if (data?.publicUrl) {
+          window.open(
+            `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(data.publicUrl)}`,
+            '_blank',
+            'noopener,noreferrer'
+          );
+          return 'opened_pdf_link';
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Explain clearly: WhatsApp Web URLs cannot attach local PDF files without WhatsApp API or Storage bucket
+  alert(
+    `WhatsApp Web links cannot attach local PDF files directly.\n\n` +
+    `To send "${safeName}" directly to +${waNumber} in 1 click without downloading:\n` +
+    `• Go to Director Portal → WhatsApp PDF Gateway Settings and enter your Meta WhatsApp Cloud API or UltraMsg credentials.`
+  );
+  return 'needs_setup';
 }

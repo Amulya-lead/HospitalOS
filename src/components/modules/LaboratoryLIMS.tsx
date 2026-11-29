@@ -147,7 +147,8 @@ export const LaboratoryLIMS: React.FC = () => {
       ]),
       footerNote: `Analyzed By: ${test.technicianName || 'Lab Technician'}`,
       rawPhone: pat?.phone,
-      filename: `Lab_Report_${test.barcode}.pdf`
+      filename: `Lab_Report_${test.barcode}.pdf`,
+      tenantId: currentTenant?.id
     });
   };
 
