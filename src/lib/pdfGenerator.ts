@@ -241,27 +241,16 @@ export function downloadPdfBlob(blob: Blob, filename: string): void {
 
 export async function sharePdfToWhatsApp(
   opts: PdfReportOptions & { rawPhone?: string; filename: string }
-): Promise<'shared' | 'downloaded_and_opened'> {
+): Promise<'downloaded_and_opened'> {
   const blob = generateTabularPdfBlob(opts);
   const safeName = opts.filename.endsWith('.pdf') ? opts.filename : `${opts.filename}.pdf`;
-
-  try {
-    const file = new File([blob], safeName, { type: 'application/pdf' });
-    if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({
-        files: [file],
-        title: opts.title
-      });
-      return 'shared';
-    }
-  } catch {
-    // Fallback to download + open WhatsApp chat
-  }
 
   downloadPdfBlob(blob, safeName);
   const digits = (opts.rawPhone || '').replace(/\D/g, '');
   const waNumber = digits.length === 10 ? `91${digits}` : digits;
-  const waUrl = waNumber ? `https://wa.me/${waNumber}` : 'https://wa.me/';
+  const waUrl = waNumber
+    ? `https://web.whatsapp.com/send?phone=${waNumber}`
+    : 'https://web.whatsapp.com/';
   window.open(waUrl, '_blank', 'noopener,noreferrer');
   return 'downloaded_and_opened';
 }

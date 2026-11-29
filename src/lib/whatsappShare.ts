@@ -7,7 +7,7 @@ export function formatWhatsAppNumber(rawPhone?: string): string {
 export function openWhatsAppWithText(rawPhone: string | undefined, message: string): void {
   const waNumber = formatWhatsAppNumber(rawPhone);
   const url = waNumber
-    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
-    : `https://wa.me/?text=${encodeURIComponent(message)}`;
+    ? `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(message)}`
+    : `https://web.whatsapp.com/send?text=${encodeURIComponent(message)}`;
   window.open(url, '_blank', 'noopener,noreferrer');
 }
