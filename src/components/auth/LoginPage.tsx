@@ -209,13 +209,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-white/90 border border-[#789575]/25 shadow-xs backdrop-blur-md">
             <BrandLogo variant="light" size="md" subtitle="Hospital Operating System" />
           </div>
-          <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 border border-[#789575]/30 shadow-xs backdrop-blur-md">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4ADE80] opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#16A34A]" />
-            </span>
-            <span className="text-[10.5px] font-bold text-[#14301B]">Multi-Hospital Cluster Online</span>
-          </div>
+
         </div>
 
         <button

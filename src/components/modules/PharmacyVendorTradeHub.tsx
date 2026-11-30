@@ -479,15 +479,6 @@ export const PharmacyVendorTradeHub: React.FC = () => {
       <div className="p-4 rounded-2xl bg-white border border-[#CBD6BA] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => setActiveTab('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
-              activeTab === 'all' ? 'bg-[#1D3B23] text-white shadow-sm' : 'bg-[#F5F8ED] text-[#2D4530] hover:bg-[#E5E8CE]'
-            }`}
-          >
-            <Receipt className="w-3.5 h-3.5" />
-            <span>Sales &amp; Purchases ({sales.length + purchases.length})</span>
-          </button>
-          <button
             onClick={() => setActiveTab('purchases')}
             className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
               activeTab === 'purchases' ? 'bg-[#1D3B23] text-white shadow-sm' : 'bg-[#F5F8ED] text-[#2D4530] hover:bg-[#E5E8CE]'

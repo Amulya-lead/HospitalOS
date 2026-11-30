@@ -149,25 +149,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateAdminLogin }) => {
 
       {/* Top Navigation Bar */}
       <header className="relative z-20 flex items-center justify-between px-5 py-4 md:px-12 md:py-6 luxe-anim-down">
-        <div
-          className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full border shadow-[0_8px_24px_rgba(11,36,22,0.05)] text-[12.5px] font-semibold text-[#164028] tracking-wide"
-          style={{
-            background: 'rgba(255, 255, 255, 0.68)',
-            backdropFilter: 'blur(16px)',
-            borderColor: 'rgba(255, 255, 255, 0.85)'
-          }}
-        >
-          <span className="luxe-pulse-dot relative w-2 h-2 rounded-full bg-[#10b981]" />
-          <span className="truncate max-w-[200px] sm:max-w-none">Hospital Network Synced &bull; 99.998% Uptime</span>
-        </div>
 
-        <button
-          onClick={onNavigateAdminLogin}
-          className="px-4 py-2 rounded-full border border-[#c5a059]/35 bg-white/55 hover:bg-white hover:border-[#c5a059] backdrop-blur-md text-[12.5px] font-semibold text-[#0b2416] inline-flex items-center gap-2 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_10px_25px_rgba(197,160,89,0.18)]"
-        >
-          <Crown className="w-3.5 h-3.5 text-[#c5a059]" />
-          <span>Enterprise SSO</span>
-        </button>
       </header>
 
       {/* Center Hero Stage */}

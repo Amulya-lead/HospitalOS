@@ -329,8 +329,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       label: 'Purchases',
       sublabel: 'Sales & Purchase History',
       icon: Receipt,
-      badge: 'Sales & Purchases',
-      badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
       id: 'lims',
