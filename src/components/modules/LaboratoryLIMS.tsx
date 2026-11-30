@@ -32,7 +32,7 @@ import {
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { LabTestOrder, LabTestStatus } from '../../types';
 import { InlineFormCustomizer } from '../common/InlineFormCustomizer';
-import { RealBarcodeSvg } from '../../lib/barcodeSvg';
+import { RealBarcodeSvg, DualSpecimenCode } from '../../lib/barcodeSvg';
 import { sharePdfToWhatsApp } from '../../lib/pdfGenerator';
 import { printTabularReport } from '../../lib/printTabular';
 
@@ -1225,10 +1225,9 @@ export const LaboratoryLIMS: React.FC = () => {
                   <p className="text-[11px] font-semibold text-hospital-900 mt-1">{activeTest.testName}</p>
                 </div>
 
-                {/* Real Data-Driven SVG Barcode */}
-                <div className="pt-2 text-center">
-                  <RealBarcodeSvg code={activeTest.barcode} height={44} className="w-full" />
-                  <p className="font-mono text-xs font-bold text-hospital-950 tracking-widest mt-1">{activeTest.barcode}</p>
+                {/* Dual Barcode + High-Speed QR Code */}
+                <div className="pt-2">
+                  <DualSpecimenCode code={activeTest.barcode} barcodeHeight={38} qrSize={56} />
                 </div>
 
                 <div className="pt-1 border-t border-hospital-50 text-[9px] text-hospital-700 font-medium flex items-center justify-between">
@@ -1288,9 +1287,8 @@ export const LaboratoryLIMS: React.FC = () => {
                     <ShieldCheck className="w-3 h-3 text-hospital-600" />
                     <span>NABL ISO 15189 Certified</span>
                   </span>
-                  <div className="mt-1.5 p-1.5 bg-white border border-[#CBD6BA] rounded-xl shadow-2xs max-w-[190px]">
-                    <RealBarcodeSvg code={activeTest.barcode} height={38} className="w-full" />
-                    <p className="text-[10px] font-mono text-hospital-950 font-black text-center tracking-wider mt-0.5">{activeTest.barcode}</p>
+                  <div className="mt-1.5 max-w-[260px]">
+                    <DualSpecimenCode code={activeTest.barcode} barcodeHeight={32} qrSize={52} />
                   </div>
                 </div>
               </div>
