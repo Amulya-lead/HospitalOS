@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ScanLine, Camera, RefreshCw, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
+import { X, ScanLine, Camera, RefreshCw, AlertCircle, CheckCircle2, ArrowRight, Upload, Image as ImageIcon } from 'lucide-react';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
-import { NotFoundException } from '@zxing/library';
+import { NotFoundException, DecodeHintType, BarcodeFormat } from '@zxing/library';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 
 interface ScanResult {
@@ -22,6 +22,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   const { labTests, patients, pharmacyItems, setActiveModule } = useHospitalOS();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -29,9 +30,26 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   const [selectedCamera, setSelectedCamera] = useState<string>('');
   const [flash, setFlash] = useState(false);
   const [manualCode, setManualCode] = useState('');
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+
+  const scannerHints = useMemo(() => {
+    const hints = new Map();
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+      BarcodeFormat.CODE_128,
+      BarcodeFormat.CODE_39,
+      BarcodeFormat.QR_CODE,
+      BarcodeFormat.EAN_13,
+      BarcodeFormat.EAN_8,
+      BarcodeFormat.UPC_A,
+      BarcodeFormat.DATA_MATRIX
+    ]);
+    return hints;
+  }, []);
 
   const resolveCode = useCallback((code: string): ScanResult => {
-    const c = code.trim().toUpperCase();
+    const raw = code.trim();
+    const c = raw.toUpperCase();
 
     // Lab test match
     const lab = labTests?.find(t =>
@@ -43,7 +61,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     if (lab) {
       return {
         type: 'lab',
-        code,
+        code: raw,
         label: `🔬 Lab Test Specimen — ${lab.testName}`,
         targetModule: 'lims',
         details: {
@@ -52,7 +70,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
           'Status': lab.status || '—',
           'Ordered By': lab.orderedByDoctor || '—',
           'Sample Type': lab.sampleType || '—',
-          'Barcode': lab.barcode || code,
+          'Barcode': lab.barcode || raw,
         }
       };
     }
@@ -61,12 +79,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     const patient = patients?.find(p =>
       p.id?.toUpperCase() === c ||
       p.abhaId?.toUpperCase() === c ||
-      p.phone?.replace(/\s/g, '') === code.replace(/\s/g, '')
+      p.phone?.replace(/\s/g, '') === raw.replace(/\s/g, '')
     );
     if (patient) {
       return {
         type: 'patient',
-        code,
+        code: raw,
         label: `🏥 Patient Profile — ${patient.name}`,
         targetModule: 'patients',
         details: {
@@ -89,7 +107,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     if (drug) {
       return {
         type: 'pharmacy',
-        code,
+        code: raw,
         label: `💊 Medication — ${drug.name}`,
         targetModule: 'pharmacy',
         details: {
@@ -105,9 +123,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
 
     return {
       type: 'unknown',
-      code,
+      code: raw,
       label: `📦 Barcode Detected`,
-      details: { 'Scanned Value': code }
+      details: { 'Scanned Value': raw }
     };
   }, [labTests, patients, pharmacyItems]);
 
@@ -128,7 +146,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     stopCamera();
 
     try {
-      const reader = new BrowserMultiFormatReader();
+      const reader = new BrowserMultiFormatReader(scannerHints);
 
       // List video devices
       const devices = await BrowserMultiFormatReader.listVideoInputDevices();
@@ -139,7 +157,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
         devices[0]?.deviceId;
 
       if (!target && devices.length === 0) {
-        setError('No video capture camera detected. You can type/paste a barcode below.');
+        setError('No camera detected. You can upload a photo of the barcode or type it below.');
         return;
       }
 
@@ -159,7 +177,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
               setResult(resolveCode(scanned));
               stopCamera();
             } else if (err && !(err instanceof NotFoundException)) {
-              // Ignore not found per-frame exceptions
+              // Ignore per-frame not found
             }
           }
         );
@@ -168,13 +186,50 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes('Permission') || msg.includes('NotAllowed')) {
-        setError('Camera access denied. Please grant camera permissions in your browser or enter barcode manually below.');
+        setError('Camera permission denied. Click "Upload Photo" below to scan a photo file instead.');
       } else {
-        setError(`Camera initializing: ${msg}`);
+        setError(`Camera status: ${msg}`);
       }
       setScanning(false);
     }
-  }, [resolveCode, stopCamera]);
+  }, [resolveCode, stopCamera, scannerHints]);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsProcessingPhoto(true);
+    setError(null);
+
+    try {
+      const reader = new BrowserMultiFormatReader(scannerHints);
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.src = objectUrl;
+
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Image failed to load'));
+      });
+
+      const res = await reader.decodeFromImageElement(img);
+      URL.revokeObjectURL(objectUrl);
+
+      if (res) {
+        setFlash(true);
+        setTimeout(() => setFlash(false), 400);
+        setResult(resolveCode(res.getText()));
+        stopCamera();
+      } else {
+        setError('No barcode could be read from this photo. Try moving closer or type barcode manually.');
+      }
+    } catch {
+      setError('Could not decode barcode from this photo. Make sure the bars are in focus, or enter code manually below.');
+    } finally {
+      setIsProcessingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   useEffect(() => {
     if (open) {
@@ -215,10 +270,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   return createPortal(
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.75)' }}
+      style={{ backgroundColor: 'rgba(0,0,0,0.78)' }}
       onClick={e => { if (e.target === e.currentTarget) { stopCamera(); onClose(); } }}
     >
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8DC] bg-gradient-to-r from-[#1D3B23] to-[#2D5436]">
           <div className="flex items-center gap-2.5 text-white">
@@ -261,16 +316,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 ].map((cls, i) => (
                   <span key={i} className={`absolute w-6 h-6 border-emerald-400 ${cls}`} />
                 ))}
-                {/* Scanning laser animation */}
+                {/* Laser animation */}
                 <div className="absolute inset-x-2 top-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-bounce opacity-90 shadow-[0_0_8px_#34d399]" />
                 <span className="absolute bottom-2 inset-x-0 text-center font-mono text-[10px] font-bold text-white drop-shadow-md">
-                  Align Barcode Inside Box
+                  Hold Barcode 6–8 Inches Away
                 </span>
               </div>
             </div>
           )}
 
-          {/* Flash animation on hit */}
+          {/* Flash animation */}
           {flash && <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />}
 
           {/* Standby state */}
@@ -280,10 +335,28 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
               <p className="text-xs font-semibold">Starting camera feed…</p>
             </div>
           )}
+
+          {/* Processing Photo state */}
+          {isProcessingPhoto && (
+            <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-white gap-2 z-20">
+              <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
+              <p className="text-xs font-bold">Scanning photo barcode…</p>
+            </div>
+          )}
         </div>
 
         {/* Content & Controls Area */}
         <div className="p-4 space-y-3 overflow-y-auto">
+          {/* Scanning Tip Banner */}
+          {!result && (
+            <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px] text-[#1D3B23] flex items-center gap-2">
+              <span className="text-base">💡</span>
+              <p className="font-medium leading-tight">
+                <strong>Scanning from phone?</strong> Lower phone screen brightness slightly to reduce reflection &amp; hold steady. Or use <strong>Upload Photo</strong> below!
+              </p>
+            </div>
+          )}
+
           {/* Camera switcher */}
           {cameras.length > 1 && !result && (
             <div className="flex items-center gap-2">
@@ -302,12 +375,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             </div>
           )}
 
-          {/* Camera error message */}
+          {/* Camera notice */}
           {error && (
             <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200">
               <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
               <div className="text-xs text-amber-800">
-                <p className="font-bold">Camera Notice</p>
+                <p className="font-bold">Notice</p>
                 <p className="text-[11px] mt-0.5">{error}</p>
               </div>
             </div>
@@ -356,8 +429,40 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             </div>
           )}
 
+          {/* Photo File Upload Trigger + Camera Restart Controls */}
+          <div className="flex gap-2 pt-1">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhotoUpload}
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex-1 py-2 px-3 rounded-xl bg-[#FAFBF6] hover:bg-[#EEF2E6] border border-[#CBD6BA] text-[#1D3B23] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs"
+            >
+              <Upload className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Upload Barcode Photo</span>
+            </button>
+
+            {!result && (
+              <button
+                type="button"
+                onClick={() => startScanner(selectedCamera)}
+                disabled={scanning}
+                className="py-2 px-3 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{scanning ? 'Camera Live' : 'Start Camera'}</span>
+              </button>
+            )}
+          </div>
+
           {/* Manual Barcode Entry Fallback Form */}
-          <form onSubmit={handleManualLookup} className="space-y-2 pt-1 border-t border-[#E2E8DC]">
+          <form onSubmit={handleManualLookup} className="space-y-2 pt-2 border-t border-[#E2E8DC]">
             <label className="block text-[10.5px] font-bold text-[#2D4530] uppercase tracking-wider">
               Manual Barcode / Quick Lookup
             </label>
@@ -366,7 +471,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 type="text"
                 value={manualCode}
                 onChange={e => setManualCode(e.target.value)}
-                placeholder="e.g. LAB-2026-..., PT-..., or medication batch"
+                placeholder="e.g. BAR-123456, PT-2026-..., or drug batch"
                 className="flex-1 px-3 py-2 rounded-xl bg-[#F8FAF6] border border-[#DCE4D6] focus:border-[#1D3B23] font-mono text-xs font-bold text-[#111D12] focus:outline-none"
               />
               <button
@@ -403,22 +508,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
           )}
 
           {/* Modal bottom actions */}
-          <div className="flex gap-2 pt-1">
-            {!result && (
-              <button
-                type="button"
-                onClick={() => startScanner(selectedCamera)}
-                disabled={scanning}
-                className="flex-1 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                {scanning ? 'Camera Live' : 'Restart Camera'}
-              </button>
-            )}
+          <div className="flex justify-end pt-1">
             <button
               type="button"
               onClick={() => { stopCamera(); onClose(); }}
-              className="px-4 py-2 rounded-xl border border-[#DCE4D6] text-[#2D4530] text-xs font-bold hover:bg-[#F4F7EE] transition cursor-pointer"
+              className="px-5 py-2 rounded-xl border border-[#DCE4D6] text-[#2D4530] text-xs font-bold hover:bg-[#F4F7EE] transition cursor-pointer"
             >
               Close
             </button>

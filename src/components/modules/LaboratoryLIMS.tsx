@@ -1283,12 +1283,15 @@ export const LaboratoryLIMS: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="text-right">
+                <div className="text-right flex flex-col items-end">
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-hospital-50 text-hospital-800 text-[10px] font-bold border border-hospital-200">
                     <ShieldCheck className="w-3 h-3 text-hospital-600" />
                     <span>NABL ISO 15189 Certified</span>
                   </span>
-                  <p className="text-[10px] font-mono text-hospital-800 font-semibold mt-1">Barcode: {activeTest.barcode}</p>
+                  <div className="mt-1.5 p-1.5 bg-white border border-[#CBD6BA] rounded-xl shadow-2xs max-w-[190px]">
+                    <RealBarcodeSvg code={activeTest.barcode} height={38} className="w-full" />
+                    <p className="text-[10px] font-mono text-hospital-950 font-black text-center tracking-wider mt-0.5">{activeTest.barcode}</p>
+                  </div>
                 </div>
               </div>
 
