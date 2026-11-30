@@ -487,16 +487,6 @@ export const LaboratoryLIMS: React.FC = () => {
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center gap-2.5 flex-shrink-0">
-          <button
-            onClick={() => {
-              setScannedBarcodeInput('');
-              setIsScannerModalOpen(true);
-            }}
-            className="px-4 py-2.5 rounded-full bg-white text-[#1D3B23] hover:bg-[#E5E8CE] font-extrabold text-xs inline-flex items-center gap-2 shadow-xl transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
-          >
-            <ScanLine className="w-4 h-4 text-emerald-700" />
-            <span>Scan Barcode</span>
-          </button>
 
           <button
             onClick={() => setIsNewOrderModalOpen(true)}

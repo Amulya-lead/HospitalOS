@@ -78,6 +78,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "clsx": "^2.1.1",
     "electron-updater": "^6.8.11",
     "lucide-react": "^1.16.0",

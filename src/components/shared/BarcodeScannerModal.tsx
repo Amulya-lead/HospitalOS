@@ -1,0 +1,431 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { X, ScanLine, Camera, RefreshCw, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
+import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
+import { NotFoundException } from '@zxing/library';
+import { useHospitalOS } from '../../context/HospitalOSContext';
+
+interface ScanResult {
+  type: 'lab' | 'patient' | 'pharmacy' | 'unknown';
+  code: string;
+  label: string;
+  details: Record<string, string>;
+  targetModule?: 'lims' | 'patients' | 'pharmacy';
+}
+
+interface BarcodeScannerModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, onClose }) => {
+  const { labTests, patients, pharmacyItems, setActiveModule } = useHospitalOS();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const controlsRef = useRef<IScannerControls | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ScanResult | null>(null);
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [selectedCamera, setSelectedCamera] = useState<string>('');
+  const [flash, setFlash] = useState(false);
+  const [manualCode, setManualCode] = useState('');
+
+  const resolveCode = useCallback((code: string): ScanResult => {
+    const c = code.trim().toUpperCase();
+
+    // Lab test match
+    const lab = labTests?.find(t =>
+      t.barcode?.toUpperCase() === c ||
+      t.id?.toUpperCase() === c ||
+      c.includes(t.id?.toUpperCase() || '__NOMATCH__') ||
+      c.includes(t.barcode?.toUpperCase() || '__NOMATCH__')
+    );
+    if (lab) {
+      return {
+        type: 'lab',
+        code,
+        label: `🔬 Lab Test Specimen — ${lab.testName}`,
+        targetModule: 'lims',
+        details: {
+          'Test ID': lab.id,
+          'Patient': lab.patientName || '—',
+          'Status': lab.status || '—',
+          'Ordered By': lab.orderedByDoctor || '—',
+          'Sample Type': lab.sampleType || '—',
+          'Barcode': lab.barcode || code,
+        }
+      };
+    }
+
+    // Patient match (by ID, ABHA or phone)
+    const patient = patients?.find(p =>
+      p.id?.toUpperCase() === c ||
+      p.abhaId?.toUpperCase() === c ||
+      p.phone?.replace(/\s/g, '') === code.replace(/\s/g, '')
+    );
+    if (patient) {
+      return {
+        type: 'patient',
+        code,
+        label: `🏥 Patient Profile — ${patient.name}`,
+        targetModule: 'patients',
+        details: {
+          'Patient ID': patient.id,
+          'Name': patient.name || '—',
+          'Age / Gender': `${patient.age || '—'} / ${patient.gender || '—'}`,
+          'Blood Group': patient.bloodGroup || '—',
+          'Phone': patient.phone || '—',
+          'Ward / Bed': patient.ward || patient.assignedBed || '—',
+        }
+      };
+    }
+
+    // Pharmacy item match (by ID or batch)
+    const drug = pharmacyItems?.find(p =>
+      p.id?.toUpperCase() === c ||
+      p.batchNo?.toUpperCase() === c ||
+      p.name?.toUpperCase() === c
+    );
+    if (drug) {
+      return {
+        type: 'pharmacy',
+        code,
+        label: `💊 Medication — ${drug.name}`,
+        targetModule: 'pharmacy',
+        details: {
+          'Item ID': drug.id,
+          'Name': drug.name || '—',
+          'Category': drug.category || '—',
+          'Stock': `${drug.stockQty ?? '—'} units`,
+          'Batch': drug.batchNo || '—',
+          'Expiry': drug.expiryDate || '—',
+        }
+      };
+    }
+
+    return {
+      type: 'unknown',
+      code,
+      label: `📦 Barcode Detected`,
+      details: { 'Scanned Value': code }
+    };
+  }, [labTests, patients, pharmacyItems]);
+
+  const stopCamera = useCallback(() => {
+    if (controlsRef.current) {
+      try {
+        controlsRef.current.stop();
+      } catch {}
+      controlsRef.current = null;
+    }
+    setScanning(false);
+  }, []);
+
+  const startScanner = useCallback(async (deviceId?: string) => {
+    setError(null);
+    setResult(null);
+    setScanning(false);
+    stopCamera();
+
+    try {
+      const reader = new BrowserMultiFormatReader();
+
+      // List video devices
+      const devices = await BrowserMultiFormatReader.listVideoInputDevices();
+      setCameras(devices);
+
+      const target = deviceId ||
+        devices.find(d => /back|rear|environment/i.test(d.label))?.deviceId ||
+        devices[0]?.deviceId;
+
+      if (!target && devices.length === 0) {
+        setError('No video capture camera detected. You can type/paste a barcode below.');
+        return;
+      }
+
+      const activeDeviceId = target || undefined;
+      setSelectedCamera(activeDeviceId || '');
+      setScanning(true);
+
+      if (videoRef.current) {
+        const controls = await reader.decodeFromVideoDevice(
+          activeDeviceId,
+          videoRef.current,
+          (res, err) => {
+            if (res) {
+              const scanned = res.getText();
+              setFlash(true);
+              setTimeout(() => setFlash(false), 400);
+              setResult(resolveCode(scanned));
+              stopCamera();
+            } else if (err && !(err instanceof NotFoundException)) {
+              // Ignore not found per-frame exceptions
+            }
+          }
+        );
+        controlsRef.current = controls;
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes('Permission') || msg.includes('NotAllowed')) {
+        setError('Camera access denied. Please grant camera permissions in your browser or enter barcode manually below.');
+      } else {
+        setError(`Camera initializing: ${msg}`);
+      }
+      setScanning(false);
+    }
+  }, [resolveCode, stopCamera]);
+
+  useEffect(() => {
+    if (open) {
+      setResult(null);
+      setError(null);
+      setManualCode('');
+      startScanner();
+    } else {
+      stopCamera();
+    }
+    return () => { stopCamera(); };
+  }, [open, startScanner, stopCamera]);
+
+  if (!open) return null;
+
+  const handleManualLookup = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!manualCode.trim()) return;
+    stopCamera();
+    setResult(resolveCode(manualCode));
+  };
+
+  const handleNavigate = (mod?: 'lims' | 'patients' | 'pharmacy') => {
+    if (mod) {
+      setActiveModule(mod);
+    }
+    stopCamera();
+    onClose();
+  };
+
+  const typeColor = {
+    lab: 'bg-emerald-50 border-emerald-300 text-emerald-950',
+    patient: 'bg-blue-50 border-blue-300 text-blue-950',
+    pharmacy: 'bg-purple-50 border-purple-300 text-purple-950',
+    unknown: 'bg-amber-50 border-amber-300 text-amber-950',
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.75)' }}
+      onClick={e => { if (e.target === e.currentTarget) { stopCamera(); onClose(); } }}
+    >
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8DC] bg-gradient-to-r from-[#1D3B23] to-[#2D5436]">
+          <div className="flex items-center gap-2.5 text-white">
+            <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
+              <ScanLine className="w-4 h-4 text-emerald-300" />
+            </div>
+            <div>
+              <p className="font-black text-sm leading-tight text-white">Universal Barcode Scanner</p>
+              <p className="text-[10px] text-emerald-200 font-medium">Scan specimen barcodes, patient IDs, or medication batches</p>
+            </div>
+          </div>
+          <button
+            onClick={() => { stopCamera(); onClose(); }}
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Camera Viewfinder */}
+        <div className="relative bg-black h-56 sm:h-64 overflow-hidden flex-shrink-0">
+          <video
+            ref={videoRef}
+            className="w-full h-full object-cover"
+            autoPlay
+            playsInline
+            muted
+          />
+
+          {/* Scanner Aim Reticle */}
+          {scanning && !result && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className={`relative w-64 h-36 rounded-2xl transition-all duration-300 ${flash ? 'border-4 border-emerald-400 bg-white/20' : 'border-2 border-emerald-400/80'}`}>
+                {/* Corner accents */}
+                {[
+                  'top-0 left-0 border-t-4 border-l-4 rounded-tl-xl',
+                  'top-0 right-0 border-t-4 border-r-4 rounded-tr-xl',
+                  'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-xl',
+                  'bottom-0 right-0 border-b-4 border-r-4 rounded-br-xl',
+                ].map((cls, i) => (
+                  <span key={i} className={`absolute w-6 h-6 border-emerald-400 ${cls}`} />
+                ))}
+                {/* Scanning laser animation */}
+                <div className="absolute inset-x-2 top-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-bounce opacity-90 shadow-[0_0_8px_#34d399]" />
+                <span className="absolute bottom-2 inset-x-0 text-center font-mono text-[10px] font-bold text-white drop-shadow-md">
+                  Align Barcode Inside Box
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Flash animation on hit */}
+          {flash && <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />}
+
+          {/* Standby state */}
+          {!scanning && !result && !error && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-white/70 gap-2">
+              <Camera className="w-10 h-10 opacity-40 text-emerald-300" />
+              <p className="text-xs font-semibold">Starting camera feed…</p>
+            </div>
+          )}
+        </div>
+
+        {/* Content & Controls Area */}
+        <div className="p-4 space-y-3 overflow-y-auto">
+          {/* Camera switcher */}
+          {cameras.length > 1 && !result && (
+            <div className="flex items-center gap-2">
+              <Camera className="w-3.5 h-3.5 text-[#2D4530] flex-shrink-0" />
+              <select
+                value={selectedCamera}
+                onChange={e => startScanner(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F4F7EE] border border-[#DCE4D6] text-xs font-bold text-[#111D12] focus:outline-none focus:border-[#1D3B23] cursor-pointer"
+              >
+                {cameras.map(cam => (
+                  <option key={cam.deviceId} value={cam.deviceId}>
+                    {cam.label || `Camera ${cam.deviceId.slice(0, 8)}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Camera error message */}
+          {error && (
+            <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200">
+              <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-800">
+                <p className="font-bold">Camera Notice</p>
+                <p className="text-[11px] mt-0.5">{error}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Scan Result Card */}
+          {result && (
+            <div className={`rounded-2xl border p-4 space-y-3 ${typeColor[result.type]} shadow-sm`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                  <p className="text-xs sm:text-sm font-black leading-tight">{result.label}</p>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-white/80 border text-[10px] font-black uppercase tracking-wider">
+                  {result.type}
+                </span>
+              </div>
+
+              <div className="bg-white/80 rounded-xl p-2.5 space-y-1.5 border border-current/15 text-xs">
+                {Object.entries(result.details).map(([k, v]) => (
+                  <div key={k} className="flex justify-between items-center text-xs">
+                    <span className="font-semibold text-stone-500">{k}</span>
+                    <span className="font-black text-right max-w-[60%] truncate text-[#111D12]">{v}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                {result.targetModule && (
+                  <button
+                    onClick={() => handleNavigate(result.targetModule)}
+                    className="flex-1 py-2 px-3 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
+                  >
+                    <span>Open in Workspace</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  onClick={() => startScanner(selectedCamera)}
+                  className="py-2 px-3 rounded-xl border border-current/30 hover:bg-white/50 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Scan Next</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Manual Barcode Entry Fallback Form */}
+          <form onSubmit={handleManualLookup} className="space-y-2 pt-1 border-t border-[#E2E8DC]">
+            <label className="block text-[10.5px] font-bold text-[#2D4530] uppercase tracking-wider">
+              Manual Barcode / Quick Lookup
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={manualCode}
+                onChange={e => setManualCode(e.target.value)}
+                placeholder="e.g. LAB-2026-..., PT-..., or medication batch"
+                className="flex-1 px-3 py-2 rounded-xl bg-[#F8FAF6] border border-[#DCE4D6] focus:border-[#1D3B23] font-mono text-xs font-bold text-[#111D12] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-xs font-black transition cursor-pointer flex-shrink-0"
+              >
+                Search
+              </button>
+            </div>
+          </form>
+
+          {/* Quick pick for testing */}
+          {labTests && labTests.length > 0 && !result && (
+            <div className="pt-1">
+              <select
+                value=""
+                onChange={e => {
+                  if (e.target.value) {
+                    setManualCode(e.target.value);
+                    setResult(resolveCode(e.target.value));
+                    stopCamera();
+                  }
+                }}
+                className="w-full px-3 py-1.5 rounded-xl bg-[#F4F7EE] border border-[#DCE4D6] text-[11px] font-bold text-[#2D4530] cursor-pointer"
+              >
+                <option value="">Quick Test: Pick from existing specimens...</option>
+                {labTests.map(t => (
+                  <option key={t.id} value={t.barcode || t.id}>
+                    {t.barcode || t.id} — {t.patientName} ({t.testName})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Modal bottom actions */}
+          <div className="flex gap-2 pt-1">
+            {!result && (
+              <button
+                type="button"
+                onClick={() => startScanner(selectedCamera)}
+                disabled={scanning}
+                className="flex-1 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                {scanning ? 'Camera Live' : 'Restart Camera'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => { stopCamera(); onClose(); }}
+              className="px-4 py-2 rounded-xl border border-[#DCE4D6] text-[#2D4530] text-xs font-bold hover:bg-[#F4F7EE] transition cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};

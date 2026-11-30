@@ -29,11 +29,13 @@ import {
   Activity,
   Heart,
   Video,
-  MessageSquare
+  MessageSquare,
+  ScanLine
 } from 'lucide-react';
 import { useHospitalOS, NavigationModule } from '../../context/HospitalOSContext';
 import { getMeetingHistory } from '../../lib/meetingHistory';
 import { getTotalUnreadChatCount } from '../../lib/chatStore';
+import { BarcodeScannerModal } from '../shared/BarcodeScannerModal';
 
 interface SidebarItem {
   id: NavigationModule;
@@ -171,6 +173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
   const allowedModules = getAllowedModulesForRole(currentRole);
   const [hasLiveMeeting, setHasLiveMeeting] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   useEffect(() => {
     const checkLive = () => {
@@ -516,6 +519,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
         {/* Bottom Healthcare Promotional Card, Role Governance & Weather Footer */}
         {!isCollapsed ? (
           <div className="p-3 space-y-2.5">
+            {/* Barcode Scanner Button */}
+            <button
+              onClick={() => setScannerOpen(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-xs font-black transition-all duration-200 cursor-pointer shadow-sm group"
+            >
+              <div className="w-7 h-7 rounded-xl bg-white/15 group-hover:bg-white/25 flex items-center justify-center flex-shrink-0 transition">
+                <ScanLine className="w-4 h-4" />
+              </div>
+              <div className="text-left">
+                <p className="font-black text-xs leading-tight">Scan Barcode</p>
+                <p className="text-[9.5px] text-emerald-200 font-medium leading-tight">Lab · Patient · Drug lookup</p>
+              </div>
+            </button>
             {/* Promotional Healthcare Card - Matches Reference Image */}
             <div className="rounded-2xl overflow-hidden border border-[#DCE4D6] bg-gradient-to-b from-[#F4F7EE] to-white shadow-xs transition-all duration-300 hover:shadow-md group">
               <div className="relative h-28 w-full overflow-hidden bg-emerald-950/5">
@@ -569,12 +585,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           </div>
         ) : (
           <div className="p-2 mb-2 flex flex-col items-center gap-2">
+            {/* Barcode Scanner (collapsed) */}
+            <button
+              onClick={() => setScannerOpen(true)}
+              title="Barcode Scanner — Lab · Patient · Drug"
+              className="w-9 h-9 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white flex items-center justify-center transition cursor-pointer shadow-sm"
+            >
+              <ScanLine className="w-4 h-4" />
+            </button>
             <div className="w-9 h-9 rounded-xl bg-white border border-[#DCE4D6] flex items-center justify-center text-[#1D3B23] shadow-xs cursor-pointer hover:bg-emerald-50 transition" title="HospitalOS Clinical Governance">
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
         )}
       </aside>
+
+      {/* Barcode Scanner Modal (global, outside aside) */}
+      <BarcodeScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} />
     </>
   );
 };
