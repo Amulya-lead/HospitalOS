@@ -366,7 +366,7 @@ export const InsuranceClaims: React.FC = () => {
       claimType,
       requestedAmount: reqAmt,
       approvedAmount: appAmt,
-      status: 'Pre-Authorized',
+      status: 'Under Review',
       submittedAt: 'Just Now',
       documents: stagedDocs
     };
@@ -529,17 +529,28 @@ export const InsuranceClaims: React.FC = () => {
                         </button>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${c.status === 'Pre-Authorized'
-                        ? 'bg-[#E7F0E9] text-[#1D4840] border-[#39786B]'
-                        : c.status === 'Settled'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-amber-50 text-amber-800 border-amber-300'
-                        }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${c.status === 'Pre-Authorized' ? 'bg-[#39786B] animate-pulse' : c.status === 'Settled' ? 'bg-emerald-600' : 'bg-amber-500'
-                          }`} />
-                        <span>{c.status}</span>
-                      </span>
+                    <td className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
+                      <select
+                        value={c.status}
+                        onChange={e => {
+                          const newStatus = e.target.value as InsuranceClaimItem['status'];
+                          setClaims(prev => prev.map(cl => cl.id === c.id ? { ...cl, status: newStatus } : cl));
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer focus:outline-none transition ${
+                          c.status === 'Pre-Authorized'
+                            ? 'bg-[#E7F0E9] text-[#1D4840] border-[#39786B]'
+                            : c.status === 'Settled'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : c.status === 'Dispatched'
+                                ? 'bg-blue-50 text-blue-800 border-blue-300'
+                                : 'bg-amber-50 text-amber-800 border-amber-300'
+                        }`}
+                      >
+                        <option value="Under Review">Under Review</option>
+                        <option value="Pre-Authorized">Pre-Authorized</option>
+                        <option value="Settled">Settled</option>
+                        <option value="Dispatched">Dispatched</option>
+                      </select>
                     </td>
                     <td className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
                       <button
