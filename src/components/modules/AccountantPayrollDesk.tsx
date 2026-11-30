@@ -321,7 +321,7 @@ export const AccountantPayrollDesk: React.FC = () => {
     showToast(`Updated leaves for ${leaveModalEmp.name}: ${daysTaken} of ${allowance} days taken (${leaveAttendanceStatus})`);
   };
 
-  const isPayrollManager = currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager';
+  const isPayrollManager = currentRole === 'owner' || currentRole === 'hr_manager';
 
   const myPayrollRecord: StaffEmployee = useMemo(() => {
     const emailLower = (currentUser?.email || '').toLowerCase();

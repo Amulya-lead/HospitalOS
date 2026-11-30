@@ -238,10 +238,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     },
     {
       id: 'salaries',
-      label: (currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager') ? 'Staff Payroll & Leaves' : 'My Payroll & Leaves',
-      sublabel: (currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager') ? 'Pay Salaries, Bonus, Deduct & Leaves' : 'Salary Status, Leaves, Bonus & Deductions',
+      label: (currentRole === 'owner' || currentRole === 'hr_manager') ? 'Staff Payroll & Leaves' : 'My Payroll & Leaves',
+      sublabel: (currentRole === 'owner' || currentRole === 'hr_manager') ? 'Pay Salaries, Bonus, Deduct & Leaves' : 'Salary Status, Leaves, Bonus & Deductions',
       icon: Wallet,
-      badge: (currentRole === 'accountant' || currentRole === 'owner' || currentRole === 'hr_manager') ? 'All Roles' : 'My Status',
+      badge: (currentRole === 'owner' || currentRole === 'hr_manager') ? 'All Roles' : 'My Status',
       badgeColor: 'bg-[#1D3B23] text-white'
     },
     {
