@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ScanLine, Camera, RefreshCw, AlertCircle, CheckCircle2, ArrowRight, Upload, Sparkles } from 'lucide-react';
+import { X, ScanLine, Camera, RefreshCw, AlertCircle, CheckCircle2, ArrowRight, Upload, Sparkles, Aperture } from 'lucide-react';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { NotFoundException, DecodeHintType, BarcodeFormat } from '@zxing/library';
 import { useHospitalOS } from '../../context/HospitalOSContext';
@@ -32,6 +32,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   const [flash, setFlash] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+  const [capturedSnapshot, setCapturedSnapshot] = useState<string | null>(null);
 
   const scannerHints = useMemo(() => {
     const hints = new Map();
@@ -144,9 +145,107 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     setScanning(false);
   }, []);
 
+  // Multi-pass deep decode engine for any canvas (Full, Crop, Binarize, Invert)
+  const decodeCanvasWithMultiPass = useCallback(async (sourceCanvas: HTMLCanvasElement): Promise<string | null> => {
+    const reader = new BrowserMultiFormatReader(scannerHints);
+
+    // Pass 1: Hardware BarcodeDetector on full canvas
+    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+      try {
+        const detector = new (window as any).BarcodeDetector({
+          formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'data_matrix']
+        });
+        const barcodes = await detector.detect(sourceCanvas);
+        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+          return barcodes[0].rawValue;
+        }
+      } catch {}
+    }
+
+    // Pass 2: ZXing decode on full canvas
+    try {
+      const res = await reader.decodeFromCanvas(sourceCanvas);
+      if (res) return res.getText();
+    } catch {}
+
+    // Pass 3: Center-Crop & 2x Zoom (focuses on the reticle area where barcode is centered)
+    const zoomCanvas = document.createElement('canvas');
+    const cw = sourceCanvas.width;
+    const ch = sourceCanvas.height;
+    const cropW = Math.round(cw * 0.65);
+    const cropH = Math.round(ch * 0.55);
+    const cropX = Math.round((cw - cropW) / 2);
+    const cropY = Math.round((ch - cropH) / 2);
+
+    zoomCanvas.width = cropW * 2;
+    zoomCanvas.height = cropH * 2;
+    const zctx = zoomCanvas.getContext('2d', { willReadFrequently: true });
+    if (zctx) {
+      zctx.imageSmoothingEnabled = false;
+      zctx.drawImage(sourceCanvas, cropX, cropY, cropW, cropH, 0, 0, zoomCanvas.width, zoomCanvas.height);
+
+      if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+        try {
+          const detector = new (window as any).BarcodeDetector({
+            formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'data_matrix']
+          });
+          const barcodes = await detector.detect(zoomCanvas);
+          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+            return barcodes[0].rawValue;
+          }
+        } catch {}
+      }
+
+      try {
+        const res = await reader.decodeFromCanvas(zoomCanvas);
+        if (res) return res.getText();
+      } catch {}
+
+      // Pass 4: High-Contrast Binarization (eliminates smartphone screen glare & backlighting)
+      try {
+        const imgData = zctx.getImageData(0, 0, zoomCanvas.width, zoomCanvas.height);
+        const data = imgData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const val = gray > 135 ? 255 : 0;
+          data[i] = val;
+          data[i + 1] = val;
+          data[i + 2] = val;
+        }
+        zctx.putImageData(imgData, 0, 0);
+
+        try {
+          const res = await reader.decodeFromCanvas(zoomCanvas);
+          if (res) return res.getText();
+        } catch {}
+      } catch {}
+
+      // Pass 5: Inverted High-Contrast (for dark screens / dark mode barcodes)
+      try {
+        const imgData = zctx.getImageData(0, 0, zoomCanvas.width, zoomCanvas.height);
+        const data = imgData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const val = data[i] > 128 ? 0 : 255;
+          data[i] = val;
+          data[i + 1] = val;
+          data[i + 2] = val;
+        }
+        zctx.putImageData(imgData, 0, 0);
+
+        try {
+          const res = await reader.decodeFromCanvas(zoomCanvas);
+          if (res) return res.getText();
+        } catch {}
+      } catch {}
+    }
+
+    return null;
+  }, [scannerHints]);
+
   const startScanner = useCallback(async (deviceId?: string) => {
     setError(null);
     setResult(null);
+    setCapturedSnapshot(null);
     setScanning(false);
     stopCamera();
 
@@ -170,7 +269,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       setSelectedCamera(activeDeviceId || '');
       setScanning(true);
 
-      // Ensure video element is in DOM
+      // Ensure video element is mounted
       let videoEl = videoRef.current;
       if (!videoEl) {
         await new Promise(r => setTimeout(r, 120));
@@ -189,13 +288,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
               setResult(resolveCode(scanned));
               stopCamera();
             } else if (err && !(err instanceof NotFoundException)) {
-              // Ignore per-frame not found
+              // Ignore per-frame
             }
           }
         );
         controlsRef.current = controls;
 
-        // Concurrent Native BarcodeDetector Loop (GPU hardware accelerated in Chrome/Edge)
+        // Concurrent Native BarcodeDetector Loop
         if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
           try {
             const nativeDetector = new (window as any).BarcodeDetector({
@@ -235,6 +334,44 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     }
   }, [resolveCode, stopCamera, scannerHints]);
 
+  // SNAP & SCAN STILL PHOTO BUTTON HANDLER
+  const handleSnapAndScan = async () => {
+    if (!videoRef.current || videoRef.current.readyState < 2) return;
+
+    setIsProcessingPhoto(true);
+    setError(null);
+
+    try {
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      // Draw high-res still frame
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const snapDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      setCapturedSnapshot(snapDataUrl);
+      stopCamera();
+
+      // Run 5-pass multi-contrast deep decode
+      const decodedText = await decodeCanvasWithMultiPass(canvas);
+
+      if (decodedText) {
+        setFlash(true);
+        setTimeout(() => setFlash(false), 400);
+        setResult(resolveCode(decodedText));
+      } else {
+        setError('Barcode was not clear in this snapshot. Please hold your phone slightly further back (~8 inches), reduce screen brightness, and tap "Snap Photo" again.');
+      }
+    } catch {
+      setError('Snapshot scan encountered an error. Try clicking "Live Camera" or use Upload Photo.');
+    } finally {
+      setIsProcessingPhoto(false);
+    }
+  };
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -243,7 +380,6 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     setError(null);
 
     try {
-      const reader = new BrowserMultiFormatReader(scannerHints);
       const objectUrl = URL.createObjectURL(file);
       const img = new Image();
       img.src = objectUrl;
@@ -253,67 +389,27 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
         img.onerror = () => reject(new Error('Image failed to load'));
       });
 
-      let detectedText: string | null = null;
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0);
+      setCapturedSnapshot(objectUrl);
+      stopCamera();
 
-      // Pass 1: Hardware BarcodeDetector
-      if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
-        try {
-          const detector = new (window as any).BarcodeDetector({
-            formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'data_matrix']
-          });
-          const barcodes = await detector.detect(img);
-          if (barcodes.length > 0 && barcodes[0].rawValue) {
-            detectedText = barcodes[0].rawValue;
-          }
-        } catch {}
-      }
-
-      // Pass 2: Direct ZXing image decode
-      if (!detectedText) {
-        try {
-          const res = await reader.decodeFromImageElement(img);
-          if (res) detectedText = res.getText();
-        } catch {}
-      }
-
-      // Pass 3: Canvas High-Contrast Binarization (fixes phone screen glare & overexposure)
-      if (!detectedText) {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth || img.width;
-          canvas.height = img.naturalHeight || img.height;
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          if (ctx) {
-            ctx.drawImage(img, 0, 0);
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imgData.data;
-            // Contrast stretch & binarize
-            for (let i = 0; i < data.length; i += 4) {
-              const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-              const val = gray > 130 ? 255 : 0;
-              data[i] = val;
-              data[i + 1] = val;
-              data[i + 2] = val;
-            }
-            ctx.putImageData(imgData, 0, 0);
-            const res = await reader.decodeFromCanvas(canvas);
-            if (res) detectedText = res.getText();
-          }
-        } catch {}
-      }
-
+      const decodedText = await decodeCanvasWithMultiPass(canvas);
       URL.revokeObjectURL(objectUrl);
 
-      if (detectedText) {
+      if (decodedText) {
         setFlash(true);
         setTimeout(() => setFlash(false), 400);
-        setResult(resolveCode(detectedText));
-        stopCamera();
+        setResult(resolveCode(decodedText));
       } else {
-        setError('No barcode could be identified from this photo. Please make sure the barcode or QR code is clear, or enter it manually below.');
+        setError('Could not identify barcode in this photo. Please ensure barcode or QR code is in focus, or enter code below.');
       }
     } catch {
-      setError('Could not decode barcode from this photo. Try aiming with the live camera or typing the code.');
+      setError('Error reading photo. Try aiming with live camera or enter code manually.');
     } finally {
       setIsProcessingPhoto(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -325,6 +421,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       setResult(null);
       setError(null);
       setManualCode('');
+      setCapturedSnapshot(null);
       startScanner();
     } else {
       stopCamera();
@@ -359,10 +456,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   return createPortal(
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.78)' }}
+      style={{ backgroundColor: 'rgba(0,0,0,0.82)' }}
       onClick={e => { if (e.target === e.currentTarget) { stopCamera(); onClose(); } }}
     >
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[94vh]">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[95vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8DC] bg-gradient-to-r from-[#1D3B23] to-[#2D5436]">
           <div className="flex items-center gap-2.5 text-white">
@@ -372,9 +469,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             <div>
               <p className="font-black text-sm leading-tight text-white flex items-center gap-1.5">
                 <span>Universal Barcode &amp; QR Scanner</span>
-                <span className="px-1.5 py-0.2 rounded-md bg-emerald-400/25 text-emerald-200 text-[9px] font-bold uppercase tracking-wider">Dual</span>
+                <span className="px-1.5 py-0.2 rounded-md bg-emerald-400/25 text-emerald-200 text-[9px] font-bold uppercase tracking-wider">Snap &amp; Scan</span>
               </p>
-              <p className="text-[10px] text-emerald-200 font-medium">Auto-detects 1D Barcodes, Phone Screen Photos, &amp; Fast QR Codes</p>
+              <p className="text-[10px] text-emerald-200 font-medium">Point at phone screen or paper, then click Snap Photo</p>
             </div>
           </div>
           <button
@@ -385,18 +482,26 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
           </button>
         </div>
 
-        {/* Camera Viewfinder */}
-        <div className="relative bg-black h-56 sm:h-64 overflow-hidden flex-shrink-0">
-          <video
-            ref={videoRef}
-            className="w-full h-full object-cover"
-            autoPlay
-            playsInline
-            muted
-          />
+        {/* Camera Viewfinder OR Frozen Snapshot */}
+        <div className="relative bg-black h-60 sm:h-68 overflow-hidden flex-shrink-0">
+          {capturedSnapshot ? (
+            <img
+              src={capturedSnapshot}
+              alt="Captured Snapshot"
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              className="w-full h-full object-cover"
+              autoPlay
+              playsInline
+              muted
+            />
+          )}
 
           {/* Scanner Aim Reticle */}
-          {scanning && !result && (
+          {scanning && !result && !capturedSnapshot && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className={`relative w-64 h-36 rounded-2xl transition-all duration-300 ${flash ? 'border-4 border-emerald-400 bg-white/20' : 'border-2 border-emerald-400/80'}`}>
                 {/* Corner accents */}
@@ -408,10 +513,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 ].map((cls, i) => (
                   <span key={i} className={`absolute w-6 h-6 border-emerald-400 ${cls}`} />
                 ))}
-                {/* Laser animation */}
+                {/* Laser line */}
                 <div className="absolute inset-x-2 top-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-bounce opacity-90 shadow-[0_0_8px_#34d399]" />
                 <span className="absolute bottom-2 inset-x-0 text-center font-mono text-[10px] font-bold text-white drop-shadow-md">
-                  Align Barcode or QR Code Inside Box
+                  Hold Phone Steady Inside Box
                 </span>
               </div>
             </div>
@@ -421,7 +526,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
           {flash && <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />}
 
           {/* Standby state */}
-          {!scanning && !result && !error && !isProcessingPhoto && (
+          {!scanning && !result && !error && !isProcessingPhoto && !capturedSnapshot && (
             <div className="absolute inset-0 flex flex-col items-center justify-center text-white/70 gap-2">
               <Camera className="w-10 h-10 opacity-40 text-emerald-300" />
               <p className="text-xs font-semibold">Starting camera feed…</p>
@@ -433,7 +538,21 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center text-white gap-2 z-20">
               <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
               <p className="text-xs font-bold">Scanning photo barcode…</p>
-              <p className="text-[10px] text-emerald-200">Running multi-pass contrast enhancement</p>
+              <p className="text-[10px] text-emerald-200">Running 5-pass multi-contrast enhancement</p>
+            </div>
+          )}
+
+          {/* Snap Photo Overlay Shutter Button (Right in the viewfinder) */}
+          {scanning && !result && !capturedSnapshot && (
+            <div className="absolute bottom-3 inset-x-0 flex justify-center z-10">
+              <button
+                type="button"
+                onClick={handleSnapAndScan}
+                className="px-5 py-2 rounded-full bg-white/90 hover:bg-white text-[#111D12] text-xs font-black flex items-center gap-2 shadow-2xl border-2 border-emerald-500 transition-all active:scale-95 cursor-pointer backdrop-blur-md"
+              >
+                <Aperture className="w-4 h-4 text-emerald-700 animate-spin-slow" />
+                <span>📸 SNAP &amp; SCAN PHOTO</span>
+              </button>
             </div>
           )}
         </div>
@@ -445,13 +564,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             <div className="p-2.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-[11px] text-[#1D3B23] flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-emerald-700 flex-shrink-0 mt-0.5" />
               <p className="font-medium leading-tight">
-                <strong>Scanning from phone?</strong> For instant results, use <strong>Upload Barcode Photo</strong> below, or point camera at the new <strong>Fast QR Code</strong>!
+                <strong>How to scan phone photo:</strong> Hold phone ~8 inches away so it looks clear in the box, then tap <strong>📸 SNAP &amp; SCAN PHOTO</strong>! Or upload the image file directly below.
               </p>
             </div>
           )}
 
           {/* Camera switcher */}
-          {cameras.length > 1 && !result && (
+          {cameras.length > 1 && !result && !capturedSnapshot && (
             <div className="flex items-center gap-2">
               <Camera className="w-3.5 h-3.5 text-[#2D4530] flex-shrink-0" />
               <select
@@ -468,7 +587,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             </div>
           )}
 
-          {/* Camera notice */}
+          {/* Camera notice / error */}
           {error && (
             <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200">
               <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
@@ -522,7 +641,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             </div>
           )}
 
-          {/* Photo File Upload Trigger + Camera Restart Controls */}
+          {/* Photo File Upload Trigger + Live Camera Toggle Controls */}
           <div className="flex gap-2 pt-1">
             <input
               ref={fileInputRef}
@@ -541,15 +660,24 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
               <span>Upload Barcode Photo</span>
             </button>
 
-            {!result && (
+            {capturedSnapshot ? (
               <button
                 type="button"
                 onClick={() => startScanner(selectedCamera)}
-                disabled={scanning}
+                className="py-2.5 px-3 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Live Camera</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSnapAndScan}
+                disabled={!scanning}
                 className="py-2.5 px-3 rounded-xl bg-[#FAFBF6] hover:bg-[#EEF2E6] border border-[#CBD6BA] text-[#1D3B23] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs"
               >
-                <Camera className="w-3.5 h-3.5" />
-                <span>{scanning ? 'Live Feed' : 'Start Camera'}</span>
+                <Aperture className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Snap Photo</span>
               </button>
             )}
           </div>
