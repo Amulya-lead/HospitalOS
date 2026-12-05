@@ -311,11 +311,42 @@ export function decodeShareablePdfPayload(
   }
 }
 
+function buildWhatsAppCaptionText(opts: PdfReportOptions): string {
+  const lines: string[] = [
+    `*${opts.hospitalName}*`,
+    `*${opts.title}*`
+  ];
+  if (opts.subtitle) lines.push(opts.subtitle);
+  if (opts.metaPairs && opts.metaPairs.length > 0) {
+    lines.push('');
+    for (const [k, v] of opts.metaPairs) {
+      lines.push(`• *${k}:* ${v}`);
+    }
+  }
+  if (opts.rows && opts.rows.length > 0) {
+    lines.push('');
+    for (const r of opts.rows.slice(0, 15)) {
+      const cols = r.map(c => String(c ?? '').trim()).filter(Boolean);
+      if (cols.length >= 2) {
+        lines.push(`- ${cols[0]}: *${cols[1]}*${cols.length > 2 ? ` (${cols[cols.length - 1]})` : ''}`);
+      } else if (cols.length === 1) {
+        lines.push(`- ${cols[0]}`);
+      }
+    }
+  }
+  if (opts.footerNote) {
+    lines.push('');
+    lines.push(opts.footerNote);
+  }
+  return lines.join('\n');
+}
+
 export async function sharePdfToWhatsApp(
   opts: PdfReportOptions & { rawPhone?: string; filename: string; tenantId?: string }
 ): Promise<'sent_via_api' | 'opened_pdf_link' | 'needs_setup'> {
   const blob = generateTabularPdfBlob(opts);
   const safeName = opts.filename.endsWith('.pdf') ? opts.filename : `${opts.filename}.pdf`;
+  const caption = buildWhatsAppCaptionText(opts);
   let digits = (opts.rawPhone || '').replace(/\D/g, '');
   if (!digits) {
     const entered = window.prompt('Enter patient WhatsApp phone number (10-digit mobile or with country code):', '');
@@ -329,7 +360,7 @@ export async function sharePdfToWhatsApp(
 
   const cfg = loadWhatsAppApiConfig(opts.tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default');
 
-  // 1. Direct 1-click PDF delivery via Meta WhatsApp Cloud API
+  // 1. Direct 1-click PDF + caption delivery via Meta WhatsApp Cloud API
   if (cfg.provider === 'meta_cloud' && cfg.phoneNumberId && cfg.accessToken) {
     try {
       const form = new FormData();
@@ -359,7 +390,8 @@ export async function sharePdfToWhatsApp(
           type: 'document',
           document: {
             id: uploadData.id,
-            filename: safeName
+            filename: safeName,
+            caption
           }
         })
       });
@@ -375,7 +407,7 @@ export async function sharePdfToWhatsApp(
     }
   }
 
-  // 2. Direct 1-click PDF delivery via UltraMsg
+  // 2. Direct 1-click PDF + caption delivery via UltraMsg
   if (cfg.provider === 'ultramsg' && cfg.instanceId && cfg.ultraToken) {
     try {
       const base64 = await blobToBase64(blob);
@@ -383,7 +415,8 @@ export async function sharePdfToWhatsApp(
         token: cfg.ultraToken,
         to: `+${waNumber}`,
         filename: safeName,
-        document: base64
+        document: base64,
+        caption
       });
       const res = await fetch(`https://api.ultramsg.com/${cfg.instanceId}/messages/document`, {
         method: 'POST',
@@ -399,10 +432,10 @@ export async function sharePdfToWhatsApp(
     }
   }
 
-  // 3. Direct PDF file attachment workflow (zero links):
-  //    - Mobile browsers: Native OS Share sheet with PDF File attached
-  //    - Desktop .exe (Electron): Saves PDF + copies PDF file onto Windows Clipboard so Ctrl+V in WhatsApp attaches the file directly
-  //    - Desktop Web: Downloads PDF + opens WhatsApp chat directly to patient number (+ 1-click Auto-Send API Setup button)
+  // 3. Direct PDF file attachment workflow (no links):
+  //    - Mobile browsers: Native OS Share sheet with PDF File + caption attached
+  //    - Desktop .exe (Electron): Saves PDF + copies PDF file onto Windows Clipboard, opens WhatsApp with caption pre-filled -> press Ctrl+V + Send
+  //    - Desktop Web: Downloads PDF + opens WhatsApp chat with caption pre-filled (+ 1-click Auto-Send setup)
   const pdfFile = new File([blob], safeName, { type: 'application/pdf' });
   const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
   const isMobile = Boolean(nav && /Android|iPhone|iPad|iPod/i.test(nav.userAgent));
@@ -411,7 +444,8 @@ export async function sharePdfToWhatsApp(
     try {
       await nav.share({
         files: [pdfFile],
-        title: opts.title
+        title: opts.title,
+        text: caption
       });
       return 'opened_pdf_link';
     } catch {
@@ -420,8 +454,8 @@ export async function sharePdfToWhatsApp(
   }
 
   const waUrl = isMobile
-    ? `https://wa.me/${waNumber}`
-    : `https://web.whatsapp.com/send?phone=${waNumber}`;
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(caption)}`
+    : `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(caption)}`;
 
   const desktopBridge = typeof window !== 'undefined' ? (window as any).hospitalDesktop : null;
   let copiedToClipboard = false;
