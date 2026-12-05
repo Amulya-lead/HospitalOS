@@ -296,7 +296,6 @@ function fromBase64Url(b64: string): string {
 }
 
 const PUBLIC_WEB_URL_STORAGE_KEY = 'hospitalos_public_web_url';
-const PUBLIC_WEB_URL_PROMPTED_KEY = 'hospitalos_public_web_url_prompted';
 
 function normalizeHttpsOrigin(input: string): string | null {
   const raw = input.trim();
@@ -312,7 +311,7 @@ function normalizeHttpsOrigin(input: string): string | null {
   }
 }
 
-export function getPublicShareOrigin(allowPrompt = false): string | null {
+export function getPublicShareOrigin(): string | null {
   if (typeof window === 'undefined') return null;
   const currentOrigin = normalizeHttpsOrigin(window.location.origin || '');
   if (currentOrigin) {
@@ -330,22 +329,7 @@ export function getPublicShareOrigin(allowPrompt = false): string | null {
 
   try {
     const saved = normalizeHttpsOrigin(localStorage.getItem(PUBLIC_WEB_URL_STORAGE_KEY) || '');
-    if (saved) {
-      return saved;
-    }
-
-    if (allowPrompt && localStorage.getItem(PUBLIC_WEB_URL_PROMPTED_KEY) !== '1') {
-      localStorage.setItem(PUBLIC_WEB_URL_PROMPTED_KEY, '1');
-      const entered = window.prompt(
-        'Paste your live HospitalOS Vercel website link (e.g. hospital-os.vercel.app) so patients get a clickable PDF link inside WhatsApp (leave blank to skip):',
-        ''
-      );
-      const cleaned = normalizeHttpsOrigin(entered || '');
-      if (cleaned) {
-        localStorage.setItem(PUBLIC_WEB_URL_STORAGE_KEY, cleaned);
-        return cleaned;
-      }
-    }
+    if (saved) return saved;
   } catch {}
 
   return null;
@@ -353,10 +337,9 @@ export function getPublicShareOrigin(allowPrompt = false): string | null {
 
 export function buildShareablePdfUrl(
   opts: PdfReportOptions,
-  safeName: string,
-  allowPrompt = false
+  safeName: string
 ): string | null {
-  const origin = getPublicShareOrigin(allowPrompt);
+  const origin = getPublicShareOrigin();
   if (!origin) return null;
   try {
     const compact = {
@@ -404,10 +387,42 @@ export function decodeShareablePdfPayload(
   }
 }
 
+export async function uploadPdfToSupabaseStorage(
+  blob: Blob,
+  safeName: string,
+  tenantId?: string
+): Promise<{ publicUrl: string | null; errorMsg: string | null }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { publicUrl: null, errorMsg: 'Supabase client not configured' };
+  }
+  const safeTenant = (tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default')
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cleanFile = safeName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const objectPath = `${safeTenant}/${Date.now()}_${cleanFile}`;
+
+  try {
+    const { error } = await supabase.storage
+      .from('reports')
+      .upload(objectPath, blob, {
+        contentType: 'application/pdf',
+        cacheControl: '3600',
+        upsert: true
+      });
+    if (error) {
+      return { publicUrl: null, errorMsg: error.message };
+    }
+    const { data } = supabase.storage.from('reports').getPublicUrl(objectPath);
+    return { publicUrl: data?.publicUrl || null, errorMsg: null };
+  } catch (err: any) {
+    return { publicUrl: null, errorMsg: err?.message || 'Storage upload failed' };
+  }
+}
+
 function buildWhatsAppSummaryText(
   opts: PdfReportOptions,
   safeName: string,
-  allowOriginPrompt = false
+  directPdfUrl?: string | null
 ): string {
   const lines: string[] = [
     `*${opts.hospitalName}*`,
@@ -435,13 +450,13 @@ function buildWhatsAppSummaryText(
     lines.push('');
     lines.push(opts.footerNote);
   }
-  const shareUrl = buildShareablePdfUrl(opts, safeName, allowOriginPrompt);
+  const shareUrl = directPdfUrl || buildShareablePdfUrl(opts, safeName);
   lines.push('');
   if (shareUrl) {
     lines.push(`Open / Download PDF (${safeName}):`);
     lines.push(shareUrl);
   } else {
-    lines.push(`PDF downloaded: ${safeName}`);
+    lines.push(`Report PDF: ${safeName}`);
   }
   return lines.join('\n');
 }
@@ -534,18 +549,45 @@ export async function sharePdfToWhatsApp(
     }
   }
 
-  // 3. Free fallback: download PDF to Downloads folder + redirect to WhatsApp with number & message pre-filled
+  // 3. Direct Supabase Storage upload -> real clickable PDF link in WhatsApp (works from .exe, localhost, and web)
   downloadPdfBlob(blob, safeName);
 
-  const waMessage = buildWhatsAppSummaryText(opts, safeName, true);
+  const isElectronApp = typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent);
+  const preOpenedTab = !isElectronApp ? window.open('', '_blank') : null;
+  if (preOpenedTab && !preOpenedTab.closed) {
+    try {
+      preOpenedTab.document.write(
+        '<div style="font-family:system-ui,sans-serif;padding:32px;text-align:center;color:#1D3B23"><h3>Preparing PDF link &amp; opening WhatsApp...</h3><p>Please wait a moment.</p></div>'
+      );
+    } catch {}
+  }
+
+  const resolvedTenant = opts.tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default';
+  const { publicUrl: supabasePdfUrl, errorMsg: storageErr } = await uploadPdfToSupabaseStorage(
+    blob,
+    safeName,
+    resolvedTenant
+  );
+
+  const waMessage = buildWhatsAppSummaryText(opts, safeName, supabasePdfUrl);
   const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const waUrl = isMobile
     ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
     : `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(waMessage)}`;
 
-  const openedWin = window.open(waUrl, '_blank', 'noopener,noreferrer');
+  let openedOk = false;
+  if (preOpenedTab && !preOpenedTab.closed) {
+    try {
+      preOpenedTab.location.replace(waUrl);
+      openedOk = true;
+    } catch {}
+  }
+  if (!openedOk) {
+    const win = window.open(waUrl, '_blank', 'noopener,noreferrer');
+    openedOk = Boolean(win);
+  }
 
-  // Brief, polished in-app toast so the user knows the PDF is downloaded & WhatsApp is ready to send
+  // Brief, polished in-app toast
   const toast = document.createElement('div');
   toast.style.cssText = [
     'position:fixed',
@@ -564,14 +606,18 @@ export async function sharePdfToWhatsApp(
     'display:flex',
     'align-items:center',
     'gap:10px',
-    'max-width:480px',
+    'max-width:520px',
     'line-height:1.4'
   ].join(';');
   const msgSpan = document.createElement('span');
-  msgSpan.textContent = `${safeName} downloaded! Opening WhatsApp (+${waNumber}) with report ready — click Send.`;
+  if (supabasePdfUrl) {
+    msgSpan.textContent = `PDF link ready in WhatsApp (+${waNumber})! Click Send so patient can tap & open ${safeName}.`;
+  } else {
+    msgSpan.textContent = `${safeName} downloaded! Supabase upload skipped (${storageErr || 'create public "reports" bucket'}).`;
+  }
   toast.appendChild(msgSpan);
 
-  if (!openedWin) {
+  if (!openedOk) {
     const fallbackLink = document.createElement('a');
     fallbackLink.href = waUrl;
     fallbackLink.target = '_blank';
@@ -581,25 +627,7 @@ export async function sharePdfToWhatsApp(
     toast.appendChild(fallbackLink);
   }
 
-  if (!getPublicShareOrigin(false)) {
-    const setSiteBtn = document.createElement('button');
-    setSiteBtn.type = 'button';
-    setSiteBtn.textContent = 'Set Web Link';
-    setSiteBtn.style.cssText = 'background:#fff;color:#1D3B23;padding:6px 10px;border-radius:10px;border:none;font-weight:900;cursor:pointer;white-space:nowrap;';
-    setSiteBtn.onclick = () => {
-      const entered = window.prompt('Paste your live Vercel URL (e.g. hospital-os.vercel.app) for clickable PDF links in WhatsApp:', '');
-      const cleaned = normalizeHttpsOrigin(entered || '');
-      if (cleaned) {
-        try {
-          localStorage.setItem(PUBLIC_WEB_URL_STORAGE_KEY, cleaned);
-        } catch {}
-        alert(`Saved ${cleaned}! Next WhatsApp send will include a clickable PDF link for patients.`);
-      }
-    };
-    toast.appendChild(setSiteBtn);
-  }
-
   document.body.appendChild(toast);
-  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 7000);
+  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 7500);
   return 'opened_pdf_link';
 }
