@@ -54,18 +54,6 @@ type AppView = 'home' | 'login' | 'os';
 const MainAppContent: React.FC = () => {
   const { activeModule, setActiveModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
 
-  const sharedPdfToken = typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('pdf')
-    : null;
-
-  if (sharedPdfToken) {
-    return (
-      <Suspense fallback={<ModuleLoader />}>
-        <PublicPdfViewer token={sharedPdfToken} />
-      </Suspense>
-    );
-  }
-
   const [loginTab, setLoginTab] = useState<'user' | 'admin'>('user');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -240,6 +228,18 @@ const MainAppContent: React.FC = () => {
 };
 
 export function App() {
+  const sharedPdfToken = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('pdf')
+    : null;
+
+  if (sharedPdfToken) {
+    return (
+      <Suspense fallback={<ModuleLoader />}>
+        <PublicPdfViewer token={sharedPdfToken} />
+      </Suspense>
+    );
+  }
+
   return (
     <HospitalOSProvider>
       <MainAppContent />

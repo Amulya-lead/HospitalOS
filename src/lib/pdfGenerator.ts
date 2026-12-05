@@ -295,16 +295,69 @@ function fromBase64Url(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function buildShareablePdfUrl(
-  opts: PdfReportOptions,
-  safeName: string
-): string | null {
-  if (typeof window === 'undefined') return null;
-  const origin = window.location.origin || '';
-  // Only attach clickable links when running on a real public HTTPS host (e.g. Vercel)
-  if (!/^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(origin)) {
+const PUBLIC_WEB_URL_STORAGE_KEY = 'hospitalos_public_web_url';
+const PUBLIC_WEB_URL_PROMPTED_KEY = 'hospitalos_public_web_url_prompted';
+
+function normalizeHttpsOrigin(input: string): string | null {
+  const raw = input.trim();
+  if (!raw) return null;
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const u = new URL(withProto);
+    if (u.protocol !== 'https:') return null;
+    if (/^(localhost|127\.0\.0\.1)$/i.test(u.hostname)) return null;
+    return u.origin;
+  } catch {
     return null;
   }
+}
+
+export function getPublicShareOrigin(allowPrompt = false): string | null {
+  if (typeof window === 'undefined') return null;
+  const currentOrigin = normalizeHttpsOrigin(window.location.origin || '');
+  if (currentOrigin) {
+    try {
+      localStorage.setItem(PUBLIC_WEB_URL_STORAGE_KEY, currentOrigin);
+    } catch {}
+    return currentOrigin;
+  }
+
+  const metaEnv = (import.meta as any).env || {};
+  const envWebUrl = normalizeHttpsOrigin(String(metaEnv.VITE_PUBLIC_WEB_URL || ''));
+  if (envWebUrl) {
+    return envWebUrl;
+  }
+
+  try {
+    const saved = normalizeHttpsOrigin(localStorage.getItem(PUBLIC_WEB_URL_STORAGE_KEY) || '');
+    if (saved) {
+      return saved;
+    }
+
+    if (allowPrompt && localStorage.getItem(PUBLIC_WEB_URL_PROMPTED_KEY) !== '1') {
+      localStorage.setItem(PUBLIC_WEB_URL_PROMPTED_KEY, '1');
+      const entered = window.prompt(
+        'Paste your live HospitalOS Vercel website link (e.g. hospital-os.vercel.app) so patients get a clickable PDF link inside WhatsApp (leave blank to skip):',
+        ''
+      );
+      const cleaned = normalizeHttpsOrigin(entered || '');
+      if (cleaned) {
+        localStorage.setItem(PUBLIC_WEB_URL_STORAGE_KEY, cleaned);
+        return cleaned;
+      }
+    }
+  } catch {}
+
+  return null;
+}
+
+export function buildShareablePdfUrl(
+  opts: PdfReportOptions,
+  safeName: string,
+  allowPrompt = false
+): string | null {
+  const origin = getPublicShareOrigin(allowPrompt);
+  if (!origin) return null;
   try {
     const compact = {
       h: opts.hospitalName,
@@ -353,7 +406,8 @@ export function decodeShareablePdfPayload(
 
 function buildWhatsAppSummaryText(
   opts: PdfReportOptions,
-  safeName: string
+  safeName: string,
+  allowOriginPrompt = false
 ): string {
   const lines: string[] = [
     `*${opts.hospitalName}*`,
@@ -381,7 +435,7 @@ function buildWhatsAppSummaryText(
     lines.push('');
     lines.push(opts.footerNote);
   }
-  const shareUrl = buildShareablePdfUrl(opts, safeName);
+  const shareUrl = buildShareablePdfUrl(opts, safeName, allowOriginPrompt);
   lines.push('');
   if (shareUrl) {
     lines.push(`Open / Download PDF (${safeName}):`);
@@ -483,6 +537,14 @@ export async function sharePdfToWhatsApp(
   // 3. Free fallback: download PDF to Downloads folder + redirect to WhatsApp with number & message pre-filled
   downloadPdfBlob(blob, safeName);
 
+  const waMessage = buildWhatsAppSummaryText(opts, safeName, true);
+  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const waUrl = isMobile
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
+    : `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(waMessage)}`;
+
+  const openedWin = window.open(waUrl, '_blank', 'noopener,noreferrer');
+
   // Brief, polished in-app toast so the user knows the PDF is downloaded & WhatsApp is ready to send
   const toast = document.createElement('div');
   toast.style.cssText = [
@@ -502,19 +564,42 @@ export async function sharePdfToWhatsApp(
     'display:flex',
     'align-items:center',
     'gap:10px',
-    'max-width:460px',
+    'max-width:480px',
     'line-height:1.4'
   ].join(';');
-  toast.innerHTML = `<span style="font-size:18px">✅</span><span><b>${safeName}</b> downloaded to Downloads!<br>Opening WhatsApp (+${waNumber}) with report ready — just click <b>Send</b> (or attach the PDF).</span>`;
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = `${safeName} downloaded! Opening WhatsApp (+${waNumber}) with report ready — click Send.`;
+  toast.appendChild(msgSpan);
+
+  if (!openedWin) {
+    const fallbackLink = document.createElement('a');
+    fallbackLink.href = waUrl;
+    fallbackLink.target = '_blank';
+    fallbackLink.rel = 'noopener noreferrer';
+    fallbackLink.textContent = 'Open WhatsApp';
+    fallbackLink.style.cssText = 'background:#25D366;color:#062411;padding:6px 12px;border-radius:10px;text-decoration:none;font-weight:900;white-space:nowrap;';
+    toast.appendChild(fallbackLink);
+  }
+
+  if (!getPublicShareOrigin(false)) {
+    const setSiteBtn = document.createElement('button');
+    setSiteBtn.type = 'button';
+    setSiteBtn.textContent = 'Set Web Link';
+    setSiteBtn.style.cssText = 'background:#fff;color:#1D3B23;padding:6px 10px;border-radius:10px;border:none;font-weight:900;cursor:pointer;white-space:nowrap;';
+    setSiteBtn.onclick = () => {
+      const entered = window.prompt('Paste your live Vercel URL (e.g. hospital-os.vercel.app) for clickable PDF links in WhatsApp:', '');
+      const cleaned = normalizeHttpsOrigin(entered || '');
+      if (cleaned) {
+        try {
+          localStorage.setItem(PUBLIC_WEB_URL_STORAGE_KEY, cleaned);
+        } catch {}
+        alert(`Saved ${cleaned}! Next WhatsApp send will include a clickable PDF link for patients.`);
+      }
+    };
+    toast.appendChild(setSiteBtn);
+  }
+
   document.body.appendChild(toast);
-  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 6000);
-
-  const waMessage = buildWhatsAppSummaryText(opts, safeName);
-  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const waUrl = isMobile
-    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
-    : `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(waMessage)}`;
-
-  window.open(waUrl, '_blank', 'noopener,noreferrer');
+  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 7000);
   return 'opened_pdf_link';
 }
