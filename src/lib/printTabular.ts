@@ -1,3 +1,5 @@
+import { loadHospitalStampConfig, renderHospitalStampMarkup } from './hospitalStamp';
+
 export interface PrintColumn {
   label: string;
   align?: 'left' | 'right' | 'center';
@@ -50,6 +52,8 @@ export interface PrintTabularOptions {
   employeeProfile?: PrintEmployeeProfile;
   /** Custom role-based signature slots */
   signatures?: PrintSignatureSlot[];
+  /** Optional tenant ID for custom hospital stamp lookup */
+  tenantId?: string;
 }
 
 function escapeHtml(val: string | number): string {
@@ -58,42 +62,6 @@ function escapeHtml(val: string | number): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-/** Circular hospital stamp SVG rendered inline */
-function hospitalStampSvg(name: string): string {
-  const initials = name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(w => w[0]?.toUpperCase() || '')
-    .join('');
-  const short = name.length > 18 ? name.slice(0, 18) + '…' : name;
-  // Top arc text uses a textPath on a circle
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="110" height="110" viewBox="0 0 110 110">
-  <defs>
-    <path id="topArc" d="M 15,55 A 40,40 0 1,1 95,55"/>
-    <path id="botArc" d="M 95,55 A 40,40 0 1,1 15,55"/>
-  </defs>
-  <!-- Outer ring -->
-  <circle cx="55" cy="55" r="52" fill="none" stroke="#1e3a5f" stroke-width="2.5"/>
-  <circle cx="55" cy="55" r="47" fill="none" stroke="#1e3a5f" stroke-width="0.8"/>
-  <!-- Inner fill -->
-  <circle cx="55" cy="55" r="46" fill="#f0f6ff"/>
-  <!-- Initials monogram -->
-  <text x="55" y="61" text-anchor="middle" font-family="Arial, sans-serif"
-        font-size="22" font-weight="900" fill="#1e3a5f" letter-spacing="2">${escapeHtml(initials)}</text>
-  <!-- Top arc label -->
-  <text font-family="Arial, sans-serif" font-size="7.5" font-weight="700" fill="#1e3a5f" letter-spacing="0.5">
-    <textPath href="#topArc" startOffset="50%" text-anchor="middle">${escapeHtml(short.toUpperCase())}</textPath>
-  </text>
-  <!-- Bottom arc label -->
-  <text font-family="Arial, sans-serif" font-size="7" font-weight="600" fill="#1e3a5f">
-    <textPath href="#botArc" startOffset="50%" text-anchor="middle">OFFICIAL DOCUMENT</textPath>
-  </text>
-  <!-- Star decorators -->
-  <text x="20" y="58" text-anchor="middle" font-size="7" fill="#1e3a5f">✦</text>
-  <text x="90" y="58" text-anchor="middle" font-size="7" fill="#1e3a5f">✦</text>
-</svg>`;
 }
 
 /** Role → icon character + colour band for the employee card */
@@ -321,7 +289,9 @@ export function printTabularReport(opts: PrintTabularOptions): void {
        </div>`
     : '';
 
-  const stamp = hospitalStampSvg(hospitalName);
+  const stampCfg = loadHospitalStampConfig(opts.tenantId);
+  const stampLarge = renderHospitalStampMarkup(hospitalName, stampCfg, 110, 'hdr');
+  const stampSmall = renderHospitalStampMarkup(hospitalName, stampCfg, 80, 'sig');
 
   const html = `<!doctype html>
 <html>
@@ -721,7 +691,7 @@ export function printTabularReport(opts: PrintTabularOptions): void {
         <div class="lh-title-band">${escapeHtml(title)}</div>
       </div>
       <div class="lh-right">
-        <div class="stamp-wrap">${stamp}</div>
+        ${stampLarge ? `<div class="stamp-wrap">${stampLarge}</div>` : ''}
         <div class="lh-meta">
           <div><strong>Issued:</strong> ${escapeHtml(generatedAt)}</div>
           <div><strong>Doc No:</strong> ${escapeHtml(docNo)}</div>
@@ -752,10 +722,11 @@ export function printTabularReport(opts: PrintTabularOptions): void {
     <!-- ══ SIGNATURE STRIP ══ -->
     <div class="sig-strip">
       ${sigSlots.map(buildSignatureBoxHtml).join('')}
+      ${stampSmall ? `
       <div class="sig-box" style="max-width:120px;">
-        ${stamp.replace('width="110"', 'width="80"').replace('height="110"', 'height="80"').replace('viewBox="0 0 110 110"', 'viewBox="0 0 110 110"')}
+        ${stampSmall}
         <div class="sig-label" style="margin-top:2px;">Official Stamp</div>
-      </div>
+      </div>` : ''}
     </div>
 
     <!-- ══ DOCUMENT FOOTER ══ -->

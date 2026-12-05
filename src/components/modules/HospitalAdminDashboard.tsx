@@ -35,7 +35,9 @@ import {
   Phone,
   Bell,
   MessageSquare,
-  Printer
+  Printer,
+  Stamp,
+  Upload
 } from 'lucide-react';
 import { useHospitalOS } from '../../context/HospitalOSContext';
 import { UserRole, CustomRoleDefinition, NavigationModule } from '../../types';
@@ -44,6 +46,13 @@ import { getSuspiciousActivities, SuspiciousActivityEntry } from '../../lib/secu
 import { ChatMessageItem, formatDuration, loadChatMessages } from '../../lib/chatStore';
 import { printTabularReport } from '../../lib/printTabular';
 import { loadWhatsAppApiConfig, saveWhatsAppApiConfig, WhatsAppApiConfig } from '../../lib/pdfGenerator';
+import {
+  HospitalStampConfig,
+  STAMP_PRESETS,
+  loadHospitalStampConfig,
+  saveHospitalStampConfig,
+  renderHospitalStampMarkup
+} from '../../lib/hospitalStamp';
 import {
   getLocalCredentials,
   addLocalCredential,
@@ -59,7 +68,7 @@ import {
 } from '../../lib/localAuth';
 
 export const HospitalAdminDashboard: React.FC = () => {
-  const { currentTenant, tenants, setCurrentTenantId, setActiveModule, staff, addStaffMember, customRoles, addCustomRole, deleteCustomRole } = useHospitalOS();
+  const { currentTenant, currentRole, tenants, setCurrentTenantId, setActiveModule, staff, addStaffMember, customRoles, addCustomRole, deleteCustomRole } = useHospitalOS();
 
   const [search, setSearch] = useState('');
   const [selectedSector, setSelectedSector] = useState<string>('ALL');
@@ -138,6 +147,16 @@ export const HospitalAdminDashboard: React.FC = () => {
   const [waConfig, setWaConfig] = useState<WhatsAppApiConfig>(() =>
     loadWhatsAppApiConfig(currentTenant?.id || '')
   );
+
+  // Admin-Only Official Stamp Chooser Modal
+  const [isStampModalOpen, setIsStampModalOpen] = useState(false);
+  const [stampConfig, setStampConfig] = useState<HospitalStampConfig>(() =>
+    loadHospitalStampConfig(currentTenant?.id || '')
+  );
+
+  useEffect(() => {
+    setStampConfig(loadHospitalStampConfig(currentTenant?.id || ''));
+  }, [currentTenant?.id]);
 
   useEffect(() => {
     syncSharedDb().then(() => setRefreshKey(k => k + 1));
@@ -448,6 +467,21 @@ export const HospitalAdminDashboard: React.FC = () => {
             <ShieldPlus className="w-4 h-4 text-[#1D3B23]" />
             <span>+ Create Custom Role</span>
           </button>
+
+          {currentRole === 'admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                setStampConfig(loadHospitalStampConfig(currentTenant?.id || ''));
+                setIsStampModalOpen(true);
+              }}
+              className="px-5 py-3.5 rounded-2xl bg-white border border-[#1D3B23]/20 hover:bg-[#1D3B23]/5 text-[#111D12] text-xs font-black tracking-wide flex items-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
+              title="Choose official stamp for all printed prescriptions, lab reports & invoices"
+            >
+              <Stamp className="w-4 h-4 text-[#1D3B23]" />
+              <span>Official Stamp</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1744,6 +1778,246 @@ export const HospitalAdminDashboard: React.FC = () => {
                 className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white text-xs font-extrabold shadow-lg shadow-rose-600/25 transition cursor-pointer"
               >
                 Revoke Access
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Modal: Hospital Admin Official Stamp Chooser */}
+      {isStampModalOpen && currentRole === 'admin' && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs overflow-y-auto animate-in fade-in"
+          onClick={e => {
+            if (e.target === e.currentTarget) setIsStampModalOpen(false);
+          }}
+        >
+          <div
+            className="relative w-full max-w-2xl bg-white rounded-3xl border border-[#CBD6BA] shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-6 py-4 bg-gradient-to-r from-[#1D3B23] to-[#2D5436] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                  <Stamp className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <h3 className="font-display font-black text-base leading-tight">Official Hospital Stamp</h3>
+                  <p className="text-[11px] text-emerald-200 font-medium">
+                    Admin-only control • Applies across all prescriptions, lab reports &amp; billing prints
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsStampModalOpen(false)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5 overflow-y-auto text-xs">
+              {/* Live Stamp Preview */}
+              <div className="p-5 rounded-2xl bg-[#FAFBF6] border-2 border-dashed border-[#CBD6BA] flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="space-y-1 text-center sm:text-left">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#2D4530]">
+                    Live Print Preview ({currentTenant?.name || 'HospitalOS'})
+                  </span>
+                  <p className="text-xs font-bold text-[#111D12]">
+                    {STAMP_PRESETS.find(p => p.id === stampConfig.style)?.name || 'Classic Navy Seal'}
+                  </p>
+                  <p className="text-[11px] text-[#2D4530]/80">
+                    {STAMP_PRESETS.find(p => p.id === stampConfig.style)?.description}
+                  </p>
+                </div>
+                <div className="w-28 h-28 rounded-2xl bg-white border border-[#DCE4D6] shadow-xs flex items-center justify-center p-2 flex-shrink-0">
+                  {stampConfig.style === 'none' ? (
+                    <span className="text-[11px] font-bold text-stone-400">No Stamp</span>
+                  ) : stampConfig.style === 'custom_image' && !stampConfig.customImageDataUrl ? (
+                    <span className="text-[10px] font-bold text-stone-400 text-center px-2">Upload image below</span>
+                  ) : (
+                    <div
+                      dangerouslySetInnerHTML={{
+                        __html: renderHospitalStampMarkup(
+                          currentTenant?.name || 'HospitalOS',
+                          stampConfig,
+                          96,
+                          'modal_preview'
+                        )
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Preset Selector Grid */}
+              <div className="space-y-2">
+                <label className="font-black text-[#111D12] uppercase tracking-wider text-[10.5px] block">
+                  Choose Stamp Style
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {STAMP_PRESETS.map(preset => {
+                    const selected = stampConfig.style === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setStampConfig(prev => ({
+                            ...prev,
+                            style: preset.id,
+                            color: preset.id === prev.style ? prev.color : preset.defaultColor
+                          }))
+                        }
+                        className={`p-3 rounded-2xl border-2 text-left transition-all flex items-center gap-3 cursor-pointer ${
+                          selected
+                            ? 'border-[#1D3B23] bg-[#F3F7EE] shadow-sm'
+                            : 'border-[#DCE4D6] bg-white hover:border-[#CBD6BA]'
+                        }`}
+                      >
+                        <div
+                          className="w-11 h-11 rounded-xl bg-white border border-[#DCE4D6] flex items-center justify-center flex-shrink-0 overflow-hidden"
+                        >
+                          {preset.id === 'none' ? (
+                            <span className="text-[9px] font-bold text-stone-400">OFF</span>
+                          ) : preset.id === 'custom_image' ? (
+                            <Upload className="w-4 h-4 text-[#1D3B23]" />
+                          ) : (
+                            <div
+                              dangerouslySetInnerHTML={{
+                                __html: renderHospitalStampMarkup(
+                                  currentTenant?.name || 'HospitalOS',
+                                  {
+                                    ...stampConfig,
+                                    style: preset.id,
+                                    color: preset.defaultColor
+                                  },
+                                  38,
+                                  `preset_${preset.id}`
+                                )
+                              }}
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-black text-xs text-[#111D12] truncate">{preset.name}</p>
+                          <p className="text-[10.5px] text-[#2D4530]/80 truncate">{preset.description}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Image Uploader */}
+              {stampConfig.style === 'custom_image' && (
+                <div className="p-4 rounded-2xl bg-[#F4F7EE] border border-[#CBD6BA] space-y-2.5">
+                  <label className="font-black text-[#111D12] block">Upload Hospital Stamp Image (PNG / JPG)</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const url = URL.createObjectURL(file);
+                      const img = new Image();
+                      img.onload = () => {
+                        const maxDim = 320;
+                        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        if (ctx) {
+                          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                          const dataUrl = canvas.toDataURL('image/png');
+                          setStampConfig(prev => ({ ...prev, customImageDataUrl: dataUrl }));
+                        }
+                        URL.revokeObjectURL(url);
+                      };
+                      img.src = url;
+                    }}
+                    className="block w-full text-xs text-[#2D4530] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-[#1D3B23] file:text-white hover:file:bg-[#2D5436] cursor-pointer"
+                  />
+                </div>
+              )}
+
+              {/* Text & Color Customization (for SVG presets) */}
+              {stampConfig.style !== 'none' && stampConfig.style !== 'custom_image' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-[#F8FAF6] border border-[#DCE4D6]">
+                  <div>
+                    <label className="font-bold text-[#111D12] block mb-1">Top / Hospital Label</label>
+                    <input
+                      type="text"
+                      maxLength={22}
+                      value={stampConfig.topText ?? ''}
+                      onChange={e => setStampConfig(prev => ({ ...prev, topText: e.target.value }))}
+                      placeholder={currentTenant?.name || 'AST HOSPITALS'}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD6BA] text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-[#111D12] block mb-1">Center Initials</label>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={stampConfig.centerMonogram ?? ''}
+                      onChange={e => setStampConfig(prev => ({ ...prev, centerMonogram: e.target.value }))}
+                      placeholder="AH"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD6BA] text-xs font-bold uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-[#111D12] block mb-1">Bottom Label</label>
+                    <input
+                      type="text"
+                      maxLength={22}
+                      value={stampConfig.bottomText ?? ''}
+                      onChange={e => setStampConfig(prev => ({ ...prev, bottomText: e.target.value }))}
+                      placeholder="OFFICIAL DOCUMENT"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD6BA] text-xs font-bold uppercase"
+                    />
+                  </div>
+                  <div className="sm:col-span-3 flex flex-wrap items-center gap-2 pt-1">
+                    <span className="font-bold text-[#2D4530] text-[11px] mr-1">Ink Color:</span>
+                    {['#1e3a5f', '#1D3B23', '#7f1d1d', '#4c1d95', '#111827'].map(hex => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setStampConfig(prev => ({ ...prev, color: hex }))}
+                        className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
+                          stampConfig.color === hex ? 'border-amber-400 scale-110 shadow-sm' : 'border-white shadow-2xs'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                        title={hex}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-[#E2E8DC] bg-[#FAFBF6] flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsStampModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-[#DCE4D6] text-[#2D4530] text-xs font-bold hover:bg-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  saveHospitalStampConfig(currentTenant?.id || 'default', stampConfig);
+                  setIsStampModalOpen(false);
+                  showToast('Official hospital stamp updated for all printed reports & prescriptions.');
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-xs font-black shadow-sm cursor-pointer"
+              >
+                Save Official Stamp
               </button>
             </div>
           </div>
