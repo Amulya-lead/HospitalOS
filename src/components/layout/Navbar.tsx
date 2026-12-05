@@ -37,6 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     currentTenant,
     currentRole,
     currentUser,
+    getAllowedModulesForRole,
     logout,
     triggerEmergencyAlert,
     emergencyAlert,
@@ -393,18 +394,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
 
           {/* Right Side: Unified Sector User Capsule & Scanner */}
           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-            {/* Quick Barcode Scanner Trigger */}
-            <button
-              type="button"
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent('hospitalos:open-barcode-scanner'));
-              }}
-              title="Open Barcode Scanner (Webcam / Phone Camera)"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-600/30 text-xs font-bold text-[#1D3B23] transition-all cursor-pointer active:scale-95 shadow-2xs"
-            >
-              <ScanLine className="w-3.5 h-3.5 text-emerald-700 animate-pulse" />
-              <span className="font-extrabold text-[11px] text-[#1D3B23]">Scan Barcode</span>
-            </button>
+            {/* Quick Barcode Scanner Trigger (Labs role only) */}
+            {(currentRole === 'lab_tech' || getAllowedModulesForRole(currentRole).includes('lims')) && (
+              <button
+                type="button"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent('hospitalos:open-barcode-scanner'));
+                }}
+                title="Open Barcode Scanner (Webcam / Phone Camera)"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-600/30 text-xs font-bold text-[#1D3B23] transition-all cursor-pointer active:scale-95 shadow-2xs"
+              >
+                <ScanLine className="w-3.5 h-3.5 text-emerald-700 animate-pulse" />
+                <span className="font-extrabold text-[11px] text-[#1D3B23]">Scan Barcode</span>
+              </button>
+            )}
 
             {/* Unified User Sector Pill */}
             <div className="relative">

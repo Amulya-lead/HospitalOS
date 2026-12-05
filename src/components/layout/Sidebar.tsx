@@ -171,6 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
   };
 
   const allowedModules = getAllowedModulesForRole(currentRole);
+  const isLabRole = currentRole === 'lab_tech' || allowedModules.includes('lims');
   const [hasLiveMeeting, setHasLiveMeeting] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -186,7 +187,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       const myEmail = (currentUser?.email || `${currentRole}@hospital.local`).trim().toLowerCase();
       setUnreadChatCount(getTotalUnreadChatCount(tid, myEmail));
     };
-    const onTriggerScanner = () => setScannerOpen(true);
+    const onTriggerScanner = () => {
+      if (isLabRole) setScannerOpen(true);
+    };
     checkLive();
     checkUnread();
     window.addEventListener('hospitalos:open-barcode-scanner', onTriggerScanner);
@@ -207,7 +210,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       window.removeEventListener('storage', checkLive);
       window.removeEventListener('storage', checkUnread);
     };
-  }, [currentTenant?.id, currentUser?.email, currentRole]);
+  }, [currentTenant?.id, currentUser?.email, currentRole, isLabRole]);
 
   const allNavItems: SidebarItem[] = [
     {
@@ -450,49 +453,51 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           </div>
 
           <nav className="space-y-1.5">
-            {/* Quick Camera Barcode Scanner - First Top Priority Button in Left Slider */}
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              title={isCollapsed ? 'Scan Barcode — Camera Scanner' : undefined}
-              className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer shadow-sm ${
-                isCollapsed
-                  ? 'justify-center p-2.5 bg-[#1D3B23] text-white hover:bg-[#2D5436]'
-                  : 'px-3 py-2.5 justify-between bg-gradient-to-r from-[#1D3B23] to-[#2D5436] hover:from-[#152a19] hover:to-[#22412b] text-white border-2 border-emerald-500/50 hover:shadow-md'
-              }`}
-            >
-              <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
-                <div
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                    isCollapsed ? 'bg-white/20 text-white' : 'bg-white/20 text-white group-hover:bg-white/30'
-                  }`}
-                >
-                  <ScanLine className="w-4 h-4 text-emerald-300 animate-pulse" />
+            {/* Quick Camera Barcode Scanner - Only shown in Laboratory (LIMS) role */}
+            {isLabRole && (
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                title={isCollapsed ? 'Scan Barcode — Camera Scanner' : undefined}
+                className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer shadow-sm ${
+                  isCollapsed
+                    ? 'justify-center p-2.5 bg-[#1D3B23] text-white hover:bg-[#2D5436]'
+                    : 'px-3 py-2.5 justify-between bg-gradient-to-r from-[#1D3B23] to-[#2D5436] hover:from-[#152a19] hover:to-[#22412b] text-white border-2 border-emerald-500/50 hover:shadow-md'
+                }`}
+              >
+                <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                      isCollapsed ? 'bg-white/20 text-white' : 'bg-white/20 text-white group-hover:bg-white/30'
+                    }`}
+                  >
+                    <ScanLine className="w-4 h-4 text-emerald-300 animate-pulse" />
+                  </div>
+
+                  {!isCollapsed && (
+                    <div className="min-w-0 pr-1 text-left">
+                      <p className="truncate leading-snug text-xs font-black text-white flex items-center gap-1.5">
+                        <span>Scan Barcode</span>
+                        <span className="px-1.5 py-0.2 rounded-md bg-emerald-400/25 text-emerald-200 text-[9px] font-bold uppercase tracking-wider">
+                          Live
+                        </span>
+                      </p>
+                      <p className="text-[10px] truncate leading-tight font-medium mt-0.5 text-emerald-200">
+                        Camera Scanner · Specimen &amp; Report
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {!isCollapsed && (
-                  <div className="min-w-0 pr-1 text-left">
-                    <p className="truncate leading-snug text-xs font-black text-white flex items-center gap-1.5">
-                      <span>Scan Barcode</span>
-                      <span className="px-1.5 py-0.2 rounded-md bg-emerald-400/25 text-emerald-200 text-[9px] font-bold uppercase tracking-wider">
-                        Live
-                      </span>
-                    </p>
-                    <p className="text-[10px] truncate leading-tight font-medium mt-0.5 text-emerald-200">
-                      Camera Scanner · Specimen &amp; Patient
-                    </p>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-400 text-[#0c2415] shadow-xs uppercase tracking-wider">
+                      SCAN
+                    </span>
                   </div>
                 )}
-              </div>
-
-              {!isCollapsed && (
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-400 text-[#0c2415] shadow-xs uppercase tracking-wider">
-                    SCAN
-                  </span>
-                </div>
-              )}
-            </button>
+              </button>
+            )}
             {visibleNavItems.map(item => {
               const Icon = item.icon;
               const isActive = activeModule === item.id;
@@ -625,8 +630,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
         )}
       </aside>
 
-      {/* Barcode Scanner Modal (global, outside aside) */}
-      <BarcodeScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} />
+      {/* Barcode Scanner Modal (Labs role only) */}
+      {isLabRole && (
+        <BarcodeScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} />
+      )}
     </>
   );
 };

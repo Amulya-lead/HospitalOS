@@ -1,9 +1,31 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ScanLine, Camera, RefreshCw, AlertCircle, CheckCircle2, ArrowRight, Upload, Sparkles, Aperture } from 'lucide-react';
+import {
+  X,
+  ScanLine,
+  Camera,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  ArrowRight,
+  Upload,
+  Sparkles,
+  Aperture,
+  Printer,
+  FileText,
+  MessageCircle,
+  ShieldCheck,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink
+} from 'lucide-react';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { NotFoundException, DecodeHintType, BarcodeFormat } from '@zxing/library';
 import { useHospitalOS } from '../../context/HospitalOSContext';
+import { LabTestOrder, Patient, PharmacyItem } from '../../types';
+import { printTabularReport } from '../../lib/printTabular';
+import { generateTabularPdfBlob, downloadPdfBlob, sharePdfToWhatsApp } from '../../lib/pdfGenerator';
 
 interface ScanResult {
   type: 'lab' | 'patient' | 'pharmacy' | 'unknown';
@@ -11,6 +33,9 @@ interface ScanResult {
   label: string;
   details: Record<string, string>;
   targetModule?: 'lims' | 'patients' | 'pharmacy';
+  labTest?: LabTestOrder;
+  patient?: Patient;
+  pharmacyItem?: PharmacyItem;
 }
 
 interface BarcodeScannerModalProps {
@@ -19,7 +44,7 @@ interface BarcodeScannerModalProps {
 }
 
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, onClose }) => {
-  const { labTests, patients, pharmacyItems, setActiveModule } = useHospitalOS();
+  const { labTests, patients, pharmacyItems, setActiveModule, currentTenant } = useHospitalOS();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -33,6 +58,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   const [manualCode, setManualCode] = useState('');
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const [capturedSnapshot, setCapturedSnapshot] = useState<string | null>(null);
+  const [showFullReportView, setShowFullReportView] = useState(false);
 
   const scannerHints = useMemo(() => {
     const hints = new Map();
@@ -66,6 +92,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
         code: raw,
         label: `🔬 Lab Test Specimen — ${lab.testName}`,
         targetModule: 'lims',
+        labTest: lab,
         details: {
           'Test ID': lab.id,
           'Patient': lab.patientName || '—',
@@ -89,6 +116,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
         code: raw,
         label: `🏥 Patient Profile — ${patient.name}`,
         targetModule: 'patients',
+        patient: patient,
         details: {
           'Patient ID': patient.id,
           'Name': patient.name || '—',
@@ -112,6 +140,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
         code: raw,
         label: `💊 Medication — ${drug.name}`,
         targetModule: 'pharmacy',
+        pharmacyItem: drug,
         details: {
           'Item ID': drug.id,
           'Name': drug.name || '—',
@@ -130,6 +159,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       details: { 'Scanned Value': raw }
     };
   }, [labTests, patients, pharmacyItems]);
+
+  const applyScanResult = useCallback((code: string) => {
+    const resolved = resolveCode(code);
+    setResult(resolved);
+    if (resolved.type === 'lab' || resolved.type === 'patient') {
+      setShowFullReportView(true);
+    }
+  }, [resolveCode]);
 
   const stopCamera = useCallback(() => {
     if (animationFrameRef.current) {
@@ -246,6 +283,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     setError(null);
     setResult(null);
     setCapturedSnapshot(null);
+    setShowFullReportView(false);
     setScanning(false);
     stopCamera();
 
@@ -285,7 +323,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
               const scanned = res.getText();
               setFlash(true);
               setTimeout(() => setFlash(false), 400);
-              setResult(resolveCode(scanned));
+              applyScanResult(scanned);
               stopCamera();
             } else if (err && !(err instanceof NotFoundException)) {
               // Ignore per-frame
@@ -312,7 +350,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                   const val = barcodes[0].rawValue;
                   setFlash(true);
                   setTimeout(() => setFlash(false), 400);
-                  setResult(resolveCode(val));
+                  applyScanResult(val);
                   stopCamera();
                   return;
                 }
@@ -332,7 +370,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       }
       setScanning(false);
     }
-  }, [resolveCode, stopCamera, scannerHints]);
+  }, [applyScanResult, stopCamera, scannerHints]);
 
   // SNAP & SCAN STILL PHOTO BUTTON HANDLER
   const handleSnapAndScan = async () => {
@@ -361,7 +399,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       if (decodedText) {
         setFlash(true);
         setTimeout(() => setFlash(false), 400);
-        setResult(resolveCode(decodedText));
+        applyScanResult(decodedText);
       } else {
         setError('Barcode was not clear in this snapshot. Please hold your phone slightly further back (~8 inches), reduce screen brightness, and tap "Snap Photo" again.');
       }
@@ -395,7 +433,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
       ctx.drawImage(img, 0, 0);
-      setCapturedSnapshot(objectUrl);
+      setCapturedSnapshot(canvas.toDataURL('image/jpeg', 0.92));
       stopCamera();
 
       const decodedText = await decodeCanvasWithMultiPass(canvas);
@@ -404,7 +442,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
       if (decodedText) {
         setFlash(true);
         setTimeout(() => setFlash(false), 400);
-        setResult(resolveCode(decodedText));
+        applyScanResult(decodedText);
       } else {
         setError('Could not identify barcode in this photo. Please ensure barcode or QR code is in focus, or enter code below.');
       }
@@ -416,12 +454,129 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     }
   };
 
+  const buildLabPdfBlob = (test: LabTestOrder): Blob => {
+    const pat = patients?.find(p => p.id === test.patientId);
+    const params = test.parameters && test.parameters.length > 0
+      ? test.parameters
+      : [{ name: 'Standard Clinical Screen', value: 'Complete', unit: '', normalRange: 'Normal', isAbnormal: false }];
+    return generateTabularPdfBlob({
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      title: `Diagnostic Laboratory Report - ${test.testName}`,
+      subtitle: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender})${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Barcode: ${test.barcode} | Specimen: ${test.sampleType}`,
+      metaPairs: [
+        ['Patient Name', test.patientName],
+        ['Patient ID', test.patientId],
+        ['Age / Gender', `${test.patientAge} Y / ${test.patientGender}`],
+        ['Sample Drawn', test.orderedAt],
+        ['Ordered By', test.orderedByDoctor || 'Attending Physician'],
+        ['Specimen Barcode', test.barcode],
+        ['Status', test.status],
+        ['Verified By', test.approvedBy || 'Pathology Lab']
+      ],
+      columns: [
+        { label: 'Diagnostic Parameter', widthPct: 36 },
+        { label: 'Observed Result', widthPct: 22 },
+        { label: 'Reference Range', widthPct: 24 },
+        { label: 'Status', widthPct: 18 }
+      ],
+      rows: params.map(p => [
+        p.name,
+        `${p.value} ${p.unit}`.trim(),
+        `${p.normalRange} ${p.unit}`.trim(),
+        p.isAbnormal ? 'HIGH / ABNORMAL' : 'NORMAL'
+      ]),
+      footerNote: `Analyzed By: ${test.technicianName || 'Lab Technician'} | Verified By: ${test.approvedBy || 'Pathology Medical Director'}`
+    });
+  };
+
+  const handleDownloadPdf = (test: LabTestOrder) => {
+    const blob = buildLabPdfBlob(test);
+    downloadPdfBlob(blob, `Lab_Report_${test.barcode || test.id}.pdf`);
+  };
+
+  const handleOpenPdfPreview = (test: LabTestOrder) => {
+    if (test.reportUrl) {
+      window.open(test.reportUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const blob = buildLabPdfBlob(test);
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  // PRINT LAB REPORT (PDF)
+  const handlePrintReport = (test: LabTestOrder) => {
+    const pat = patients?.find(p => p.id === test.patientId);
+    printTabularReport({
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      title: `Diagnostic Laboratory Report — ${test.testName}`,
+      subtitle: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender})${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Barcode: ${test.barcode} | Specimen: ${test.sampleType}`,
+      metaPairs: [
+        ['Patient Name', test.patientName],
+        ['Patient ID', test.patientId],
+        ['Age / Gender', `${test.patientAge} Y / ${test.patientGender}`],
+        ['Sample Drawn', test.orderedAt],
+        ['Ordered By', test.orderedByDoctor || 'Attending Physician'],
+        ['Specimen Barcode', test.barcode],
+        ['Investigation Status', test.status]
+      ],
+      columns: [
+        { label: 'Diagnostic Parameter', width: '35%' },
+        { label: 'Observed Result', width: '22%' },
+        { label: 'Reference Range', width: '25%' },
+        { label: 'Interpretation', width: '18%' }
+      ],
+      rows: (test.parameters && test.parameters.length > 0 ? test.parameters : [
+        { name: 'Standard Clinical Screen', value: 'Complete', unit: '', normalRange: 'Normal', isAbnormal: false }
+      ]).map(p => [
+        p.name,
+        `${p.value} ${p.unit}`.trim(),
+        `${p.normalRange} ${p.unit}`.trim(),
+        p.isAbnormal ? 'HIGH / ABNORMAL' : 'NORMAL'
+      ]),
+      footerRow: [
+        'Analyzed By',
+        test.technicianName || 'Medical Lab Technician',
+        'Verified By',
+        test.approvedBy || 'Pathology Medical Director'
+      ],
+      footerNote: 'Digitally verified clinical diagnostic record • HospitalOS Laboratory Information Management System (LIMS)'
+    });
+  };
+
+  // SHARE TO WHATSAPP
+  const handleWhatsAppShare = (test: LabTestOrder) => {
+    const pat = patients?.find(p => p.id === test.patientId);
+    sharePdfToWhatsApp({
+      title: `Diagnostic Lab Report — ${test.testName}`,
+      hospitalName: currentTenant?.name || 'HospitalOS',
+      columns: [
+        { label: 'Test Parameter', widthPct: 35 },
+        { label: 'Observed Result', widthPct: 22 },
+        { label: 'Biological Reference Interval', widthPct: 25 },
+        { label: 'Flag', widthPct: 18 }
+      ],
+      rows: (test.parameters || []).map(p => [
+        p.name,
+        `${p.value} ${p.unit}`,
+        `${p.normalRange} ${p.unit}`,
+        p.isAbnormal ? 'ABNORMAL' : 'NORMAL'
+      ]),
+      footerNote: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender}) • Specimen: ${test.sampleType} • Barcode: ${test.barcode}`,
+      rawPhone: pat?.phone,
+      filename: `Lab_Report_${test.barcode}.pdf`,
+      tenantId: currentTenant?.id
+    });
+  };
+
   useEffect(() => {
     if (open) {
       setResult(null);
       setError(null);
       setManualCode('');
       setCapturedSnapshot(null);
+      setShowFullReportView(false);
       startScanner();
     } else {
       stopCamera();
@@ -435,7 +590,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     if (e) e.preventDefault();
     if (!manualCode.trim()) return;
     stopCamera();
-    setResult(resolveCode(manualCode));
+    applyScanResult(manualCode);
   };
 
   const handleNavigate = (mod?: 'lims' | 'patients' | 'pharmacy') => {
@@ -456,10 +611,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
   return createPortal(
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.82)' }}
+      style={{ backgroundColor: 'rgba(0,0,0,0.85)' }}
       onClick={e => { if (e.target === e.currentTarget) { stopCamera(); onClose(); } }}
     >
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[95vh]">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[96vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8DC] bg-gradient-to-r from-[#1D3B23] to-[#2D5436]">
           <div className="flex items-center gap-2.5 text-white">
@@ -469,9 +624,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             <div>
               <p className="font-black text-sm leading-tight text-white flex items-center gap-1.5">
                 <span>Universal Barcode &amp; QR Scanner</span>
-                <span className="px-1.5 py-0.2 rounded-md bg-emerald-400/25 text-emerald-200 text-[9px] font-bold uppercase tracking-wider">Snap &amp; Scan</span>
+                <span className="px-1.5 py-0.2 rounded-md bg-emerald-400/25 text-emerald-200 text-[9px] font-bold uppercase tracking-wider">LIMS</span>
               </p>
-              <p className="text-[10px] text-emerald-200 font-medium">Point at phone screen or paper, then click Snap Photo</p>
+              <p className="text-[10px] text-emerald-200 font-medium">Scan specimen barcodes to view &amp; print diagnostic PDF reports</p>
             </div>
           </div>
           <button
@@ -482,80 +637,82 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
           </button>
         </div>
 
-        {/* Camera Viewfinder OR Frozen Snapshot */}
-        <div className="relative bg-black h-60 sm:h-68 overflow-hidden flex-shrink-0">
-          {capturedSnapshot ? (
-            <img
-              src={capturedSnapshot}
-              alt="Captured Snapshot"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <video
-              ref={videoRef}
-              className="w-full h-full object-cover"
-              autoPlay
-              playsInline
-              muted
-            />
-          )}
+        {/* Camera Viewfinder OR Frozen Snapshot (collapsed once barcode is matched so report & PDF actions are front-and-center) */}
+        {!result && (
+          <div className="relative bg-black h-56 sm:h-64 overflow-hidden flex-shrink-0">
+            {capturedSnapshot ? (
+              <img
+                src={capturedSnapshot}
+                alt="Captured Snapshot"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <video
+                ref={videoRef}
+                className="w-full h-full object-cover"
+                autoPlay
+                playsInline
+                muted
+              />
+            )}
 
-          {/* Scanner Aim Reticle */}
-          {scanning && !result && !capturedSnapshot && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className={`relative w-64 h-36 rounded-2xl transition-all duration-300 ${flash ? 'border-4 border-emerald-400 bg-white/20' : 'border-2 border-emerald-400/80'}`}>
-                {/* Corner accents */}
-                {[
-                  'top-0 left-0 border-t-4 border-l-4 rounded-tl-xl',
-                  'top-0 right-0 border-t-4 border-r-4 rounded-tr-xl',
-                  'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-xl',
-                  'bottom-0 right-0 border-b-4 border-r-4 rounded-br-xl',
-                ].map((cls, i) => (
-                  <span key={i} className={`absolute w-6 h-6 border-emerald-400 ${cls}`} />
-                ))}
-                {/* Laser line */}
-                <div className="absolute inset-x-2 top-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-bounce opacity-90 shadow-[0_0_8px_#34d399]" />
-                <span className="absolute bottom-2 inset-x-0 text-center font-mono text-[10px] font-bold text-white drop-shadow-md">
-                  Hold Phone Steady Inside Box
-                </span>
+            {/* Scanner Aim Reticle */}
+            {scanning && !capturedSnapshot && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className={`relative w-64 h-36 rounded-2xl transition-all duration-300 ${flash ? 'border-4 border-emerald-400 bg-white/20' : 'border-2 border-emerald-400/80'}`}>
+                  {/* Corner accents */}
+                  {[
+                    'top-0 left-0 border-t-4 border-l-4 rounded-tl-xl',
+                    'top-0 right-0 border-t-4 border-r-4 rounded-tr-xl',
+                    'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-xl',
+                    'bottom-0 right-0 border-b-4 border-r-4 rounded-br-xl',
+                  ].map((cls, i) => (
+                    <span key={i} className={`absolute w-6 h-6 border-emerald-400 ${cls}`} />
+                  ))}
+                  {/* Laser line */}
+                  <div className="absolute inset-x-2 top-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent animate-bounce opacity-90 shadow-[0_0_8px_#34d399]" />
+                  <span className="absolute bottom-2 inset-x-0 text-center font-mono text-[10px] font-bold text-white drop-shadow-md">
+                    Hold Phone Steady Inside Box
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Flash animation */}
-          {flash && <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />}
+            {/* Flash animation */}
+            {flash && <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />}
 
-          {/* Standby state */}
-          {!scanning && !result && !error && !isProcessingPhoto && !capturedSnapshot && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-white/70 gap-2">
-              <Camera className="w-10 h-10 opacity-40 text-emerald-300" />
-              <p className="text-xs font-semibold">Starting camera feed…</p>
-            </div>
-          )}
+            {/* Standby state */}
+            {!scanning && !error && !isProcessingPhoto && !capturedSnapshot && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-white/70 gap-2">
+                <Camera className="w-10 h-10 opacity-40 text-emerald-300" />
+                <p className="text-xs font-semibold">Starting camera feed…</p>
+              </div>
+            )}
 
-          {/* Processing Photo state */}
-          {isProcessingPhoto && (
-            <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center text-white gap-2 z-20">
-              <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
-              <p className="text-xs font-bold">Scanning photo barcode…</p>
-              <p className="text-[10px] text-emerald-200">Running 5-pass multi-contrast enhancement</p>
-            </div>
-          )}
+            {/* Processing Photo state */}
+            {isProcessingPhoto && (
+              <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center text-white gap-2 z-20">
+                <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
+                <p className="text-xs font-bold">Scanning photo barcode…</p>
+                <p className="text-[10px] text-emerald-200">Running 5-pass multi-contrast enhancement</p>
+              </div>
+            )}
 
-          {/* Snap Photo Overlay Shutter Button (Right in the viewfinder) */}
-          {scanning && !result && !capturedSnapshot && (
-            <div className="absolute bottom-3 inset-x-0 flex justify-center z-10">
-              <button
-                type="button"
-                onClick={handleSnapAndScan}
-                className="px-5 py-2 rounded-full bg-white/90 hover:bg-white text-[#111D12] text-xs font-black flex items-center gap-2 shadow-2xl border-2 border-emerald-500 transition-all active:scale-95 cursor-pointer backdrop-blur-md"
-              >
-                <Aperture className="w-4 h-4 text-emerald-700 animate-spin-slow" />
-                <span>📸 SNAP &amp; SCAN PHOTO</span>
-              </button>
-            </div>
-          )}
-        </div>
+            {/* Snap Photo Overlay Shutter Button */}
+            {scanning && !capturedSnapshot && (
+              <div className="absolute bottom-3 inset-x-0 flex justify-center z-10">
+                <button
+                  type="button"
+                  onClick={handleSnapAndScan}
+                  className="px-5 py-2 rounded-full bg-white/95 hover:bg-white text-[#111D12] text-xs font-black flex items-center gap-2 shadow-2xl border-2 border-emerald-500 transition-all active:scale-95 cursor-pointer backdrop-blur-md"
+                >
+                  <Aperture className="w-4 h-4 text-emerald-700 animate-spin-slow" />
+                  <span>📸 SNAP &amp; SCAN PHOTO</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Content & Controls Area */}
         <div className="p-4 space-y-3 overflow-y-auto">
@@ -564,7 +721,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             <div className="p-2.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-[11px] text-[#1D3B23] flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-emerald-700 flex-shrink-0 mt-0.5" />
               <p className="font-medium leading-tight">
-                <strong>How to scan phone photo:</strong> Hold phone ~8 inches away so it looks clear in the box, then tap <strong>📸 SNAP &amp; SCAN PHOTO</strong>! Or upload the image file directly below.
+                <strong>How to scan phone photo:</strong> Hold phone ~8 inches away so it looks clear in the box, then tap <strong>📸 SNAP &amp; SCAN PHOTO</strong>! Or select <strong>Upload Barcode Photo</strong> below.
               </p>
             </div>
           )}
@@ -598,9 +755,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
             </div>
           )}
 
-          {/* Scan Result Card */}
+          {/* Scan Result Card with PDF Viewer & Print Integration */}
           {result && (
-            <div className={`rounded-2xl border p-4 space-y-3 ${typeColor[result.type]} shadow-sm`}>
+            <div className={`rounded-2xl border p-4 space-y-3.5 ${typeColor[result.type]} shadow-sm`}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
@@ -611,7 +768,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 </span>
               </div>
 
-              <div className="bg-white/80 rounded-xl p-2.5 space-y-1.5 border border-current/15 text-xs">
+              {/* Demographic & Specimen Details */}
+              <div className="bg-white/90 rounded-xl p-3 space-y-1.5 border border-current/15 text-xs">
                 {Object.entries(result.details).map(([k, v]) => (
                   <div key={k} className="flex justify-between items-center text-xs">
                     <span className="font-semibold text-stone-500">{k}</span>
@@ -620,11 +778,178 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 ))}
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
+              {/* PRIMARY ACTION BUTTONS: PRINT, DOWNLOAD PDF & VIEW PDF REPORT */}
+              {result.type === 'lab' && result.labTest && (
+                <div className="space-y-2.5 pt-1 border-t border-current/20">
+                  <div className="grid grid-cols-3 gap-2">
+                    {/* VIEW PDF BUTTON */}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPdfPreview(result.labTest!)}
+                      className="py-2 px-2.5 rounded-xl bg-white hover:bg-stone-50 text-[#1D3B23] border border-[#CBD6BA] text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
+                      title="Open Diagnostic Report PDF in Viewer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>View PDF</span>
+                    </button>
+
+                    {/* DOWNLOAD PDF BUTTON */}
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPdf(result.labTest!)}
+                      className="py-2 px-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm active:scale-95"
+                      title="Download Diagnostic Lab Report PDF"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-200" />
+                      <span>Download PDF</span>
+                    </button>
+
+                    {/* PRINT REPORT BUTTON */}
+                    <button
+                      type="button"
+                      onClick={() => handlePrintReport(result.labTest!)}
+                      className="py-2 px-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm active:scale-95"
+                      title="Print Official Diagnostic Laboratory Report"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>Print</span>
+                    </button>
+                  </div>
+
+                  {/* TOGGLE INLINE DIAGNOSTIC REPORT */}
+                  <button
+                    type="button"
+                    onClick={() => setShowFullReportView(!showFullReportView)}
+                    className="w-full py-1.5 px-3 rounded-xl bg-white/80 hover:bg-white text-[#1D3B23] border border-[#CBD6BA] text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[#1D3B23]" />
+                    <span>{showFullReportView ? 'Hide Inline Report Details' : 'Show Full Report Details'}</span>
+                    {showFullReportView ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+
+                  {/* INLINE DIAGNOSTIC REPORT BREAKDOWN */}
+                  {showFullReportView && (
+                    <div className="p-3.5 bg-white rounded-xl border border-stone-200 space-y-3 text-xs animate-in fade-in duration-200">
+                      <div className="flex items-center justify-between border-b pb-2">
+                        <div>
+                          <p className="font-black text-sm text-[#111D12]">{result.labTest.testName}</p>
+                          <p className="text-[10px] text-[#2D4530]">Specimen: {result.labTest.sampleType} • Drawn: {result.labTest.orderedAt}</p>
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200">
+                          <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                          <span>NABL Accredited</span>
+                        </span>
+                      </div>
+
+                      {/* Parameters Table */}
+                      <div className="border rounded-lg overflow-hidden">
+                        <table className="w-full text-left text-[11px]">
+                          <thead className="bg-[#FAFBF6] border-b text-[10px] font-black text-[#2D4530] uppercase">
+                            <tr>
+                              <th className="py-1.5 px-2.5">Parameter</th>
+                              <th className="py-1.5 px-2">Result</th>
+                              <th className="py-1.5 px-2">Reference</th>
+                              <th className="py-1.5 px-2 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-stone-100">
+                            {(result.labTest.parameters && result.labTest.parameters.length > 0 ? result.labTest.parameters : [
+                              { name: 'Standard Clinical Screen', value: 'Complete', unit: '', normalRange: 'Normal', isAbnormal: false }
+                            ]).map((p, idx) => (
+                              <tr key={idx} className={p.isAbnormal ? 'bg-amber-50/60' : ''}>
+                                <td className="py-1.5 px-2.5 font-bold text-[#111D12]">{p.name}</td>
+                                <td className="py-1.5 px-2 font-mono font-bold text-[#111D12]">{p.value} {p.unit}</td>
+                                <td className="py-1.5 px-2 text-stone-500 font-mono text-[10px]">{p.normalRange} {p.unit}</td>
+                                <td className="py-1.5 px-2 text-right">
+                                  <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase ${
+                                    p.isAbnormal ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-50 text-emerald-800'
+                                  }`}>
+                                    {p.isAbnormal ? 'ABNORMAL' : 'NORMAL'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Pathologist Verification & WhatsApp */}
+                      <div className="flex items-center justify-between pt-2 border-t text-[10px]">
+                        <div>
+                          <p className="font-bold text-[#111D12]">Verified by: {result.labTest.approvedBy || 'Pathologist'}</p>
+                          <p className="text-stone-500 font-mono">Barcode: {result.labTest.barcode}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleWhatsAppShare(result.labTest!)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 transition cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>WhatsApp PDF</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* IF PATIENT BARCODE SCANNED: SHOW LINKED LAB REPORTS WITH VIEW / DOWNLOAD / PRINT */}
+              {result.type === 'patient' && result.patient && (() => {
+                const patientReports = (labTests || []).filter(t => t.patientId === result.patient!.id);
+                if (patientReports.length === 0) return null;
+                return (
+                  <div className="space-y-2 pt-2 border-t border-current/20">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-blue-950">
+                      Diagnostic Reports ({patientReports.length})
+                    </p>
+                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                      {patientReports.map(rep => (
+                        <div key={rep.id} className="p-2.5 bg-white/95 rounded-xl border border-blue-200 flex flex-col gap-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <div>
+                              <p className="font-black text-[#111D12]">{rep.testName}</p>
+                              <p className="text-[10px] text-stone-500 font-mono">{rep.barcode} • {rep.status}</p>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPdfPreview(rep)}
+                              className="py-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#111D12] text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              <span>View PDF</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadPdf(rep)}
+                              className="py-1.5 px-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>Download</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handlePrintReport(rep)}
+                              className="py-1.5 px-2 rounded-lg bg-[#1D3B23] hover:bg-[#2D5436] text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Printer className="w-3 h-3" />
+                              <span>Print</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Navigation & Scan Next Action Bar */}
+              <div className="flex items-center gap-2 pt-1 border-t border-current/15">
                 {result.targetModule && (
                   <button
                     onClick={() => handleNavigate(result.targetModule)}
-                    className="flex-1 py-2 px-3 rounded-xl bg-[#1D3B23] hover:bg-[#2D5436] text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-xs"
+                    className="flex-1 py-2 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-[#111D12] border border-stone-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
                     <span>Open in Workspace</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -660,7 +985,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
               <span>Upload Barcode Photo</span>
             </button>
 
-            {capturedSnapshot ? (
+            {capturedSnapshot || result ? (
               <button
                 type="button"
                 onClick={() => startScanner(selectedCamera)}
@@ -712,7 +1037,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 onChange={e => {
                   if (e.target.value) {
                     setManualCode(e.target.value);
-                    setResult(resolveCode(e.target.value));
+                    applyScanResult(e.target.value);
                     stopCamera();
                   }
                 }}
