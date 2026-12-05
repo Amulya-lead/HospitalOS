@@ -31,7 +31,6 @@ const MeetingsHub = React.lazy(() => import('./components/modules/MeetingsHub').
 const StaffChatHub = React.lazy(() => import('./components/modules/StaffChatHub').then(m => ({ default: m.StaffChatHub })));
 const PharmacyVendorTradeHub = React.lazy(() => import('./components/modules/PharmacyVendorTradeHub').then(m => ({ default: m.PharmacyVendorTradeHub })));
 const PublicPdfViewer = React.lazy(() => import('./components/shared/PublicPdfViewer').then(m => ({ default: m.PublicPdfViewer })));
-import { WhatsAppApiSetupModal } from './components/shared/WhatsAppApiSetupModal';
 
 const ModuleLoader = () => (
   <div className="space-y-5 glide-enter p-1">
@@ -224,7 +223,6 @@ const MainAppContent: React.FC = () => {
         </main>
       </div>
       <WhatsAppChatNotifier />
-      <WhatsAppApiSetupModal />
     </div>
   );
 };

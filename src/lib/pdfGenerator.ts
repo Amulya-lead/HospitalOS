@@ -517,17 +517,7 @@ export async function sharePdfToWhatsApp(
     toast.appendChild(fallbackLink);
   }
 
-  const setupBtn = document.createElement('button');
-  setupBtn.type = 'button';
-  setupBtn.textContent = '1-Click Auto-Send';
-  setupBtn.style.cssText = 'background:#fff;color:#1D3B23;padding:6px 10px;border-radius:10px;border:none;font-weight:900;cursor:pointer;white-space:nowrap;';
-  setupBtn.onclick = () => {
-    try { document.body.removeChild(toast); } catch {}
-    window.dispatchEvent(new CustomEvent('hospitalos:open-whatsapp-api-setup'));
-  };
-  toast.appendChild(setupBtn);
-
   document.body.appendChild(toast);
-  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 8500);
+  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 7000);
   return 'opened_pdf_link';
 }
