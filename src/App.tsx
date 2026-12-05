@@ -30,6 +30,7 @@ const HospitalDynamicGovernanceDesk = React.lazy(() => import('./components/modu
 const MeetingsHub = React.lazy(() => import('./components/modules/MeetingsHub').then(m => ({ default: m.MeetingsHub })));
 const StaffChatHub = React.lazy(() => import('./components/modules/StaffChatHub').then(m => ({ default: m.StaffChatHub })));
 const PharmacyVendorTradeHub = React.lazy(() => import('./components/modules/PharmacyVendorTradeHub').then(m => ({ default: m.PharmacyVendorTradeHub })));
+const PublicPdfViewer = React.lazy(() => import('./components/shared/PublicPdfViewer').then(m => ({ default: m.PublicPdfViewer })));
 
 const ModuleLoader = () => (
   <div className="space-y-5 glide-enter p-1">
@@ -52,6 +53,18 @@ type AppView = 'home' | 'login' | 'os';
 
 const MainAppContent: React.FC = () => {
   const { activeModule, setActiveModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
+
+  const sharedPdfToken = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('pdf')
+    : null;
+
+  if (sharedPdfToken) {
+    return (
+      <Suspense fallback={<ModuleLoader />}>
+        <PublicPdfViewer token={sharedPdfToken} />
+      </Suspense>
+    );
+  }
 
   const [loginTab, setLoginTab] = useState<'user' | 'admin'>('user');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);

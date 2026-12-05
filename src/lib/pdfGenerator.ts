@@ -253,14 +253,14 @@ export function loadWhatsAppApiConfig(tenantId: string): WhatsAppApiConfig {
   try {
     const raw = localStorage.getItem(`hospitalos_whatsapp_api__${tenantId || 'default'}`);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch { }
   return { provider: 'none' };
 }
 
 export function saveWhatsAppApiConfig(tenantId: string, cfg: WhatsAppApiConfig): void {
   try {
     localStorage.setItem(`hospitalos_whatsapp_api__${tenantId || 'default'}`, JSON.stringify(cfg));
-  } catch {}
+  } catch { }
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -273,6 +273,82 @@ function blobToBase64(blob: Blob): Promise<string> {
     reader.onerror = () => reject(new Error('Failed to encode PDF'));
     reader.readAsDataURL(blob);
   });
+}
+
+function toBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(b64: string): string {
+  const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = norm + '='.repeat((4 - (norm.length % 4)) % 4);
+  const bin = atob(pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function buildShareablePdfUrl(
+  opts: PdfReportOptions,
+  safeName: string
+): string | null {
+  if (typeof window === 'undefined') return null;
+  const origin = window.location.origin || '';
+  // Only attach clickable links when running on a real public HTTPS host (e.g. Vercel)
+  if (!/^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(origin)) {
+    return null;
+  }
+  try {
+    const compact = {
+      h: opts.hospitalName,
+      t: opts.title,
+      s: opts.subtitle,
+      m: opts.metaPairs,
+      c: opts.columns.map(col => [col.label, col.widthPct, col.align === 'right' ? 1 : 0]),
+      r: opts.rows.slice(0, 30),
+      f: opts.footerNote,
+      n: safeName
+    };
+    const token = toBase64Url(JSON.stringify(compact));
+    if (token.length > 3500) return null;
+    return `${origin}/?pdf=${token}`;
+  } catch {
+    return null;
+  }
+}
+
+export function decodeShareablePdfPayload(
+  token: string
+): (PdfReportOptions & { filename: string }) | null {
+  try {
+    const parsed = JSON.parse(fromBase64Url(token));
+    if (!parsed || !parsed.t || !Array.isArray(parsed.c) || !Array.isArray(parsed.r)) {
+      return null;
+    }
+    return {
+      hospitalName: String(parsed.h || 'HospitalOS'),
+      title: String(parsed.t),
+      subtitle: parsed.s ? String(parsed.s) : undefined,
+      metaPairs: Array.isArray(parsed.m) ? parsed.m : undefined,
+      columns: parsed.c.map((col: any) => ({
+        label: String(col[0] || ''),
+        widthPct: Number(col[1] || 25),
+        align: col[2] ? 'right' : 'left'
+      })),
+      rows: parsed.r,
+      footerNote: parsed.f ? String(parsed.f) : undefined,
+      filename: String(parsed.n || 'HospitalOS_Report.pdf')
+    };
+  } catch {
+    return null;
+  }
 }
 
 function buildWhatsAppSummaryText(
@@ -305,8 +381,14 @@ function buildWhatsAppSummaryText(
     lines.push('');
     lines.push(opts.footerNote);
   }
+  const shareUrl = buildShareablePdfUrl(opts, safeName);
   lines.push('');
-  lines.push(`Report PDF: ${safeName}`);
+  if (shareUrl) {
+    lines.push(`Open / Download PDF (${safeName}):`);
+    lines.push(shareUrl);
+  } else {
+    lines.push(`PDF downloaded: ${safeName}`);
+  }
   return lines.join('\n');
 }
 
@@ -425,7 +507,7 @@ export async function sharePdfToWhatsApp(
   ].join(';');
   toast.innerHTML = `<span style="font-size:18px">✅</span><span><b>${safeName}</b> downloaded to Downloads!<br>Opening WhatsApp (+${waNumber}) with report ready — just click <b>Send</b> (or attach the PDF).</span>`;
   document.body.appendChild(toast);
-  setTimeout(() => { try { document.body.removeChild(toast); } catch {} }, 6000);
+  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 6000);
 
   const waMessage = buildWhatsAppSummaryText(opts, safeName);
   const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);

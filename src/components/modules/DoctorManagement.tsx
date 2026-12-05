@@ -1333,7 +1333,10 @@ export const DoctorManagement: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => {
-                    const pat = patients.find(p => p.id === viewingPrescription.patientId);
+                    const nameLower = (viewingPrescription.patientName || '').trim().toLowerCase();
+                    const pat = patients.find(
+                      p => p.id === viewingPrescription.patientId || (nameLower && p.name?.trim().toLowerCase() === nameLower)
+                    );
                     sharePdfToWhatsApp({
                       hospitalName: currentTenant?.name || 'HospitalOS',
                       title: `Official Medical Prescription (${viewingPrescription.id})`,
