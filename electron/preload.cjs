@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('hospitalDesktop', {
   sqliteMarkOutboxSynced: (tenantId, keys) =>
     ipcRenderer.invoke('sqlite:mark-outbox-synced', { tenantId, keys }),
   sqliteCloseTenant: (purgeCache) => ipcRenderer.invoke('sqlite:close-tenant', purgeCache),
+  prepareWhatsAppPdfAttachment: (payload) => ipcRenderer.invoke('whatsapp:prepare-pdf-attachment', payload),
   onUpdateStatus: (listener) => {
     const handler = (_event, payload) => listener(payload);
     ipcRenderer.on('updater:status', handler);

@@ -1,5 +1,3 @@
-import { getSupabaseClient } from './supabase';
-
 export interface PdfColumn {
   label: string;
   widthPct: number;
@@ -275,15 +273,6 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-function toBase64Url(str: string): string {
-  const bytes = new TextEncoder().encode(str);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
-  }
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 function fromBase64Url(b64: string): string {
   const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
   const pad = norm + '='.repeat((4 - (norm.length % 4)) % 4);
@@ -293,71 +282,6 @@ function fromBase64Url(b64: string): string {
     bytes[i] = bin.charCodeAt(i);
   }
   return new TextDecoder().decode(bytes);
-}
-
-const PUBLIC_WEB_URL_STORAGE_KEY = 'hospitalos_public_web_url';
-
-function normalizeHttpsOrigin(input: string): string | null {
-  const raw = input.trim();
-  if (!raw) return null;
-  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  try {
-    const u = new URL(withProto);
-    if (u.protocol !== 'https:') return null;
-    if (/^(localhost|127\.0\.0\.1)$/i.test(u.hostname)) return null;
-    return u.origin;
-  } catch {
-    return null;
-  }
-}
-
-export function getPublicShareOrigin(): string | null {
-  if (typeof window === 'undefined') return null;
-  const currentOrigin = normalizeHttpsOrigin(window.location.origin || '');
-  if (currentOrigin) {
-    try {
-      localStorage.setItem(PUBLIC_WEB_URL_STORAGE_KEY, currentOrigin);
-    } catch {}
-    return currentOrigin;
-  }
-
-  const metaEnv = (import.meta as any).env || {};
-  const envWebUrl = normalizeHttpsOrigin(String(metaEnv.VITE_PUBLIC_WEB_URL || ''));
-  if (envWebUrl) {
-    return envWebUrl;
-  }
-
-  try {
-    const saved = normalizeHttpsOrigin(localStorage.getItem(PUBLIC_WEB_URL_STORAGE_KEY) || '');
-    if (saved) return saved;
-  } catch {}
-
-  return null;
-}
-
-export function buildShareablePdfUrl(
-  opts: PdfReportOptions,
-  safeName: string
-): string | null {
-  const origin = getPublicShareOrigin();
-  if (!origin) return null;
-  try {
-    const compact = {
-      h: opts.hospitalName,
-      t: opts.title,
-      s: opts.subtitle,
-      m: opts.metaPairs,
-      c: opts.columns.map(col => [col.label, col.widthPct, col.align === 'right' ? 1 : 0]),
-      r: opts.rows.slice(0, 30),
-      f: opts.footerNote,
-      n: safeName
-    };
-    const token = toBase64Url(JSON.stringify(compact));
-    if (token.length > 3500) return null;
-    return `${origin}/?pdf=${token}`;
-  } catch {
-    return null;
-  }
 }
 
 export function decodeShareablePdfPayload(
@@ -385,80 +309,6 @@ export function decodeShareablePdfPayload(
   } catch {
     return null;
   }
-}
-
-export async function uploadPdfToSupabaseStorage(
-  blob: Blob,
-  safeName: string,
-  tenantId?: string
-): Promise<{ publicUrl: string | null; errorMsg: string | null }> {
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    return { publicUrl: null, errorMsg: 'Supabase client not configured' };
-  }
-  const safeTenant = (tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default')
-    .replace(/[^a-zA-Z0-9_-]/g, '_');
-  const cleanFile = safeName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const objectPath = `${safeTenant}/${Date.now()}_${cleanFile}`;
-
-  try {
-    const { error } = await supabase.storage
-      .from('reports')
-      .upload(objectPath, blob, {
-        contentType: 'application/pdf',
-        cacheControl: '3600',
-        upsert: true
-      });
-    if (error) {
-      return { publicUrl: null, errorMsg: error.message };
-    }
-    const { data } = supabase.storage.from('reports').getPublicUrl(objectPath);
-    return { publicUrl: data?.publicUrl || null, errorMsg: null };
-  } catch (err: any) {
-    return { publicUrl: null, errorMsg: err?.message || 'Storage upload failed' };
-  }
-}
-
-function buildWhatsAppSummaryText(
-  opts: PdfReportOptions,
-  safeName: string,
-  directPdfUrl?: string | null
-): string {
-  const lines: string[] = [
-    `*${opts.hospitalName}*`,
-    `*${opts.title}*`
-  ];
-  if (opts.subtitle) lines.push(opts.subtitle);
-  if (opts.metaPairs && opts.metaPairs.length > 0) {
-    lines.push('');
-    for (const [k, v] of opts.metaPairs) {
-      lines.push(`• *${k}:* ${v}`);
-    }
-  }
-  if (opts.rows && opts.rows.length > 0) {
-    lines.push('');
-    for (const r of opts.rows.slice(0, 15)) {
-      const cols = r.map(c => String(c ?? '').trim()).filter(Boolean);
-      if (cols.length >= 2) {
-        lines.push(`- ${cols[0]}: *${cols[1]}*${cols.length > 2 ? ` (${cols[cols.length - 1]})` : ''}`);
-      } else if (cols.length === 1) {
-        lines.push(`- ${cols[0]}`);
-      }
-    }
-  }
-  if (opts.footerNote) {
-    lines.push('');
-    lines.push(opts.footerNote);
-  }
-  const shareUrl = directPdfUrl || buildShareablePdfUrl(opts, safeName);
-  lines.push('');
-  if (shareUrl) {
-    lines.push(`Open / Download PDF (${safeName}):`);
-    lines.push(shareUrl);
-  } else {
-    lines.push(`Report PDF: ${safeName}`);
-  }
-  return lines.join('\n');
 }
 
 export async function sharePdfToWhatsApp(
@@ -549,40 +399,45 @@ export async function sharePdfToWhatsApp(
     }
   }
 
-  // 3. Direct Supabase Storage upload -> real clickable PDF link in WhatsApp (works from .exe, localhost, and web)
-  downloadPdfBlob(blob, safeName);
+  // 3. Direct PDF file attachment workflow (zero links):
+  //    - Mobile browsers: Native OS Share sheet with PDF File attached
+  //    - Desktop .exe (Electron): Saves PDF + copies PDF file onto Windows Clipboard so Ctrl+V in WhatsApp attaches the file directly
+  //    - Desktop Web: Downloads PDF + opens WhatsApp chat directly to patient number (+ 1-click Auto-Send API Setup button)
+  const pdfFile = new File([blob], safeName, { type: 'application/pdf' });
+  const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
+  const isMobile = Boolean(nav && /Android|iPhone|iPad|iPod/i.test(nav.userAgent));
 
-  const isElectronApp = typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent);
-  const preOpenedTab = !isElectronApp ? window.open('', '_blank') : null;
-  if (preOpenedTab && !preOpenedTab.closed) {
+  if (isMobile && nav?.canShare?.({ files: [pdfFile] })) {
     try {
-      preOpenedTab.document.write(
-        '<div style="font-family:system-ui,sans-serif;padding:32px;text-align:center;color:#1D3B23"><h3>Preparing PDF link &amp; opening WhatsApp...</h3><p>Please wait a moment.</p></div>'
-      );
-    } catch {}
+      await nav.share({
+        files: [pdfFile],
+        title: opts.title
+      });
+      return 'opened_pdf_link';
+    } catch {
+      // User dismissed or not allowed -> continue to fallback
+    }
   }
 
-  const resolvedTenant = opts.tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default';
-  const { publicUrl: supabasePdfUrl, errorMsg: storageErr } = await uploadPdfToSupabaseStorage(
-    blob,
-    safeName,
-    resolvedTenant
-  );
-
-  const waMessage = buildWhatsAppSummaryText(opts, safeName, supabasePdfUrl);
-  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const waUrl = isMobile
-    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
-    : `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(waMessage)}`;
+    ? `https://wa.me/${waNumber}`
+    : `https://web.whatsapp.com/send?phone=${waNumber}`;
 
+  const desktopBridge = typeof window !== 'undefined' ? (window as any).hospitalDesktop : null;
+  let copiedToClipboard = false;
   let openedOk = false;
-  if (preOpenedTab && !preOpenedTab.closed) {
-    try {
-      preOpenedTab.location.replace(waUrl);
-      openedOk = true;
-    } catch {}
-  }
-  if (!openedOk) {
+
+  if (desktopBridge?.prepareWhatsAppPdfAttachment) {
+    const base64Pdf = await blobToBase64(blob);
+    const res = await desktopBridge.prepareWhatsAppPdfAttachment({
+      filename: safeName,
+      base64Pdf,
+      waUrl
+    });
+    copiedToClipboard = Boolean(res?.ok && res?.clipboardCopied);
+    openedOk = Boolean(res?.ok);
+  } else {
+    downloadPdfBlob(blob, safeName);
     const win = window.open(waUrl, '_blank', 'noopener,noreferrer');
     openedOk = Boolean(win);
   }
@@ -596,7 +451,7 @@ export async function sharePdfToWhatsApp(
     'transform:translateX(-50%)',
     'background:#1D3B23',
     'color:#fff',
-    'padding:12px 22px',
+    'padding:12px 20px',
     'border-radius:14px',
     'font-size:13px',
     'font-family:inherit',
@@ -606,14 +461,15 @@ export async function sharePdfToWhatsApp(
     'display:flex',
     'align-items:center',
     'gap:10px',
-    'max-width:520px',
+    'max-width:540px',
     'line-height:1.4'
   ].join(';');
+
   const msgSpan = document.createElement('span');
-  if (supabasePdfUrl) {
-    msgSpan.textContent = `PDF link ready in WhatsApp (+${waNumber})! Click Send so patient can tap & open ${safeName}.`;
+  if (copiedToClipboard) {
+    msgSpan.textContent = `${safeName} copied & ready! In WhatsApp (+${waNumber}), press Ctrl+V to paste the PDF file and click Send.`;
   } else {
-    msgSpan.textContent = `${safeName} downloaded! Supabase upload skipped (${storageErr || 'create public "reports" bucket'}).`;
+    msgSpan.textContent = `${safeName} downloaded! Drag & drop it into WhatsApp (+${waNumber}) or attach from Downloads.`;
   }
   toast.appendChild(msgSpan);
 
@@ -627,7 +483,17 @@ export async function sharePdfToWhatsApp(
     toast.appendChild(fallbackLink);
   }
 
+  const setupBtn = document.createElement('button');
+  setupBtn.type = 'button';
+  setupBtn.textContent = '1-Click Auto-Send';
+  setupBtn.style.cssText = 'background:#fff;color:#1D3B23;padding:6px 10px;border-radius:10px;border:none;font-weight:900;cursor:pointer;white-space:nowrap;';
+  setupBtn.onclick = () => {
+    try { document.body.removeChild(toast); } catch {}
+    window.dispatchEvent(new CustomEvent('hospitalos:open-whatsapp-api-setup'));
+  };
+  toast.appendChild(setupBtn);
+
   document.body.appendChild(toast);
-  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 7500);
+  setTimeout(() => { try { document.body.removeChild(toast); } catch { } }, 8500);
   return 'opened_pdf_link';
 }

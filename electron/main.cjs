@@ -1,6 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
 const { TenantSqliteManager } = require('./sqliteManager.cjs');
 
 let sqliteManager = null;
@@ -152,6 +153,50 @@ ipcMain.handle('shared-db:write', async (_event, payload) => {
   } catch (err) {
     console.error('[SharedDB] Error writing shared database:', err);
     return false;
+  }
+});
+
+ipcMain.handle('whatsapp:prepare-pdf-attachment', async (_event, { filename, base64Pdf, waUrl }) => {
+  try {
+    const safeName = path.basename(String(filename || 'Report.pdf')).replace(/[<>:"/\\|?*]/g, '_');
+    const downloadsDir = app.getPath('downloads');
+    if (!fs.existsSync(downloadsDir)) {
+      fs.mkdirSync(downloadsDir, { recursive: true });
+    }
+    const filePath = path.join(downloadsDir, safeName);
+    const pdfBuffer = Buffer.from(String(base64Pdf || ''), 'base64');
+    fs.writeFileSync(filePath, pdfBuffer);
+
+    let clipboardCopied = false;
+    if (process.platform === 'win32') {
+      clipboardCopied = await new Promise((resolve) => {
+        execFile(
+          'powershell.exe',
+          [
+            '-STA',
+            '-NoProfile',
+            '-WindowStyle',
+            'Hidden',
+            '-Command',
+            'Add-Type -AssemblyName System.Windows.Forms; $sc = New-Object System.Collections.Specialized.StringCollection; [void]$sc.Add($env:HOSPITALOS_PDF_FILE); [System.Windows.Forms.Clipboard]::SetFileDropList($sc)'
+          ],
+          {
+            env: { ...process.env, HOSPITALOS_PDF_FILE: filePath },
+            windowsHide: true,
+            timeout: 4000
+          },
+          (err) => resolve(!err)
+        );
+      });
+    }
+
+    if (typeof waUrl === 'string' && /^https:\/\/(web\.whatsapp\.com|wa\.me)\//i.test(waUrl)) {
+      await shell.openExternal(waUrl);
+    }
+
+    return { ok: true, filePath, clipboardCopied };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Failed to prepare PDF attachment' };
   }
 });
 
