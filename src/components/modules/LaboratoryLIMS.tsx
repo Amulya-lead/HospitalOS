@@ -120,7 +120,10 @@ export const LaboratoryLIMS: React.FC = () => {
   }, [scannedBarcodeInput, labTests, patients]);
 
   const sendLabReportToWhatsApp = (test: LabTestOrder) => {
-    const pat = patients.find(p => p.id === test.patientId);
+    const nameLower = (test.patientName || '').trim().toLowerCase();
+    const pat = patients.find(
+      p => p.id === test.patientId || (nameLower && p.name?.trim().toLowerCase() === nameLower)
+    );
     sharePdfToWhatsApp({
       hospitalName: currentTenant?.name || 'HospitalOS',
       title: `Diagnostic Lab Report — ${test.testName}`,

@@ -275,16 +275,54 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+function buildWhatsAppSummaryText(
+  opts: PdfReportOptions,
+  safeName: string
+): string {
+  const lines: string[] = [
+    `*${opts.hospitalName}*`,
+    `*${opts.title}*`
+  ];
+  if (opts.subtitle) lines.push(opts.subtitle);
+  if (opts.metaPairs && opts.metaPairs.length > 0) {
+    lines.push('');
+    for (const [k, v] of opts.metaPairs) {
+      lines.push(`• *${k}:* ${v}`);
+    }
+  }
+  if (opts.rows && opts.rows.length > 0) {
+    lines.push('');
+    for (const r of opts.rows.slice(0, 15)) {
+      const cols = r.map(c => String(c ?? '').trim()).filter(Boolean);
+      if (cols.length >= 2) {
+        lines.push(`- ${cols[0]}: *${cols[1]}*${cols.length > 2 ? ` (${cols[cols.length - 1]})` : ''}`);
+      } else if (cols.length === 1) {
+        lines.push(`- ${cols[0]}`);
+      }
+    }
+  }
+  if (opts.footerNote) {
+    lines.push('');
+    lines.push(opts.footerNote);
+  }
+  lines.push('');
+  lines.push(`Report PDF: ${safeName}`);
+  return lines.join('\n');
+}
+
 export async function sharePdfToWhatsApp(
   opts: PdfReportOptions & { rawPhone?: string; filename: string; tenantId?: string }
 ): Promise<'sent_via_api' | 'opened_pdf_link' | 'needs_setup'> {
   const blob = generateTabularPdfBlob(opts);
   const safeName = opts.filename.endsWith('.pdf') ? opts.filename : `${opts.filename}.pdf`;
-  const digits = (opts.rawPhone || '').replace(/\D/g, '');
+  let digits = (opts.rawPhone || '').replace(/\D/g, '');
+  if (!digits) {
+    const entered = window.prompt('Enter patient WhatsApp phone number (10-digit mobile or with country code):', '');
+    digits = (entered || '').replace(/\D/g, '');
+  }
   const waNumber = digits.length === 10 ? `91${digits}` : digits;
 
   if (!waNumber) {
-    alert('No WhatsApp phone number is recorded for this patient. Please add a phone number to the patient profile first.');
     return 'needs_setup';
   }
 
@@ -360,11 +398,10 @@ export async function sharePdfToWhatsApp(
     }
   }
 
-  // 3. Free fallback: download PDF to Downloads folder + open WhatsApp Web with phone number pre-filled
-  // User clicks attach in WhatsApp Web → Downloads folder → PDF is right there → Send
+  // 3. Free fallback: download PDF to Downloads folder + redirect to WhatsApp with number & message pre-filled
   downloadPdfBlob(blob, safeName);
 
-  // Brief, polished in-app toast so the user knows what happened
+  // Brief, polished in-app toast so the user knows the PDF is downloaded & WhatsApp is ready to send
   const toast = document.createElement('div');
   toast.style.cssText = [
     'position:fixed',
@@ -386,15 +423,16 @@ export async function sharePdfToWhatsApp(
     'max-width:460px',
     'line-height:1.4'
   ].join(';');
-  toast.innerHTML = `<span style="font-size:18px">📎</span><span><b>${safeName}</b> saved to Downloads.<br>In WhatsApp → tap Attach → go to Downloads → select the file → Send.</span>`;
+  toast.innerHTML = `<span style="font-size:18px">✅</span><span><b>${safeName}</b> downloaded to Downloads!<br>Opening WhatsApp (+${waNumber}) with report ready — just click <b>Send</b> (or attach the PDF).</span>`;
   document.body.appendChild(toast);
   setTimeout(() => { try { document.body.removeChild(toast); } catch {} }, 6000);
 
-  // Open WhatsApp Web with just the number — no long text summary
-  window.open(
-    `https://web.whatsapp.com/send?phone=${waNumber}`,
-    '_blank',
-    'noopener,noreferrer'
-  );
+  const waMessage = buildWhatsAppSummaryText(opts, safeName);
+  const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const waUrl = isMobile
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
+    : `https://web.whatsapp.com/send?phone=${waNumber}&text=${encodeURIComponent(waMessage)}`;
+
+  window.open(waUrl, '_blank', 'noopener,noreferrer');
   return 'opened_pdf_link';
 }

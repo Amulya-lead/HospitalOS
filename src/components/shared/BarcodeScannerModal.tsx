@@ -454,39 +454,53 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     }
   };
 
-  const buildLabPdfBlob = (test: LabTestOrder): Blob => {
-    const pat = patients?.find(p => p.id === test.patientId);
+  const findPatientForTest = useCallback((test: LabTestOrder): Patient | undefined => {
+    const nameLower = (test.patientName || '').trim().toLowerCase();
+    return patients?.find(
+      p => p.id === test.patientId || (nameLower && p.name?.trim().toLowerCase() === nameLower)
+    );
+  }, [patients]);
+
+  const buildLabPdfOpts = useCallback((test: LabTestOrder) => {
+    const pat = findPatientForTest(test);
     const params = test.parameters && test.parameters.length > 0
       ? test.parameters
       : [{ name: 'Standard Clinical Screen', value: 'Complete', unit: '', normalRange: 'Normal', isAbnormal: false }];
-    return generateTabularPdfBlob({
-      hospitalName: currentTenant?.name || 'HospitalOS',
-      title: `Diagnostic Laboratory Report - ${test.testName}`,
-      subtitle: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender})${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Barcode: ${test.barcode} | Specimen: ${test.sampleType}`,
-      metaPairs: [
-        ['Patient Name', test.patientName],
-        ['Patient ID', test.patientId],
-        ['Age / Gender', `${test.patientAge} Y / ${test.patientGender}`],
-        ['Sample Drawn', test.orderedAt],
-        ['Ordered By', test.orderedByDoctor || 'Attending Physician'],
-        ['Specimen Barcode', test.barcode],
-        ['Status', test.status],
-        ['Verified By', test.approvedBy || 'Pathology Lab']
-      ],
-      columns: [
-        { label: 'Diagnostic Parameter', widthPct: 36 },
-        { label: 'Observed Result', widthPct: 22 },
-        { label: 'Reference Range', widthPct: 24 },
-        { label: 'Status', widthPct: 18 }
-      ],
-      rows: params.map(p => [
-        p.name,
-        `${p.value} ${p.unit}`.trim(),
-        `${p.normalRange} ${p.unit}`.trim(),
-        p.isAbnormal ? 'HIGH / ABNORMAL' : 'NORMAL'
-      ]),
-      footerNote: `Analyzed By: ${test.technicianName || 'Lab Technician'} | Verified By: ${test.approvedBy || 'Pathology Medical Director'}`
-    });
+    return {
+      pat,
+      pdfOpts: {
+        hospitalName: currentTenant?.name || 'HospitalOS',
+        title: `Diagnostic Laboratory Report - ${test.testName}`,
+        subtitle: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender})${pat?.phone ? ` | Ph: ${pat.phone}` : ''} | Barcode: ${test.barcode} | Specimen: ${test.sampleType}`,
+        metaPairs: [
+          ['Patient Name', test.patientName],
+          ['Patient ID', test.patientId],
+          ['Age / Gender', `${test.patientAge} Y / ${test.patientGender}`],
+          ['Sample Drawn', test.orderedAt],
+          ['Ordered By', test.orderedByDoctor || 'Attending Physician'],
+          ['Specimen Barcode', test.barcode],
+          ['Status', test.status],
+          ['Verified By', test.approvedBy || 'Pathology Lab']
+        ] as Array<[string, string]>,
+        columns: [
+          { label: 'Diagnostic Parameter', widthPct: 36 },
+          { label: 'Observed Result', widthPct: 22 },
+          { label: 'Reference Range', widthPct: 24 },
+          { label: 'Status', widthPct: 18 }
+        ],
+        rows: params.map(p => [
+          p.name,
+          `${p.value} ${p.unit}`.trim(),
+          `${p.normalRange} ${p.unit}`.trim(),
+          p.isAbnormal ? 'HIGH / ABNORMAL' : 'NORMAL'
+        ]),
+        footerNote: `Analyzed By: ${test.technicianName || 'Lab Technician'} | Verified By: ${test.approvedBy || 'Pathology Medical Director'}`
+      }
+    };
+  }, [currentTenant?.name, findPatientForTest]);
+
+  const buildLabPdfBlob = (test: LabTestOrder): Blob => {
+    return generateTabularPdfBlob(buildLabPdfOpts(test).pdfOpts);
   };
 
   const handleDownloadPdf = (test: LabTestOrder) => {
@@ -507,7 +521,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
 
   // PRINT LAB REPORT (PDF)
   const handlePrintReport = (test: LabTestOrder) => {
-    const pat = patients?.find(p => p.id === test.patientId);
+    const pat = findPatientForTest(test);
     printTabularReport({
       hospitalName: currentTenant?.name || 'HospitalOS',
       title: `Diagnostic Laboratory Report — ${test.testName}`,
@@ -545,27 +559,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
     });
   };
 
-  // SHARE TO WHATSAPP
+  // SHARE TO WHATSAPP (downloads PDF + redirects to patient WhatsApp with report ready to Send)
   const handleWhatsAppShare = (test: LabTestOrder) => {
-    const pat = patients?.find(p => p.id === test.patientId);
+    const { pat, pdfOpts } = buildLabPdfOpts(test);
     sharePdfToWhatsApp({
-      title: `Diagnostic Lab Report — ${test.testName}`,
-      hospitalName: currentTenant?.name || 'HospitalOS',
-      columns: [
-        { label: 'Test Parameter', widthPct: 35 },
-        { label: 'Observed Result', widthPct: 22 },
-        { label: 'Biological Reference Interval', widthPct: 25 },
-        { label: 'Flag', widthPct: 18 }
-      ],
-      rows: (test.parameters || []).map(p => [
-        p.name,
-        `${p.value} ${p.unit}`,
-        `${p.normalRange} ${p.unit}`,
-        p.isAbnormal ? 'ABNORMAL' : 'NORMAL'
-      ]),
-      footerNote: `Patient: ${test.patientName} (${test.patientAge}Y/${test.patientGender}) • Specimen: ${test.sampleType} • Barcode: ${test.barcode}`,
+      ...pdfOpts,
       rawPhone: pat?.phone,
-      filename: `Lab_Report_${test.barcode}.pdf`,
+      filename: `Lab_Report_${test.barcode || test.id}.pdf`,
       tenantId: currentTenant?.id
     });
   };
@@ -778,10 +778,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                 ))}
               </div>
 
-              {/* PRIMARY ACTION BUTTONS: PRINT, DOWNLOAD PDF & VIEW PDF REPORT */}
-              {result.type === 'lab' && result.labTest && (
+              {/* PRIMARY ACTION BUTTONS: PRINT, DOWNLOAD PDF, VIEW PDF & WHATSAPP */}
+              {result.type === 'lab' && result.labTest && (() => {
+                const linkedPatient = findPatientForTest(result.labTest!);
+                return (
                 <div className="space-y-2.5 pt-1 border-t border-current/20">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {/* VIEW PDF BUTTON */}
                     <button
                       type="button"
@@ -801,7 +803,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                       title="Download Diagnostic Lab Report PDF"
                     >
                       <Download className="w-3.5 h-3.5 text-emerald-200" />
-                      <span>Download PDF</span>
+                      <span>Download</span>
                     </button>
 
                     {/* PRINT REPORT BUTTON */}
@@ -813,6 +815,17 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                     >
                       <Printer className="w-3.5 h-3.5 text-emerald-300" />
                       <span>Print</span>
+                    </button>
+
+                    {/* SEND WHATSAPP BUTTON */}
+                    <button
+                      type="button"
+                      onClick={() => handleWhatsAppShare(result.labTest!)}
+                      className="py-2 px-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-[#062411] text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm active:scale-95"
+                      title={linkedPatient?.phone ? `Download PDF & open WhatsApp for ${linkedPatient.phone}` : 'Download PDF & open WhatsApp'}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span className="truncate">{linkedPatient?.phone ? `WhatsApp` : 'WhatsApp'}</span>
                     </button>
                   </div>
 
@@ -891,9 +904,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
-              {/* IF PATIENT BARCODE SCANNED: SHOW LINKED LAB REPORTS WITH VIEW / DOWNLOAD / PRINT */}
+              {/* IF PATIENT BARCODE SCANNED: SHOW LINKED LAB REPORTS WITH VIEW / DOWNLOAD / PRINT / WHATSAPP */}
               {result.type === 'patient' && result.patient && (() => {
                 const patientReports = (labTests || []).filter(t => t.patientId === result.patient!.id);
                 if (patientReports.length === 0) return null;
@@ -911,30 +925,38 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({ open, 
                               <p className="text-[10px] text-stone-500 font-mono">{rep.barcode} • {rep.status}</p>
                             </div>
                           </div>
-                          <div className="grid grid-cols-3 gap-1.5">
+                          <div className="grid grid-cols-4 gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleOpenPdfPreview(rep)}
-                              className="py-1.5 px-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#111D12] text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              className="py-1.5 px-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#111D12] text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <ExternalLink className="w-3 h-3" />
-                              <span>View PDF</span>
+                              <span>View</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDownloadPdf(rep)}
-                              className="py-1.5 px-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              className="py-1.5 px-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <Download className="w-3 h-3" />
-                              <span>Download</span>
+                              <span>PDF</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handlePrintReport(rep)}
-                              className="py-1.5 px-2 rounded-lg bg-[#1D3B23] hover:bg-[#2D5436] text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              className="py-1.5 px-1.5 rounded-lg bg-[#1D3B23] hover:bg-[#2D5436] text-white text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <Printer className="w-3 h-3" />
                               <span>Print</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleWhatsAppShare(rep)}
+                              className="py-1.5 px-1.5 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-[#062411] text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>WA</span>
                             </button>
                           </div>
                         </div>
