@@ -295,10 +295,10 @@ export const NarcoticsRegisterDesk: React.FC = () => {
 
             <button
               onClick={() => setIsAddDrugOpen(true)}
-              className="px-5 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-bold flex items-center gap-2 shadow-md hover:shadow-lg transition cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-bold flex items-center gap-2 shadow-md hover:shadow-lg transition cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Register Controlled Drug</span>
+              <span>Register Controlled Drug</span>
             </button>
           </div>
         </div>

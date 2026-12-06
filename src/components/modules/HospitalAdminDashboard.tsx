@@ -265,7 +265,7 @@ export const HospitalAdminDashboard: React.FC = () => {
     await pushSharedDb();
     setRefreshKey(k => k + 1);
     setIsCreateModalOpen(false);
-    showToast(`Encrypted credentials created for ${cred.name}!`);
+    showToast(`Login credentials created for ${cred.name}!`);
 
     // Reset form
     setNewStaffName('');
@@ -335,9 +335,9 @@ export const HospitalAdminDashboard: React.FC = () => {
   };
 
   const handleCopyCredentials = (c: LocalCredential) => {
-    const text = `Hospital: ${currentTenant?.name || 'HospitalOS'}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nStatus: ${c.status || 'Active'}\n(Password is encrypted — use Reset if employee needs a new password)`;
+    const text = `Hospital: ${currentTenant?.name || 'HospitalOS'}\nStaff: ${c.name}\nSector: ${c.role.toUpperCase()}\nLogin Email: ${c.email}\nStatus: ${c.status || 'Active'}\n(Use Reset if employee needs a new password)`;
     navigator.clipboard.writeText(text);
-    showToast(`Copied login info for ${c.name} (passwords remain encrypted).`);
+    showToast(`Copied login info for ${c.name}.`);
   };
 
   const handleCreateCustomRoleSubmit = (e: React.FormEvent) => {
@@ -458,10 +458,10 @@ export const HospitalAdminDashboard: React.FC = () => {
 
           <button
             onClick={() => setIsAddRoleModalOpen(true)}
-            className="px-5 py-3.5 rounded-2xl bg-white border border-[#1D3B23]/20 hover:bg-[#1D3B23]/5 text-[#111D12] text-xs font-black tracking-wide flex items-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
+            className="px-5 py-3.5 rounded-2xl bg-white border border-[#1D3B23]/20 hover:bg-[#1D3B23]/5 text-[#111D12] text-xs font-black tracking-wide flex items-center gap-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer whitespace-nowrap"
           >
             <ShieldPlus className="w-4 h-4 text-[#1D3B23]" />
-            <span>+ Create Custom Role</span>
+            <span>Create Custom Role</span>
           </button>
 
           {currentRole === 'admin' && (
@@ -730,9 +730,9 @@ export const HospitalAdminDashboard: React.FC = () => {
                       </td>
 
                       <td className="py-4 px-5">
-                        <span className="inline-flex items-center gap-1.5 font-mono font-bold text-[11px] text-[#1D3B23] bg-[#F8FAF5] px-2.5 py-1 rounded-xl border border-[#1D3B23]/15">
+                        <span className="inline-flex items-center gap-1.5 font-mono font-bold text-[11px] text-[#1D3B23] bg-[#F8FAF5] px-2.5 py-1 rounded-xl border border-[#1D3B23]/15 whitespace-nowrap">
                           <Lock className="w-3 h-3 text-emerald-700" />
-                          <span>Encrypted</span>
+                          <span>Protected</span>
                         </span>
                       </td>
 
@@ -1226,7 +1226,7 @@ export const HospitalAdminDashboard: React.FC = () => {
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Password (Stored Encrypted)</label>
+                  <label className="text-[11px] font-bold text-[#111D12] uppercase tracking-wider">Login Password</label>
                   <button
                     type="button"
                     onClick={handleGeneratePassword}
@@ -1404,12 +1404,12 @@ export const HospitalAdminDashboard: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-[#111D12] uppercase">New Password (Optional, Encrypted)</label>
+                <label className="text-[11px] font-bold text-[#111D12] uppercase">New Password (Optional)</label>
                 <input
                   type="password"
                   value={editNewPassword}
                   onChange={e => setEditNewPassword(e.target.value)}
-                  placeholder="Leave blank to keep existing encrypted password"
+                  placeholder="Leave blank to keep existing password"
                   className="w-full h-10 bg-[#F8FAF5] border border-[#1D3B23]/15 rounded-xl px-3 text-xs font-mono font-semibold outline-none focus:border-[#1D3B23]"
                 />
               </div>

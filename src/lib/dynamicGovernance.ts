@@ -117,7 +117,7 @@ export function loadStoredRoleModules(): RoleModuleMap {
         const cleaned: RoleModuleMap = { ...DEFAULT_ROLE_MODULES };
         for (const [k, v] of Object.entries(parsed)) {
           if (Array.isArray(v)) {
-            cleaned[k as UserRole] = (v as NavigationModule[]).filter(m => m !== ('architecture' as any));
+            cleaned[k as UserRole] = Array.from(new Set((v as NavigationModule[]).filter(m => String(m) !== 'architecture')));
           }
         }
         // Strict enforcement: Owner only sees Daily Transactions revenue ledger and Staff Salaries

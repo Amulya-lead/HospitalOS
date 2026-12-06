@@ -7,11 +7,9 @@ import {
   BedDouble,
   CreditCard,
   ShieldAlert,
-  DollarSign,
   ShieldCheck,
   X,
   Wallet,
-  Cloud,
   Clock,
   FileText,
   Syringe,
@@ -26,7 +24,6 @@ import {
   LayoutGrid,
   Sun,
   MapPin,
-  Activity,
   Heart,
   Video,
   MessageSquare,
@@ -51,101 +48,17 @@ interface SidebarProps {
   onCloseMobile?: () => void;
 }
 
-const DESK_ICON_ACCENTS: Partial<Record<NavigationModule, { active: string; idle: string; card: string }>> = {
-  admin_payroll: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  form_builder: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  doctors: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  patients: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  operations: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  pharmacy: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  injections: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  drug_safety: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  expiry_tracker: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  lims: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  billing: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  daily_transactions: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  insurance: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  salaries: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  medication_schedule: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  shift_handover: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  super_admin: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
-  },
-  deletion_audit: {
-    active: 'bg-rose-900 text-white',
-    idle: 'bg-rose-50 text-rose-900 border border-rose-200 group-hover:bg-rose-100',
-    card: 'bg-white border-2 border-rose-900 text-[#111D12]'
-  },
-  governance_customizer: {
-    active: 'bg-[#1D3B23] text-white',
-    idle: 'bg-emerald-50/80 text-[#1D3B23] border border-emerald-200/60 group-hover:bg-emerald-100/80',
-    card: 'bg-white border-2 border-[#1D3B23] text-[#111D12]'
+const getRoleGovernanceSummary = (role: string): string => {
+  switch (role) {
+    case 'owner': return 'Owner: daily ledger & payroll oversight';
+    case 'admin': return 'Director: sector credentials & governance';
+    case 'doctor': return 'Physician: OPD care & prescriptions';
+    case 'nurse': return 'Nursing: beds, doses & shift handover';
+    case 'receptionist': return 'Front Desk: admissions & triage';
+    case 'pharmacist': return 'Pharmacy: dispensing & medicine stock';
+    case 'lab_tech': return 'Laboratory: tests & diagnostic reports';
+    case 'accountant': return 'Accounts: billing, claims & cashier';
+    default: return 'Authorized hospital workspace';
   }
 };
 
@@ -368,7 +281,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     {
       id: 'super_admin',
       label: 'Super Admin Network',
-      sublabel: 'Multi-Hospital SaaS Governance',
+      sublabel: 'Manage Registered Hospitals',
       icon: ShieldCheck
     },
     {
@@ -605,7 +518,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
                 <ShieldCheck className="w-3.5 h-3.5 text-[#1D3B23] flex-shrink-0" />
                 <div className="text-left">
                   <span className="font-black text-[#111D12] text-[10px] uppercase tracking-wider block">Role Governance</span>
-                  <span className="text-[9.5px] text-[#2D4530] font-medium block">Pharmacy: formulary dispensing &amp; ledger</span>
+                  <span className="text-[9.5px] text-[#2D4530] font-medium block">{getRoleGovernanceSummary(currentRole)}</span>
                 </div>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-[#2D4530]/50" />

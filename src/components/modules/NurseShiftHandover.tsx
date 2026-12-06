@@ -100,8 +100,8 @@ export const NurseShiftHandover: React.FC = () => {
             shift: item.shift?.includes('Morning')
               ? 'Morning Shift (08:00 - 16:00)'
               : item.shift?.includes('Evening')
-              ? 'Evening Shift (16:00 - 00:00)'
-              : 'Night Shift (00:00 - 08:00)',
+                ? 'Evening Shift (16:00 - 00:00)'
+                : 'Night Shift (00:00 - 08:00)',
             outgoingNurse: item.outgoingNurse || item.nurseName || 'On-Duty Nurse',
             incomingNurse: item.incomingNurse || '',
             currentCondition: item.currentCondition || item.situation || 'Patient clinically stable.',
@@ -146,7 +146,7 @@ export const NurseShiftHandover: React.FC = () => {
           return Array.from(map.values());
         });
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, [currentTenantId]);
 
   // Track expanded accordion/dropdown IDs
@@ -167,7 +167,7 @@ export const NurseShiftHandover: React.FC = () => {
       try {
         const saved = localStorage.getItem(tenantSbarKey);
         if (saved) setNotes(JSON.parse(saved));
-      } catch (e) {}
+      } catch (e) { }
     };
 
     window.addEventListener('storage', handleStorageChange);
@@ -350,10 +350,10 @@ export const NurseShiftHandover: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black transition flex items-center gap-2 shadow-sm cursor-pointer active:scale-95"
+            className="px-4 py-2 rounded-xl bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black transition flex items-center gap-2 shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Record Handover Note</span>
+            <span>Record Handover Note</span>
           </button>
 
           <button
@@ -599,55 +599,55 @@ export const NurseShiftHandover: React.FC = () => {
               {activeCustomFields.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   {activeCustomFields.map(field => (
-                      <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
-                        <label className="text-[10px] font-bold text-[#111D12] block mb-1">
-                          {field.label} {field.isCompulsory && <span className="text-rose-500">*</span>}
-                        </label>
-                        {field.fieldType === 'select' ? (
-                          <select
-                            value={customFieldValues[field.fieldName] || ''}
-                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
-                            required={field.isCompulsory}
-                            className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
-                          >
-                            <option value="">-- Select option --</option>
-                            {field.options?.map(opt => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
-                          </select>
-                        ) : field.fieldType === 'textarea' ? (
-                          <textarea
-                            value={customFieldValues[field.fieldName] || ''}
-                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
-                            placeholder={field.placeholder || ''}
-                            required={field.isCompulsory}
-                            rows={2}
-                            className="w-full p-2.5 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
-                          />
-                        ) : field.fieldType === 'checkbox' ? (
-                          <label className="flex items-center gap-2 mt-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!customFieldValues[field.fieldName]}
-                              onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
-                              className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                            />
-                            <span className="text-xs text-[#2D4530]">{field.placeholder || 'Yes / Checked'}</span>
-                          </label>
-                        ) : (
+                    <div key={field.id} className={field.fieldType === 'textarea' ? 'sm:col-span-2' : ''}>
+                      <label className="text-[10px] font-bold text-[#111D12] block mb-1">
+                        {field.label} {field.isCompulsory && <span className="text-rose-500">*</span>}
+                      </label>
+                      {field.fieldType === 'select' ? (
+                        <select
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          required={field.isCompulsory}
+                          className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs font-semibold text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                        >
+                          <option value="">-- Select option --</option>
+                          {field.options?.map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.fieldType === 'textarea' ? (
+                        <textarea
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          rows={2}
+                          className="w-full p-2.5 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                        />
+                      ) : field.fieldType === 'checkbox' ? (
+                        <label className="flex items-center gap-2 mt-1 cursor-pointer">
                           <input
-                            type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
-                            value={customFieldValues[field.fieldName] || ''}
-                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
-                            placeholder={field.placeholder || ''}
-                            required={field.isCompulsory}
-                            className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                            type="checkbox"
+                            checked={!!customFieldValues[field.fieldName]}
+                            onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.checked }))}
+                            className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                           />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                          <span className="text-xs text-[#2D4530]">{field.placeholder || 'Yes / Checked'}</span>
+                        </label>
+                      ) : (
+                        <input
+                          type={field.fieldType === 'number' ? 'number' : field.fieldType === 'date' ? 'date' : 'text'}
+                          value={customFieldValues[field.fieldName] || ''}
+                          onChange={e => setCustomFieldValues(prev => ({ ...prev, [field.fieldName]: e.target.value }))}
+                          placeholder={field.placeholder || ''}
+                          required={field.isCompulsory}
+                          className="w-full h-9 px-3 rounded-xl bg-white border border-[#CBD6BA] text-xs text-[#111D12] focus:outline-none focus:border-[#1D3B23]"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Action Buttons */}
@@ -719,13 +719,12 @@ export const NurseShiftHandover: React.FC = () => {
                         <span className="font-mono text-[11px] font-black bg-[#E5E8CE] text-[#1D3B23] px-2.5 py-0.5 rounded-md border border-[#CBD6BA]">
                           {note.bedNumber}
                         </span>
-                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
-                          isMorning
-                            ? 'bg-amber-50 text-amber-900 border-amber-300'
-                            : isEvening
+                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${isMorning
+                          ? 'bg-amber-50 text-amber-900 border-amber-300'
+                          : isEvening
                             ? 'bg-indigo-50 text-indigo-900 border-indigo-300'
                             : 'bg-purple-50 text-purple-900 border-purple-300'
-                        }`}>
+                          }`}>
                           {note.shift}
                         </span>
                       </div>

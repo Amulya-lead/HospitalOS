@@ -239,28 +239,6 @@ export function downloadPdfBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export interface WhatsAppApiConfig {
-  provider: 'none' | 'meta_cloud' | 'ultramsg';
-  phoneNumberId?: string;
-  accessToken?: string;
-  instanceId?: string;
-  ultraToken?: string;
-}
-
-export function loadWhatsAppApiConfig(tenantId: string): WhatsAppApiConfig {
-  try {
-    const raw = localStorage.getItem(`hospitalos_whatsapp_api__${tenantId || 'default'}`);
-    if (raw) return JSON.parse(raw);
-  } catch { }
-  return { provider: 'none' };
-}
-
-export function saveWhatsAppApiConfig(tenantId: string, cfg: WhatsAppApiConfig): void {
-  try {
-    localStorage.setItem(`hospitalos_whatsapp_api__${tenantId || 'default'}`, JSON.stringify(cfg));
-  } catch { }
-}
-
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -358,84 +336,10 @@ export async function sharePdfToWhatsApp(
     return 'needs_setup';
   }
 
-  const cfg = loadWhatsAppApiConfig(opts.tenantId || localStorage.getItem('hospital_current_tenant_id') || 'default');
-
-  // 1. Direct 1-click PDF + caption delivery via Meta WhatsApp Cloud API
-  if (cfg.provider === 'meta_cloud' && cfg.phoneNumberId && cfg.accessToken) {
-    try {
-      const form = new FormData();
-      form.append('messaging_product', 'whatsapp');
-      form.append('type', 'application/pdf');
-      form.append('file', new File([blob], safeName, { type: 'application/pdf' }));
-
-      const uploadRes = await fetch(`https://graph.facebook.com/v19.0/${cfg.phoneNumberId}/media`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${cfg.accessToken}` },
-        body: form
-      });
-      const uploadData = await uploadRes.json();
-      if (!uploadRes.ok || !uploadData.id) {
-        throw new Error(uploadData?.error?.message || 'Media upload failed');
-      }
-
-      const msgRes = await fetch(`https://graph.facebook.com/v19.0/${cfg.phoneNumberId}/messages`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${cfg.accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          to: waNumber,
-          type: 'document',
-          document: {
-            id: uploadData.id,
-            filename: safeName,
-            caption
-          }
-        })
-      });
-      if (!msgRes.ok) {
-        const err = await msgRes.json();
-        throw new Error(err?.error?.message || 'Message send failed');
-      }
-      alert(`PDF "${safeName}" sent directly to +${waNumber} on WhatsApp!`);
-      return 'sent_via_api';
-    } catch (err: any) {
-      alert(`WhatsApp API error: ${err?.message || 'Failed to send PDF'}`);
-      return 'needs_setup';
-    }
-  }
-
-  // 2. Direct 1-click PDF + caption delivery via UltraMsg
-  if (cfg.provider === 'ultramsg' && cfg.instanceId && cfg.ultraToken) {
-    try {
-      const base64 = await blobToBase64(blob);
-      const body = new URLSearchParams({
-        token: cfg.ultraToken,
-        to: `+${waNumber}`,
-        filename: safeName,
-        document: base64,
-        caption
-      });
-      const res = await fetch(`https://api.ultramsg.com/${cfg.instanceId}/messages/document`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body
-      });
-      if (!res.ok) throw new Error('UltraMsg send failed');
-      alert(`PDF "${safeName}" sent directly to +${waNumber} on WhatsApp!`);
-      return 'sent_via_api';
-    } catch (err: any) {
-      alert(`UltraMsg API error: ${err?.message || 'Failed to send PDF'}`);
-      return 'needs_setup';
-    }
-  }
-
-  // 3. Direct PDF file attachment workflow (no links):
-  //    - Mobile browsers: Native OS Share sheet with PDF File + caption attached
-  //    - Desktop .exe (Electron): Saves PDF + copies PDF file onto Windows Clipboard, opens WhatsApp with caption pre-filled -> press Ctrl+V + Send
-  //    - Desktop Web: Downloads PDF + opens WhatsApp chat with caption pre-filled (+ 1-click Auto-Send setup)
+  // Direct PDF file attachment workflow (no links):
+  // - Mobile browsers: Native OS Share sheet with PDF File + caption attached
+  // - Desktop .exe: Saves PDF + copies PDF file onto Windows Clipboard, opens WhatsApp with caption pre-filled -> press Ctrl+V + Send
+  // - Desktop Web: Downloads PDF + opens WhatsApp chat with caption pre-filled
   const pdfFile = new File([blob], safeName, { type: 'application/pdf' });
   const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
   const isMobile = Boolean(nav && /Android|iPhone|iPad|iPod/i.test(nav.userAgent));

@@ -574,7 +574,6 @@ export type NavigationModule =
   | 'insurance'
   | 'salaries'
   | 'super_admin'
-  | 'architecture'
   | 'governance_customizer'
   | 'patient_portal'
   | 'medication_schedule'

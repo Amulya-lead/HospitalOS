@@ -98,7 +98,7 @@ export const SuperAdminDashboard: React.FC = () => {
       });
       setNetworkRelease(updated);
       setIsBroadcastModalOpen(false);
-      showToast(`🚀 Successfully broadcasted interface update v${updated.version}! All facilities will auto-update immediately.`);
+      showToast(`Broadcasted announcement & update v${updated.version} across all facilities.`);
     } catch {
       showToast('Error broadcasting update across network.');
     } finally {
@@ -251,17 +251,17 @@ export const SuperAdminDashboard: React.FC = () => {
             <ShieldCheck className="w-3.5 h-3.5 text-[#789575]" />
             <span>Platform Super Admin</span>
           </div>
-          <h2 className="font-display text-2xl font-extrabold text-white tracking-tight">
-            Hospital Management &amp; Fleet Governance
-          </h2>
-          <p className="text-xs text-hospital-200/90 font-medium">
-            Inspect registered hospital organizations, broadcast real-time over-the-air updates across all facilities, and control subscription tiers.
-          </p>
+            <h2 className="font-display text-2xl font-extrabold text-white tracking-tight">
+              Hospital Management &amp; Network Governance
+            </h2>
+            <p className="text-xs text-hospital-200/90 font-medium">
+              Inspect registered hospital organizations, send network-wide announcements across all facilities, and manage subscription plans.
+            </p>
+          </div>
         </div>
-      </div>
 
       {/* ─────────────────────────────────────────────────────────────
-          MULTI-HOSPITAL FLEET & INTERFACE BROADCAST HUB
+          MULTI-HOSPITAL FLEET & ANNOUNCEMENT HUB
           ───────────────────────────────────────────────────────────── */}
       <div className="rounded-3xl bg-gradient-to-br from-[#062319] via-[#0D3829] to-[#1D3B23] p-6 sm:p-7 text-white shadow-xl shadow-[#062319]/20 border border-[#34D399]/25 relative overflow-hidden">
         <div className="absolute -top-16 -right-16 w-60 h-60 rounded-full bg-[#10B981]/15 blur-3xl pointer-events-none" />
@@ -269,43 +269,43 @@ export const SuperAdminDashboard: React.FC = () => {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#34D399] text-xs font-mono font-bold tracking-wider uppercase border border-white/10">
               <Radio className="w-3.5 h-3.5 text-[#34D399] animate-pulse" />
-              <span>Multi-Hospital Fleet Broadcast Hub • {tenants.length} Active {tenants.length === 1 ? 'Hospital' : 'Hospitals'}</span>
+              <span>Multi-Hospital Announcement Hub • {tenants.length} Active {tenants.length === 1 ? 'Hospital' : 'Hospitals'}</span>
             </div>
-            <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
-              <span>Over-The-Air (OTA) Interface &amp; Feature Broadcast</span>
+            <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white flex flex-wrap items-center gap-2.5">
+              <span>Network Update &amp; Feature Announcements</span>
               <span className="px-2.5 py-0.5 rounded-full bg-[#34D399] text-[#062319] text-xs font-mono font-extrabold">
                 v{networkRelease.version}
               </span>
             </h3>
             <p className="text-xs text-[#CBD6BA] max-w-2xl leading-relaxed">
-              As Super Admin, any new functionality, custom form field, pricing scheme, or interface enhancement you publish here will automatically propagate and update across all registered hospital organizations without individual redeployments.
+              Any new form fields, workflow updates, or announcements published here will apply immediately across all registered hospital facilities.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-white/80">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" />
-                <strong>{tenants.length} of {tenants.length} Facilities Connected &amp; Synced</strong>
+                <strong>{tenants.length} of {tenants.length} Facilities Active</strong>
               </span>
               <span>•</span>
-              <span className="font-mono">Last Broadcast: {new Date(networkRelease.releaseDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+              <span className="font-mono">Last Published: {new Date(networkRelease.releaseDate).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
             <button
               onClick={() => setIsBroadcastModalOpen(true)}
-              className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#34D399] hover:bg-[#6EE7B7] text-[#062319] font-black text-xs shadow-lg shadow-[#34D399]/25 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#34D399] hover:bg-[#6EE7B7] text-[#062319] font-black text-xs shadow-lg shadow-[#34D399]/25 hover:scale-105 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
             >
               <Send className="w-4 h-4 text-[#062319]" />
-              <span>Broadcast Update to Fleet</span>
+              <span>Send Update Notice</span>
             </button>
             <button
               onClick={() => handleBroadcastRelease()}
               disabled={isBroadcasting}
-              className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/15 transition-all cursor-pointer disabled:opacity-50"
-              title="Force re-sync current release to all hospitals"
+              className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/15 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              title="Re-publish current announcement to all hospitals"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#34D399] ${isBroadcasting ? 'animate-spin' : ''}`} />
-              <span>Instant Sync</span>
+              <span>Refresh All</span>
             </button>
           </div>
         </div>
@@ -697,7 +697,7 @@ export const SuperAdminDashboard: React.FC = () => {
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-emerald-700 flex-shrink-0 mt-0.5" />
                 <span>
-                  <strong>Zero-Downtime Instant Sync:</strong> Hospital admins and medical staff will automatically receive this update and see their app update instantly without losing local records.
+                  <strong>Instant Hospital Update:</strong> Hospital admins and medical staff will automatically receive this notice and updated settings without losing any records.
                 </span>
               </div>
 
@@ -828,7 +828,7 @@ export const SuperAdminDashboard: React.FC = () => {
                 <ul className="list-disc list-inside space-y-0.5 text-rose-800">
                   <li>Hospital organization will be removed immediately.</li>
                   <li>Primary admin and all staff logins for this hospital will be revoked.</li>
-                  <li>All local data and storage associated with this hospital will be wiped.</li>
+                  <li>All records and credentials associated with this hospital will be removed.</li>
                 </ul>
               </div>
             </div>

@@ -633,7 +633,7 @@ export const DEFAULT_DYNAMIC_FORM_FIELDS: DynamicFormField[] = [
     isCompulsory: false,
     isVisible: true,
     isSystemDefault: true,
-    helpText: 'Bedside telemetry summary and nursing observations'
+    helpText: 'Bedside vitals summary and nursing observations'
   },
 
   // ─────────────────────────────────────────────────────────────

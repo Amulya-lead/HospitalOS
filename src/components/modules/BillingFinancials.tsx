@@ -261,10 +261,10 @@ export const BillingFinancials: React.FC = () => {
         <div className="relative z-10 flex items-center gap-2.5 flex-wrap flex-shrink-0">
           <button
             onClick={() => setIsCreateModalOpen(true)}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20 whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-white" />
-            <span>+ Generate Bill / Invoice</span>
+            <span>Generate Bill / Invoice</span>
           </button>
         </div>
       </div>

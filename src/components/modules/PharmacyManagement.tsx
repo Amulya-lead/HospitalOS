@@ -380,10 +380,10 @@ export const PharmacyManagement: React.FC = () => {
             <div className="pt-2">
               <button
                 onClick={() => setIsAddModalOpen(true)}
-                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20 whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 text-white" />
-                <span>+ Add New Medicine</span>
+                <span>Add New Medicine</span>
               </button>
             </div>
           </div>
@@ -400,8 +400,8 @@ export const PharmacyManagement: React.FC = () => {
         </div>
       )}
 
-      {/* Filter and Search Bar — Smooth Wide Pill Style */}
-      <div className="p-2 sm:p-2.5 rounded-full bg-white/95 backdrop-blur-md border border-[#CBD6BA] flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      {/* Filter and Search Bar */}
+      <div className="p-3 sm:p-3.5 rounded-2xl bg-white/95 backdrop-blur-md border border-[#CBD6BA] flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div className="relative flex-1 min-w-[260px] max-w-lg">
           <Search className="w-4 h-4 text-[#2D4530] absolute left-4 top-1/2 -translate-y-1/2" />
           <input

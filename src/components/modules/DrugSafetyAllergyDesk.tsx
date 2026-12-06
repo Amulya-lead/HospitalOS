@@ -221,10 +221,10 @@ export const DrugSafetyAllergyDesk: React.FC = () => {
               setAllergyPatientId(patients[0]?.id || '');
               setIsAddAllergyOpen(true);
             }}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20 whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-white" />
-            <span>+ Record Patient Allergy</span>
+            <span>Record Patient Allergy</span>
           </button>
         </div>
       </div>

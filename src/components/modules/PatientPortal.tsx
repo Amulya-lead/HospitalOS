@@ -968,8 +968,8 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
 
                 <div className="flex items-center justify-between p-3.5 rounded-xl bg-hospital-50/90 border border-hospital-300/75">
                   <div>
-                    <h5 className="font-bold text-hospital-950 text-xs">Cross-Hospital Digital Health Sync</h5>
-                    <p className="text-[11px] text-hospital-900 mt-0.5">Automatically synchronize consultations and prescriptions across partner hospitals.</p>
+                    <h5 className="font-bold text-hospital-950 text-xs">Hospital Visit &amp; Prescription History</h5>
+                    <p className="text-[11px] text-hospital-900 mt-0.5">Keep your consultations and prescriptions available across partner hospitals.</p>
                   </div>
                   <input
                     type="checkbox"
@@ -1198,7 +1198,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ onNavigateHome }) 
       <footer className="w-full bg-white border-t border-hospital-300 py-4 mt-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-hospital-900 font-medium">
           <p>{currentTenant.name} &bull; License: <span className="font-mono text-hospital-950">{currentTenant.licenseNumber}</span></p>
-          <p className="text-[11px] text-hospital-800">All consultations automatically synchronized with Hospital Admin Desks</p>
+          <p className="text-[11px] text-hospital-800">All appointments and receipts are shared directly with your hospital care team.</p>
         </div>
       </footer>
     </div>

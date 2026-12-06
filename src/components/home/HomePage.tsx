@@ -4,7 +4,6 @@ import {
   Plus,
   Users,
   Shield,
-  Crown,
   Sparkles,
   Lock,
   ArrowRight
@@ -115,7 +114,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigateAdminLogin }) => {
         style={{ animation: 'luxeFloatBob 5.8s ease-in-out infinite 0.7s' }}
       >
         <Shield className="w-[18px] h-[18px]" />
-        <span className="luxe-tile-tooltip left-[64px]">HIPAA &amp; Zero-Trust Governance</span>
+        <span className="luxe-tile-tooltip left-[64px]">Protected Clinical Governance</span>
       </div>
 
       {/* Upgraded Architectural Hospital Emblem (Bottom-Left) */}

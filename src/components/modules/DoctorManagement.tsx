@@ -1559,7 +1559,7 @@ export const DoctorManagement: React.FC = () => {
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5 text-emerald-700 font-bold text-[11px]">
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Digitally Signed via HospitalOS ABDM Gateway</span>
+                    <span>Verified Official Medical Prescription</span>
                   </div>
                   <p className="text-[10px] text-gray-500 font-mono">Timestamp: {viewingPrescription.date} &bull; Valid across all network pharmacies</p>
                 </div>

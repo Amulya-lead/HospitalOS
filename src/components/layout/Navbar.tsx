@@ -1,21 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  Activity,
   AlertTriangle,
-  Flame,
   LogOut,
   Menu,
   ChevronDown,
   RefreshCw,
-  Zap,
-  CheckCircle2,
-  ShieldCheck,
-  Building2,
   X,
   Radio,
-  Sparkles,
-  Layers,
   Video,
   ScanLine
 } from 'lucide-react';
@@ -39,7 +30,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     currentUser,
     getAllowedModulesForRole,
     logout,
-    triggerEmergencyAlert,
     emergencyAlert,
     clearEmergencyAlert,
     syncStatus,
@@ -52,9 +42,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
   } = useHospitalOS();
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateFeedback, setUpdateFeedback] = useState<string | null>(null);
   const [doctorMeetingAlert, setDoctorMeetingAlert] = useState<{
     roomCode: string;
     hostName: string;
@@ -244,28 +231,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
     String(desktopUpdate?.message || '').toLowerCase().includes('ready to install');
 
   const handleManualCheckUpdate = async () => {
-    setIsCheckingUpdate(true);
     if (isReadyToInstallBinary) {
-      setUpdateFeedback('Restarting HospitalOS to apply the downloaded update...');
       try {
         await installDesktopUpdate();
         return;
       } catch {
-        setUpdateFeedback('Unable to restart automatically. Please close and reopen HospitalOS.');
-        setIsCheckingUpdate(false);
         return;
       }
     }
 
-    setUpdateFeedback('Syncing extensions, dynamic forms, cloud data, and app updates...');
     try {
       await Promise.all([checkDesktopUpdates(), syncWithCloudNow()]);
-      setUpdateFeedback('✓ Your hospital is fully updated with all latest interface extensions, data, and app releases!');
-    } catch {
-      setUpdateFeedback('Connected to network. All current extensions active.');
-    } finally {
-      setIsCheckingUpdate(false);
-    }
+    } catch { }
   };
 
   const rolesList: { id: UserRole; label: string; badge: string; code: string; gradient: string }[] = useMemo(() => {
@@ -298,7 +275,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
   }, [customRoles]);
 
   const activeRoleMeta = rolesList.find(r => r.id === currentRole) || rolesList[0];
-  const appVersion = desktopUpdate?.version || '1.1.0';
 
   return (
     <>
@@ -322,12 +298,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
 
         {/* Main Bar */}
         <div className="w-full px-4 sm:px-6 h-15 flex items-center justify-between gap-3 bg-white/90 backdrop-blur-2xl border-b border-[#E2E8DC]">
-          {/* Left Side: Mobile Drawer Toggle, HospitalOS Logo, Facility Badge & Sync Status */}
-          <div className="flex items-center gap-3 sm:gap-4 flex-shrink-0">
+          {/* Left Side: Mobile Drawer Toggle, HospitalOS Logo, Facility Badge & Connection Status */}
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             {onToggleMobileSidebar && (
               <button
                 onClick={onToggleMobileSidebar}
-                className="md:hidden p-2 rounded-xl bg-stone-50 hover:bg-[#1D3B23]/5 border border-[#1D3B23]/15 text-[#111D12] transition active:scale-95"
+                className="md:hidden p-2 rounded-xl bg-stone-50 hover:bg-[#1D3B23]/5 border border-[#1D3B23]/15 text-[#111D12] transition active:scale-95 shrink-0"
                 title="Open Workspace Menu"
                 aria-label="Open Workspace Menu"
               >
@@ -336,15 +312,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
             )}
 
             {/* HospitalOS Brand Logo */}
-            <div className="flex items-center">
+            <div className="flex items-center shrink-0">
               <BrandLogo variant="light" size="sm" showWordmark={true} />
             </div>
 
-            <div className="h-5 w-px bg-stone-200 hidden sm:block" />
+            <div className="h-5 w-px bg-stone-200 hidden sm:block shrink-0" />
 
             {/* Hospital Identity Badge */}
             <div
-              className="flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F8FAF6] border border-[#DCE4D6] text-xs text-[#111D12] shadow-2xs hover:border-[#1D3B23]/30 transition"
+              className="flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F8FAF6] border border-[#DCE4D6] text-xs text-[#111D12] shadow-2xs min-w-0"
               title={currentTenant.name}
             >
               <span className="w-6 h-6 rounded-lg bg-[#1D3B23] text-white font-display font-black text-[10.5px] flex items-center justify-center flex-shrink-0 shadow-xs">
@@ -359,19 +335,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
                 <p className="font-extrabold text-[#111D12] truncate text-xs leading-tight">
                   {currentTenant.name}
                 </p>
-                <p className="text-[9.5px] text-[#2D4530] uppercase font-bold tracking-wider">
+                <p className="text-[9.5px] text-[#2D4530] uppercase font-bold tracking-wider truncate">
                   {currentTenant.type || 'Healthcare Facility'}
                 </p>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-[#2D4530]/60 hidden md:block" />
             </div>
 
-            {/* Multi-Computer Cloud Synchronization Pill */}
+            {/* Hospital Workspace Status Pill */}
             <button
               type="button"
               onClick={() => syncWithCloudNow()}
-              className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-xs font-bold text-[#1D3B23] transition-all duration-150 cursor-pointer active:scale-95"
-              title={`Multi-Computer Cloud Sync: ${syncStatus === 'synced' ? 'All hospital computers in sync' : syncStatus === 'syncing' ? 'Syncing changes...' : 'Offline mode'}. Click to Sync Now (Last synced: ${lastSyncTime})`}
+              className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-xs font-bold text-[#1D3B23] transition-all duration-150 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+              title={`Hospital Status: ${syncStatus === 'synced' ? 'Online & Updated' : syncStatus === 'syncing' ? 'Updating records...' : 'Offline mode'}. Click to refresh (Last updated: ${lastSyncTime})`}
             >
               {syncStatus === 'syncing' ? (
                 <RefreshCw className="w-3.5 h-3.5 text-[#1D3B23] animate-spin" />
@@ -384,7 +359,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateHome, onNavigateLogin,
                 <span className="w-2 h-2 rounded-full bg-amber-500"></span>
               )}
               <span className="text-[11px] font-black text-[#1D3B23] tracking-tight">
-                {syncStatus === 'synced' ? 'Multi-PC Synced' : syncStatus === 'syncing' ? 'Syncing...' : 'Offline Mode'}
+                {syncStatus === 'synced' ? 'Hospital Online' : syncStatus === 'syncing' ? 'Updating...' : 'Offline Mode'}
               </span>
               <span className="text-[10px] text-[#2D4530]/75 font-mono hidden lg:inline">
                 ({lastSyncTime})

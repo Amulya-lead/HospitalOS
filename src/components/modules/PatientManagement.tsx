@@ -1065,10 +1065,10 @@ export const PatientManagement: React.FC = () => {
             <div className="pt-2 flex items-center gap-2.5 flex-wrap">
               <button
                 onClick={() => setIsRegisterModalOpen(true)}
-                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20 flex-shrink-0"
+                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs flex items-center gap-2 shadow-xl shadow-emerald-950/40 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer border border-white/20 flex-shrink-0 whitespace-nowrap"
               >
                 <UserPlus className="w-4 h-4 text-white" />
-                <span>+ Register Patient</span>
+                <span>Register Patient</span>
               </button>
 
               {currentRole !== 'doctor' && currentUser.role !== 'doctor' && (
@@ -1138,7 +1138,12 @@ export const PatientManagement: React.FC = () => {
               <span className="font-display font-black text-4xl text-[#111D12] font-mono block">
                 #{servingToken}
               </span>
-              <p className="text-[11px] text-[#2D4530] font-semibold">Dr. Arjun Mehta, MD • Chamber 3</p>
+              <p className="text-[11px] text-[#2D4530] font-semibold">
+                {(() => {
+                  const dutyDoc = staff.find(s => s.role === 'doctor');
+                  return dutyDoc ? `${dutyDoc.name} • OPD Chamber` : 'OPD Consultation Chamber';
+                })()}
+              </p>
             </div>
 
             <div className="p-4 rounded-xl bg-[#F8FAF4] border border-[#CBD6BA] text-center space-y-1">

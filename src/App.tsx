@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Suspense } from 'react';
-import { HospitalOSProvider, useHospitalOS, ROLE_ALLOWED_MODULES, ROLE_DEFAULT_MODULES } from './context/HospitalOSContext';
+import { HospitalOSProvider, useHospitalOS } from './context/HospitalOSContext';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { HomePage } from './components/home/HomePage';
@@ -12,7 +12,6 @@ const LaboratoryLIMS = React.lazy(() => import('./components/modules/LaboratoryL
 const PharmacyManagement = React.lazy(() => import('./components/modules/PharmacyManagement').then(m => ({ default: m.PharmacyManagement })));
 const HospitalOperations = React.lazy(() => import('./components/modules/HospitalOperations').then(m => ({ default: m.HospitalOperations })));
 const BillingFinancials = React.lazy(() => import('./components/modules/BillingFinancials').then(m => ({ default: m.BillingFinancials })));
-const AdminPayrollPortal = React.lazy(() => import('./components/modules/AdminPayrollPortal').then(m => ({ default: m.AdminPayrollPortal })));
 const InsuranceClaims = React.lazy(() => import('./components/modules/InsuranceClaims').then(m => ({ default: m.InsuranceClaims })));
 const AccountantPayrollDesk = React.lazy(() => import('./components/modules/AccountantPayrollDesk').then(m => ({ default: m.AccountantPayrollDesk })));
 const HospitalAdminDashboard = React.lazy(() => import('./components/modules/HospitalAdminDashboard').then(m => ({ default: m.HospitalAdminDashboard })));
@@ -52,9 +51,8 @@ const ModuleLoader = () => (
 type AppView = 'home' | 'login' | 'os';
 
 const MainAppContent: React.FC = () => {
-  const { activeModule, setActiveModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
+  const { activeModule, isAuthenticated, isCurrentTenantSuspended, currentTenant, currentRole, logout, getAllowedModulesForRole } = useHospitalOS();
 
-  const [loginTab, setLoginTab] = useState<'user' | 'admin'>('user');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Persist view across browser refresh
@@ -103,7 +101,7 @@ const MainAppContent: React.FC = () => {
           </div>
           <h2 className="font-display text-xl font-bold text-hospital-950">Hospital Subscription Suspended</h2>
           <p className="text-xs text-hospital-800 leading-relaxed">
-            Access to <span className="font-bold">{currentTenant.name}</span> ({currentTenant.id}) has been suspended by the HospitalOS platform administrator. All clinical, billing, and database operations are disabled until reactivated.
+            Access to <span className="font-bold">{currentTenant.name}</span> ({currentTenant.id}) has been suspended by the HospitalOS platform administrator. All clinical, billing, and hospital operations are disabled until reactivated.
           </p>
           <button
             onClick={() => {
@@ -203,7 +201,6 @@ const MainAppContent: React.FC = () => {
       <Navbar
         onNavigateHome={() => setCurrentView('home')}
         onNavigateLogin={() => {
-          setLoginTab('admin');
           setCurrentView('login');
         }}
         onToggleMobileSidebar={() => setMobileSidebarOpen(prev => !prev)}

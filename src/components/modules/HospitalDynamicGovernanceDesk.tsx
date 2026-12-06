@@ -234,7 +234,7 @@ export const HospitalDynamicGovernanceDesk: React.FC = () => {
               Daily Patient Backups
             </h1>
             <p className="text-xs sm:text-sm text-white/80 font-medium leading-relaxed">
-              Every day&apos;s patients, bedside vitals, diagnoses, and bed assignments are safely saved. All updates automatically sync in real-time without requiring manual update clicks.
+              Every day&apos;s patients, bedside vitals, diagnoses, and bed assignments are safely saved automatically in real time.
             </p>
           </div>
 
@@ -401,7 +401,7 @@ export const HospitalDynamicGovernanceDesk: React.FC = () => {
                       {isToday ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black uppercase tracking-wider">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                          <span>Live Auto-Syncing</span>
+                          <span>Live &amp; Saved</span>
                         </span>
                       ) : b.isAutoDaily ? (
                         <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black uppercase tracking-wider">
@@ -688,7 +688,7 @@ export const HospitalDynamicGovernanceDesk: React.FC = () => {
                 title="Download this day's patients as CSV spreadsheet"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-[#1D3B23]" />
-                <span>Export to Excel / CSV</span>
+                <span>Export Patient List</span>
               </button>
             </div>
 
@@ -871,7 +871,7 @@ export const HospitalDynamicGovernanceDesk: React.FC = () => {
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between">
                 <span className="font-bold flex items-center gap-1.5">
                   <Zap className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Instant Auto-Update Enabled: Any edits you make here are automatically saved to the patient and synced immediately.</span>
+                  <span>Instant Auto-Update Enabled: Any edits you make here are automatically saved to the patient record immediately.</span>
                 </span>
                 <span className="text-[10px] text-emerald-700 font-mono uppercase tracking-wider">No Save Button Needed</span>
               </div>
@@ -1152,7 +1152,7 @@ export const HospitalDynamicGovernanceDesk: React.FC = () => {
             <div className="p-4 bg-white border-t border-[#CBD6BA] flex items-center justify-between">
               <span className="text-xs text-[#2D4530] font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>All changes automatically updated and synchronized in real time.</span>
+                <span>All changes automatically saved in real time.</span>
               </span>
               <button
                 onClick={() => setSelectedPatientDetail(null)}

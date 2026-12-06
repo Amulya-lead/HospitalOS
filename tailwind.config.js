@@ -94,6 +94,8 @@ export default {
         '4xl': '1.5rem',
       },
       boxShadow: {
+        '2xs': '0 1px 1px rgba(16, 34, 31, 0.03)',
+        'xs': '0 1px 2px rgba(16, 34, 31, 0.05)',
         'card': '0 1px 3px rgba(16, 34, 31, 0.04), 0 4px 12px -2px rgba(16, 34, 31, 0.05)',
         'card-hover': '0 8px 24px -4px rgba(16, 34, 31, 0.1), 0 2px 6px -2px rgba(16, 34, 31, 0.04)',
         'elevated': '0 8px 30px -4px rgba(16, 34, 31, 0.07), 0 2px 6px -2px rgba(16, 34, 31, 0.04)',
@@ -104,10 +106,19 @@ export default {
         'button': '0 1px 2px rgba(16, 34, 31, 0.06), 0 1px 3px rgba(16, 34, 31, 0.1)',
       },
       backdropBlur: {
+        'xs': '2px',
         '2xl': '40px',
       },
+      ringWidth: {
+        '3': '3px',
+      },
       spacing: {
+        '0.2': '0.05rem',
+        '15': '3.75rem',
         '18': '4.5rem',
+        '22': '5.5rem',
+        '26': '6.5rem',
+        '84': '21rem',
         '88': '22rem',
       },
       transitionTimingFunction: {

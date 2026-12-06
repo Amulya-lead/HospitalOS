@@ -17,10 +17,7 @@ import {
   RefreshCw,
   Power,
   ShieldCheck,
-  Building,
   CreditCard,
-  Sliders,
-  ExternalLink,
   ChevronRight,
   Check,
   X,
@@ -37,10 +34,7 @@ import {
   updateHospitalStatus,
   updateHospitalPlan,
   getLocalCredentials,
-  saveLocalCredentials,
   addLocalCredential,
-  deleteLocalCredential,
-  resetLocalUserPassword,
   LocalCredential,
   syncSharedDb,
   pushSharedDb,
@@ -90,12 +84,10 @@ export const AdminPortalApp: React.FC = () => {
   const [isCredModalOpen, setIsCredModalOpen] = useState(false);
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>('');
   const [staffName, setStaffName] = useState('');
-  const [staffRole, setStaffRole] = useState<UserRole>('admin');
-  const [staffDept, setStaffDept] = useState('Hospital Administration & Governance');
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
   const [staffSalary, setStaffSalary] = useState('75000');
-  const [staffLeaveAllowance, setStaffLeaveAllowance] = useState('18');
+  const [staffLeaveAllowance] = useState('18');
   const [staffLeavesTaken, setStaffLeavesTaken] = useState('0');
   const [staffBonus, setStaffBonus] = useState('0');
   const [staffDeductions, setStaffDeductions] = useState('0');
@@ -461,9 +453,9 @@ export const AdminPortalApp: React.FC = () => {
         })
       ).then(res => {
         if (res.emailConfirmationRequired) {
-          showToast(`Hospital "${created.name}" synced! Note: Confirm admin email in Supabase Auth for cloud login.`);
+          showToast(`Hospital "${created.name}" created! Ask admin to confirm email verification if prompted.`);
         } else if (res.error) {
-          showToast(`Saved locally. Cloud sync note: ${res.error}`);
+          showToast(`Hospital "${created.name}" saved on this portal.`);
         }
       }).catch(() => {});
     }
@@ -518,7 +510,7 @@ export const AdminPortalApp: React.FC = () => {
         })
       ).then(res => {
         if (res.emailConfirmationRequired) {
-          showToast(`Admin synced! Note: Confirm ${staffEmail} in Supabase Auth for cloud login.`);
+          showToast(`Admin credentials issued for ${staffEmail}. Ask them to confirm email verification if prompted.`);
         }
       }).catch(() => {});
     }
@@ -628,8 +620,8 @@ export const AdminPortalApp: React.FC = () => {
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-black uppercase text-[#111D12] tracking-wider">Keycloak MFA TOTP PIN</label>
-                <span className="text-[10px] text-[#2D4530] font-bold">Optional / Auto-verify</span>
+                <label className="text-[11px] font-black uppercase text-[#111D12] tracking-wider">Security Verification PIN</label>
+                <span className="text-[10px] text-[#2D4530] font-bold">Optional</span>
               </div>
               <input
                 type="text"
@@ -650,21 +642,21 @@ export const AdminPortalApp: React.FC = () => {
             <button
               type="button"
               onClick={handleQuickDemoAccess}
-              className="w-full py-2 text-center text-xs font-extrabold text-[#1D3B23] hover:underline"
+              className="w-full py-2 text-center text-xs font-extrabold text-[#1D3B23] hover:underline cursor-pointer"
             >
-              ⚡ One-Click Master Authorization (Bypass Demo)
+              Quick Platform Sign-In
             </button>
           </form>
 
           <div className="pt-3 border-t border-[#CBD6BA] text-center">
             <p className="text-[10px] text-[#2D4530] font-bold">
-              HospitalOS Platform Engine &bull; Central Administrative Governance
+              HospitalOS Platform Administration &bull; Central Governance
             </p>
           </div>
         </div>
 
         <div className="text-center text-[11px] text-[#2D4530] font-bold">
-          HospitalOS Platform Engine &bull; Platform Administration Portal
+          HospitalOS Platform Administration &bull; Super Admin Portal
         </div>
       </div>
     );
@@ -682,24 +674,24 @@ export const AdminPortalApp: React.FC = () => {
       )}
 
       {/* Top Platform Bar */}
-      <header className="sticky top-0 z-40 bg-white/95  border-b-2 border-[#CBD6BA] shadow-xs px-6 py-3.5">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
+      <header className="sticky top-0 z-40 bg-white/95 border-b-2 border-[#CBD6BA] shadow-xs px-4 sm:px-6 py-3.5">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <BrandLogo variant="light" size="sm" showWordmark={true} />
-            <div className="h-6 w-px bg-[#CBD6BA]" />
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E5E8CE] border border-[#CBD6BA] text-[#111D12] text-[11px] font-black uppercase tracking-wider">
+            <div className="h-6 w-px bg-[#CBD6BA] hidden sm:block" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E5E8CE] border border-[#CBD6BA] text-[#111D12] text-[11px] font-black uppercase tracking-wider whitespace-nowrap">
               <ShieldAlert className="w-3.5 h-3.5 text-[#1D3B23]" />
               <span>Super Admin Portal &bull; Hospital Platform Administration</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => setIsOnboardingOpen(true)}
-              className="px-4 py-2 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-2 shadow-sm transition glidable glidable-pill border border-white/20"
+              className="px-4 py-2 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-1.5 shadow-sm transition glidable glidable-pill border border-white/20 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Onboard Hospital</span>
+              <span>Onboard Hospital</span>
             </button>
 
             <button
@@ -707,7 +699,7 @@ export const AdminPortalApp: React.FC = () => {
                 setSelectedHospitalId(hospitals[0]?.id || '');
                 setIsCredModalOpen(true);
               }}
-              className="px-4 py-2 rounded-full bg-white hover:bg-[#E5E8CE] text-[#111D12] border-2 border-[#CBD6BA] text-xs font-black tracking-wide flex items-center gap-2 shadow-xs transition glidable glidable-pill"
+              className="px-4 py-2 rounded-full bg-white hover:bg-[#E5E8CE] text-[#111D12] border-2 border-[#CBD6BA] text-xs font-black tracking-wide flex items-center gap-1.5 shadow-xs transition glidable glidable-pill whitespace-nowrap cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5 text-[#1D3B23]" />
               <span>Issue Admin Credentials</span>
@@ -716,18 +708,18 @@ export const AdminPortalApp: React.FC = () => {
             <button
               onClick={async () => {
                 await pushSharedDb();
-                showToast('Synchronized credentials & hospitals across Hospital Network.');
+                showToast('Hospital directory & credentials updated across the network.');
               }}
-              className="px-3.5 py-2 rounded-full bg-[#E5E8CE] hover:bg-[#1D3B23] hover:text-white text-[#111D12] text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-[#CBD6BA]"
-              title="Broadcast changes across hospital institutional network"
+              className="px-3.5 py-2 rounded-full bg-[#E5E8CE] hover:bg-[#1D3B23] hover:text-white text-[#111D12] text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-[#CBD6BA] whitespace-nowrap cursor-pointer group"
+              title="Refresh hospitals & credentials across network"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#1D3B23]" />
-              <span>Sync Hospital Network</span>
+              <RefreshCw className="w-3.5 h-3.5 text-[#1D3B23] group-hover:text-white" />
+              <span>Refresh Network</span>
             </button>
 
             <button
               onClick={() => setIsUpdateNoticeOpen(true)}
-              className="px-3.5 py-2 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-white/20"
+              className="px-3.5 py-2 rounded-full bg-[#1D3B23] hover:bg-[#122617] text-white text-xs font-black tracking-wide flex items-center gap-1.5 transition glidable shadow-xs border border-white/20 whitespace-nowrap cursor-pointer"
               title="Send update notification to Hospital Admin portals"
             >
               <Radio className="w-3.5 h-3.5 text-[#A3E635]" />
@@ -736,7 +728,7 @@ export const AdminPortalApp: React.FC = () => {
 
             <button
               onClick={handleLogout}
-              className="px-3.5 py-2 rounded-full border border-red-300 bg-red-50 hover:bg-red-100 text-red-800 text-xs font-extrabold flex items-center gap-1.5 transition"
+              className="px-3.5 py-2 rounded-full border border-red-300 bg-red-50 hover:bg-red-100 text-red-800 text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
               title="Logout from Super Admin"
             >
               <Power className="w-3.5 h-3.5" />
@@ -809,7 +801,7 @@ export const AdminPortalApp: React.FC = () => {
           </div>
 
           <div className="text-xs font-bold text-[#2D4530]">
-            Platform Console &bull; Central Control Plane
+            Hospital Directory &amp; Plans
           </div>
         </div>
 
@@ -873,7 +865,7 @@ export const AdminPortalApp: React.FC = () => {
                           <Building2 className="w-8 h-8 text-[#789575] mx-auto mb-2 opacity-60" />
                           <div className="font-bold text-sm text-[#111D12]">No Hospital Facilities Found</div>
                           <p className="text-xs text-[#2D4530] mt-1 max-w-sm mx-auto">
-                            All hospitals have been deleted or no facilities match your search filter. Click &quot;+ Onboard Hospital&quot; above to provision a facility.
+                            All hospitals have been deleted or no facilities match your search filter. Click &quot;Onboard Hospital&quot; above to provision a facility.
                           </p>
                         </td>
                       </tr>

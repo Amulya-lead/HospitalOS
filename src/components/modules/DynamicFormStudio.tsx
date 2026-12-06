@@ -198,7 +198,7 @@ export const DynamicFormStudio: React.FC = () => {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-emerald-300 text-xs font-mono font-bold tracking-wider uppercase border border-white/10">
               <Sliders className="w-3.5 h-3.5 text-[#34D399]" />
-              <span>Administrative Form Architecture</span>
+              <span>Hospital Form Templates &amp; Fields</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               Dynamic Forms & Custom Fields Studio

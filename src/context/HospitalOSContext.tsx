@@ -1626,7 +1626,7 @@ export const HospitalOSProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (!enriched.includes('salaries')) enriched.push('salaries');
       if (!enriched.includes('chat')) enriched.push('chat');
     }
-    return enriched;
+    return Array.from(new Set(enriched));
   };
 
   const handleSetCurrentRole = (role: UserRole) => {

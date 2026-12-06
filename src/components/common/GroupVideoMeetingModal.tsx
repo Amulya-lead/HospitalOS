@@ -370,7 +370,7 @@ export const GroupVideoMeetingModal: React.FC<GroupVideoMeetingModalProps> = ({
 
     const client = getSupabaseClient();
     if (!client) {
-      setStatusNote('Cloud signaling unavailable — running local preview.');
+      setStatusNote('Hospital video connection is in local preview mode.');
       setInCall(true);
       return;
     }

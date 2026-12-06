@@ -96,7 +96,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
   }, [deletedRecords, search, filterType, filterRisk]);
 
   const handleRestore = (id: string, title: string) => {
-    if (!window.confirm(`Restore "${title}" back into active hospital database?`)) return;
+    if (!window.confirm(`Restore "${title}" back into active hospital records?`)) return;
     restoreDeletedRecord(id);
     showToast(`Successfully restored: ${title}`);
   };
@@ -142,7 +142,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/15 border border-hospital-300/35 text-[11px] font-bold uppercase tracking-wider text-hospital-200">
             <ShieldAlert className="w-3.5 h-3.5 text-rose-300" />
-            <span>Admin Forensic Control Plane &bull; Confidential Deletion Vault</span>
+            <span>Hospital Recovery &amp; Confidential Audit Vault</span>
           </div>
           <h2 className="font-display text-2xl font-extrabold text-white flex items-center gap-2.5 tracking-tight">
             <ShieldCheck className="w-6 h-6 text-hospital-300" />
@@ -181,7 +181,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
               });
             }}
             className="px-4 py-2.5 rounded-xl bg-white hover:bg-hospital-50 text-[#10221F] font-bold text-xs flex items-center gap-2 shadow-lg transition active:scale-[0.98] flex-shrink-0 cursor-pointer"
-            title="Print forensic deletion audit sheet"
+            title="Print deleted records audit sheet"
           >
             <Printer className="w-4 h-4 text-[#39786B]" />
             <span>Print Audit Log</span>
@@ -435,7 +435,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
                             <button
                               onClick={() => handleRestore(rec.id, rec.title)}
                               className="px-2.5 py-1 rounded-lg bg-[#1D3B23] hover:bg-[#152a19] text-white text-[11px] font-bold transition flex items-center gap-1 cursor-pointer shadow-xs"
-                              title="Restore item back to active database"
+                              title="Restore item back to active records"
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>Restore</span>
@@ -459,7 +459,7 @@ export const AdminDeletionAuditVault: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-[#CBD6BA]">
               <div>
                 <h3 className="font-display font-black text-base text-[#111D12]">
-                  Pre-Deletion Forensic Snapshot
+                  Pre-Deletion Record Snapshot
                 </h3>
                 <p className="text-xs text-hospital-700">Record #{selectedEntry.resourceId} &bull; Sector: {selectedEntry.resourceType}</p>
               </div>

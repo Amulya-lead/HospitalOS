@@ -422,21 +422,21 @@ async function executeCachedFetch<T>(
 export const testSupabaseConnection = async (): Promise<{ success: boolean; message: string }> => {
   const client = getSupabaseClient();
   if (!client) {
-    return { 
-      success: false, 
-      message: 'Supabase anon public key is missing. Add your anon key to connect.' 
+    return {
+      success: false,
+      message: 'Hospital connection service is not ready.'
     };
   }
 
   try {
     const { error } = await client.from('tenants').select('id').limit(1);
     if (error) {
-      return { 
-        success: false, 
-        message: `Connected to Supabase, but query returned: ${error.message}` 
+      return {
+        success: false,
+        message: `Unable to verify hospital connection: ${error.message}`
       };
     }
-    return { success: true, message: 'Connected to Supabase database (wydwcfekefpptjcrfija)!' };
+    return { success: true, message: 'Hospital workspace connected!' };
   } catch (err: any) {
     return { success: false, message: `Connection error: ${err?.message || 'Network unreachable'}` };
   }
@@ -1051,7 +1051,7 @@ export const upsertTenantInDb = (tenant: Tenant) => {
 export const upsertTenantImmediatelyInDb = async (tenant: Tenant): Promise<{ error?: string }> => {
   memoryCache.delete('tenants_all');
   const client = getSupabaseClient();
-  if (!client) return { error: 'Supabase not configured' };
+  if (!client) return { error: 'Hospital service unavailable.' };
   const { error } = await client.from('tenants').upsert({
     id: tenant.id,
     name: tenant.name,
@@ -1299,7 +1299,7 @@ export const upsertHospitalMemberInDb = async (member: {
   isActive?: boolean;
 }): Promise<{ error?: string }> => {
   const client = getSupabaseClient();
-  if (!client) return { error: 'Supabase client not configured.' };
+  if (!client) return { error: 'Hospital service unavailable.' };
   const { error } = await client.from('hospital_members').upsert(
     {
       tenant_id: member.tenantId,
@@ -1327,7 +1327,7 @@ export const provisionHospitalStaffCredentials = async (params: {
 }): Promise<{ userId?: string; emailConfirmationRequired?: boolean; error?: string }> => {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured) {
-    return { error: 'Supabase is not configured.' };
+    return { error: 'Hospital service unavailable.' };
   }
 
   // Use a non-persisting secondary client so Super Admin stays signed in
@@ -1350,7 +1350,7 @@ export const provisionHospitalStaffCredentials = async (params: {
 
   const createdUserId = data.user?.id;
   if (!createdUserId) {
-    return { error: 'User account was not returned by Supabase Auth.' };
+    return { error: 'Unable to create login account. Please try again.' };
   }
 
   const memberRes = await upsertHospitalMemberInDb({
@@ -1517,7 +1517,7 @@ export const signInWithSupabasePassword = async (
 ): Promise<{ success: boolean; error?: string; context?: SupabaseSessionContext }> => {
   const client = getSupabaseClient();
   if (!client) {
-    return { success: false, error: 'Supabase is not configured. Add VITE_SUPABASE_ANON_KEY first.' };
+    return { success: false, error: 'Hospital sign-in service is currently unavailable.' };
   }
 
   const { error } = await client.auth.signInWithPassword({
@@ -1539,7 +1539,7 @@ export const verifySupabaseMfaTotp = async (
   code: string
 ): Promise<{ success: boolean; error?: string; context?: SupabaseSessionContext }> => {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase client not configured.' };
+  if (!client) return { success: false, error: 'Hospital verification service is currently unavailable.' };
 
   const { data: challenge, error: chErr } = await client.auth.mfa.challenge({ factorId });
   if (chErr || !challenge) {

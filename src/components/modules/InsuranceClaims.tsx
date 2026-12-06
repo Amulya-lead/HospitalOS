@@ -760,13 +760,13 @@ export const InsuranceClaims: React.FC = () => {
 
               <div className="rounded-xl border border-[#B7D3C6] p-3 text-[11px] text-[#1D4840] flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#39786B] flex-shrink-0" />
-                <span>Digitally signed &amp; verified via ABDM / PMJAY Health Insurance Gateway.</span>
+                <span>Verified Health Insurance Pre-Authorization Record.</span>
               </div>
 
               {/* Action Buttons */}
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E7F0E9]">
                 <button
-                  onClick={() => alert(`Pre-Auth Slip ${viewVoucherClaim.id} printed to clinical desk spooler.`)}
+                  onClick={() => alert(`Pre-Auth Slip ${viewVoucherClaim.id} sent to hospital printer.`)}
                   className="px-4 py-2 rounded-xl border border-[#B7D3C6] hover:bg-[#E7F0E9] text-[#10221F] font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -808,7 +808,7 @@ export const InsuranceClaims: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="font-bold text-[#10221F] text-base">File Cashless TPA Claim</h3>
-                    <p className="text-xs font-medium text-[#1D4840]/80">Submit electronic pre-auth to insurance gateway with supporting documents</p>
+                    <p className="text-xs font-medium text-[#1D4840]/80">Submit pre-authorization request to insurance desk with supporting documents</p>
                   </div>
                 </div>
                 <button
