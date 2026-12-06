@@ -24,7 +24,6 @@ import {
   LayoutGrid,
   Sun,
   MapPin,
-  Heart,
   Video,
   MessageSquare,
   ScanLine
@@ -47,20 +46,6 @@ interface SidebarProps {
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
 }
-
-const getRoleGovernanceSummary = (role: string): string => {
-  switch (role) {
-    case 'owner': return 'Owner: daily ledger & payroll oversight';
-    case 'admin': return 'Director: sector credentials & governance';
-    case 'doctor': return 'Physician: OPD care & prescriptions';
-    case 'nurse': return 'Nursing: beds, doses & shift handover';
-    case 'receptionist': return 'Front Desk: admissions & triage';
-    case 'pharmacist': return 'Pharmacy: dispensing & medicine stock';
-    case 'lab_tech': return 'Laboratory: tests & diagnostic reports';
-    case 'accountant': return 'Accounts: billing, claims & cashier';
-    default: return 'Authorized hospital workspace';
-  }
-};
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { activeModule, setActiveModule, metrics, currentRole, currentUser, currentTenant, getAllowedModulesForRole, injections } = useHospitalOS();
@@ -372,17 +357,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
                 type="button"
                 onClick={() => setScannerOpen(true)}
                 title={isCollapsed ? 'Scan Barcode — Camera Scanner' : undefined}
-                className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer shadow-sm ${
-                  isCollapsed
+                className={`group relative w-full text-left rounded-2xl flex items-center transition-all duration-200 text-xs cursor-pointer shadow-sm ${isCollapsed
                     ? 'justify-center p-2.5 bg-[#1D3B23] text-white hover:bg-[#2D5436]'
                     : 'px-3 py-2.5 justify-between bg-gradient-to-r from-[#1D3B23] to-[#2D5436] hover:from-[#152a19] hover:to-[#22412b] text-white border-2 border-emerald-500/50 hover:shadow-md'
-                }`}
+                  }`}
               >
                 <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
                   <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                      isCollapsed ? 'bg-white/20 text-white' : 'bg-white/20 text-white group-hover:bg-white/30'
-                    }`}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200 ${isCollapsed ? 'bg-white/20 text-white' : 'bg-white/20 text-white group-hover:bg-white/30'
+                      }`}
                   >
                     <ScanLine className="w-4 h-4 text-emerald-300 animate-pulse" />
                   </div>
@@ -480,51 +463,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           </nav>
         </div>
 
-        {/* Bottom Healthcare Promotional Card, Role Governance & Weather Footer */}
-        {!isCollapsed ? (
-          <div className="p-3 space-y-2.5">
-            {/* Promotional Healthcare Card - Matches Reference Image */}
-            <div className="rounded-2xl overflow-hidden border border-[#DCE4D6] bg-gradient-to-b from-[#F4F7EE] to-white shadow-xs transition-all duration-300 hover:shadow-md group">
-              <div className="relative h-28 w-full overflow-hidden bg-emerald-950/5">
-                <img
-                  src="/images/healthcare-card.webp"
-                  alt="Healthcare"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-white via-white/70 to-transparent" />
-                <div className="absolute top-2.5 left-3">
-                  <div className="w-7 h-7 rounded-lg bg-[#1D3B23] text-white flex items-center justify-center shadow-xs">
-                    <Heart className="w-3.5 h-3.5 text-emerald-200 fill-emerald-200/40" />
-                  </div>
-                </div>
-                <div className="absolute bottom-2.5 left-3 right-3 text-left">
-                  <h4 className="font-display font-black text-xs text-[#111D12] leading-tight">
-                    Better Care. Healthier Tomorrow.
-                  </h4>
-                  <p className="text-[10px] text-[#2D4530] font-semibold italic mt-0.5">
-                    Together for a healthier community.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Role Governance Capsule */}
-            <div className="p-2.5 rounded-2xl bg-white border border-[#DCE4D6] shadow-2xs flex items-center justify-between cursor-pointer hover:border-[#1D3B23]/40 transition">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
-                </span>
-                <ShieldCheck className="w-3.5 h-3.5 text-[#1D3B23] flex-shrink-0" />
-                <div className="text-left">
-                  <span className="font-black text-[#111D12] text-[10px] uppercase tracking-wider block">Role Governance</span>
-                  <span className="text-[9.5px] text-[#2D4530] font-medium block">{getRoleGovernanceSummary(currentRole)}</span>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-[#2D4530]/50" />
-            </div>
-
-            {/* Weather & Location Footer */}
+        {/* Weather & Location Footer */}
+        {!isCollapsed && (
+          <div className="p-3">
             <div className="px-3 py-1.5 rounded-xl bg-[#F8FAF6] border border-[#DCE4D6] flex items-center justify-between text-[11px] text-[#2D4530]">
               <span className="flex items-center gap-1.5 font-bold text-[#111D12]">
                 <Sun className="w-3.5 h-3.5 text-amber-500" /> 30°C <span className="font-normal text-[#2D4530]">Sunny</span>
@@ -532,12 +473,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
               <span className="flex items-center gap-1 font-semibold text-[#2D4530]">
                 <MapPin className="w-3 h-3 text-emerald-700" /> Hyderabad
               </span>
-            </div>
-          </div>
-        ) : (
-          <div className="p-2 mb-2 flex flex-col items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-white border border-[#DCE4D6] flex items-center justify-center text-[#1D3B23] shadow-xs cursor-pointer hover:bg-emerald-50 transition" title="HospitalOS Clinical Governance">
-              <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
         )}
